@@ -1,0 +1,54 @@
+{
+    "private":                                    true,
+    "name":                                       "sketchbook-web",
+    "version":                                    "0.9.0",
+    "description":                                "Sketch Book (SketchBook)",
+    "author":                                     "Dr. Ralf S. Engelschall <rse@engelschall.com>",
+    "license":                                    "Apache-2.0",
+    "homepage":                                   "https://sketchbook.tools",
+    "type":                                       "module",
+    "devDependencies": {
+        "@rse/stx":                               "1.1.7",
+        "@astrojs/check":                         "0.9.12",
+        "typescript":                             "6.0.3",
+        "eslint":                                 "10.16.0",
+        "@eslint/js":                             "10.0.1",
+        "@typescript-eslint/parser":              "8.75.0",
+        "typescript-eslint":                      "8.75.0",
+        "@stylistic/eslint-plugin":               "6.1.0",
+        "eslint-plugin-astro":                    "3.2.3",
+        "astro-eslint-parser":                    "3.2.0",
+        "globals":                                "17.15.0",
+        "shx":                                    "0.4.0"
+    },
+    "dependencies": {
+        "astro":                                  "7.4.14",
+        "@astrojs/sitemap":                       "3.7.7",
+        "astro-robots-txt":                       "1.0.0",
+        "astro-swiper":                           "2.13.0",
+        "tailwindcss":                            "4.3.5",
+        "@tailwindcss/vite":                      "4.3.5",
+        "typopro-web":                            "4.2.9"
+    },
+    "engines": {
+        "node":                                   ">=22.13.0"
+    },
+    "overrides": {
+        "typopro-web": {
+            "npm-install-fetch":                  "1.4.0"
+        }
+    },
+    "upd": [
+        "!typescript"
+    ],
+    "scripts": {
+        "start":                                  "stx -v4 -l warning -c etc/stx.conf"
+    },
+    "allowScripts": {
+        "core-js":                                true,
+        "esbuild":                                true,
+        "typopro-web":                            true,
+        "fsevents":                               true
+    }
+}
+

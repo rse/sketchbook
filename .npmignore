@@ -1,0 +1,7 @@
+.ase
+.claude/settings.local.json
+.DS_Store
+.sketchbook
+node_modules/
+package-lock.json
+

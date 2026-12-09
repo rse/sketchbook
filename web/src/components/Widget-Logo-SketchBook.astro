@@ -1,0 +1,66 @@
+---
+/*
+**  Sketch Book (SketchBook)
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  inlined SketchBook logo (the spiral-bound sketch pad plus the "SketchBook"
+    wordmark), so its two inks come from the CSS brand tokens: the front page
+    and the "Sketch" lettering take the deep brand ink, the back cover, the
+    spiral rings, and the "Book" lettering the lighter brand ink. Inlined (not
+    an <img>) so both follow the brand scale. `class` is forwarded to the <svg>.  */
+
+interface Props {
+    class?: string
+}
+
+const { class: className = "" } = Astro.props
+---
+<svg
+    class={`sb-logo ${className}`}
+    viewBox="4 8 324 100"
+    role="img"
+    aria-label="SketchBook logo"
+    xmlns="http://www.w3.org/2000/svg"
+>
+    {/*  the back cover of the sketch pad — the light ink  */}
+    <rect class="sb-logo-light" x="8" y="28" width="88" height="76" rx="7"/>
+
+    {/*  the front page of the sketch pad and its sketched curve — the deep ink  */}
+    <rect class="sb-logo-deep" x="16" y="20" width="88" height="76" rx="7"/>
+    <path class="sb-logo-line" d="M30,72c8-20,16-20,22-6s14,10,18-4,12-16,22-8"/>
+
+    {/*  the spiral rings of the sketch pad — the light ink  */}
+    <g class="sb-logo-light">
+        <rect x="26" y="12" width="7" height="16" rx="3.5"/>
+        <rect x="40" y="12" width="7" height="16" rx="3.5"/>
+        <rect x="54" y="12" width="7" height="16" rx="3.5"/>
+        <rect x="68" y="12" width="7" height="16" rx="3.5"/>
+        <rect x="82" y="12" width="7" height="16" rx="3.5"/>
+    </g>
+
+    {/*  the "Sketch" (deep ink) and "Book" (light ink) wordmark  */}
+    <text class="sb-logo-deep sb-logo-text" x="128" y="54" textLength="196" lengthAdjust="spacingAndGlyphs">Sketch</text>
+    <text class="sb-logo-light sb-logo-text" x="128" y="102" textLength="136" lengthAdjust="spacingAndGlyphs">Book</text>
+</svg>
+
+<style is:global>
+    /*  the two logo inks out of the brand scale: the deep ink carries the
+        weight, the light ink the contrast, both legible on the white ground.  */
+    .sb-logo .sb-logo-deep  { fill: var(--brand-800); }
+    .sb-logo .sb-logo-light { fill: var(--brand-500); }
+    .sb-logo .sb-logo-line  {
+        fill: none;
+        stroke: var(--background);
+        stroke-width: 5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    .sb-logo .sb-logo-text  {
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size:   58px;
+    }
+</style>
+

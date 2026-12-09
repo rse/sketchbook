@@ -1,0 +1,17 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "lib": [ "ES2023" ],
+        "strict": true,
+        "types": [ "node" ],
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "declaration": true,
+        "outDir": "../dst",
+        "rootDir": "../src"
+    },
+    "include": [ "../src/server/**/*.ts", "../src/common/**/*.ts" ]
+}
+

@@ -1,0 +1,156 @@
+---
+/*
+**  Sketch Book (SketchBook)
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  "Setup" section: prerequisites prose plus terminal-style boxes with the
+    install / update / uninstall commands (each row has a "❯" prompt and a copy
+    button wired by the Feature-Clipboard-Copy component in BaseLayout),
+    followed by the optional MCP-service power-up.  */
+
+import SectionGlow from "./Section-Glow.astro"
+import Terminal    from "./Widget-Terminal.astro"
+import Annotation  from "./Widget-Annotation.astro"
+---
+<section id="setup" class="relative isolate mx-auto max-w-4xl px-6 py-8">
+    <SectionGlow variant="section" side="left" />
+
+    <header class="sb-section-head" data-reveal>
+        <h2 class="sb-h2 mt-12">
+            <Annotation flat class="hidden sm:block left-[75%] -translate-x-full">
+                Execute just one<br/>
+                command and you<br/>
+                are up and running!
+            </Annotation>
+            Easy <span class="text-accent">Setup</span>
+        </h2>
+        <p class="mt-4 text-foreground-secondary sb-justify">
+            Getting started with <b>SketchBook</b> takes a single command.
+            Follow the prerequisites and the installation steps on the left,
+            run the ready-to-copy commands shown on the right, and you are
+            up and running within minutes.
+        </p>
+    </header>
+
+    <div class="grid grid-cols-1 gap-16 lg:grid-cols-2 lg:items-start">
+        <div class="mt-6 sb-section-head" data-reveal="right">
+            <p class="text-foreground-secondary sb-justify">
+                As a prerequisite, please install the essential run-time
+                environment <a href="https://nodejs.org/">Node.js</a>{" "}
+                (version <code>22.13.0</code> or later) for your particular platform.
+                Everything else <b>SketchBook</b> needs ships inside its own package.
+            </p>
+            <p class="sb-indent-p text-foreground-secondary sb-justify">
+                Then execute the command on the right under <b>Installation</b>,
+                which installs the <b>SketchBook</b> Command-Line Interface (CLI)
+                globally and makes the <code>sketchbook</code> command available.
+                The <b>Updating</b> command keeps <b>SketchBook</b> up to date and
+                the <b>Uninstallation</b> command reverses the installation
+                residue-free again at any time.
+            </p>
+            <p class="sb-indent-p text-foreground-secondary sb-justify">
+                Prefer not to install anything globally? Then run <b>SketchBook</b>{" "}
+                straight through <code>npx</code>, or add it as a regular
+                development dependency of your project, so the very same version
+                is pinned for everyone and for your Continuous Integration.
+            </p>
+        </div>
+
+        <div class="relative mt-6">
+            <div data-reveal="left">
+                <Terminal
+                    class="mx-auto mt-8 sm:mt-18 lg:mt-0 max-w-2xl"
+                    copy={true}
+                    title="Installation"
+                    tabs={[
+                        { label: "Global", commands: [
+                            "**npm** install -g @rse/sketchbook"
+                        ] },
+                        { label: "Project", commands: [
+                            "**npm** install --save-dev @rse/sketchbook"
+                        ] },
+                        { label: "One-Shot", commands: [
+                            "**npx** @rse/sketchbook version"
+                        ] }
+                    ]}
+                />
+            </div>
+
+            <div data-reveal="left">
+                <Terminal
+                    class="mx-auto mt-8 max-w-2xl"
+                    copy={true}
+                    title="Updating"
+                    tabs={[
+                        { label: "Global", commands: [
+                            "**npm** update -g @rse/sketchbook"
+                        ] },
+                        { label: "Project", commands: [
+                            "**npm** update @rse/sketchbook"
+                        ] }
+                    ]}
+                />
+            </div>
+
+            <div data-reveal="left">
+                <Terminal
+                    class="mx-auto mt-8 max-w-2xl"
+                    copy={true}
+                    title="Uninstallation"
+                    tabs={[
+                        { label: "Global", commands: [
+                            "**npm** uninstall -g @rse/sketchbook"
+                        ] },
+                        { label: "Project", commands: [
+                            "**npm** uninstall --save-dev @rse/sketchbook"
+                        ] }
+                    ]}
+                />
+            </div>
+        </div>
+    </div>
+
+    <div class="relative">
+        <SectionGlow variant="section" side="right" />
+        <header class="mt-12 sb-section-head" data-reveal>
+            <h2 class="text-xl font-bold sm:text-2xl">
+                Power-Up with the <span class="text-accent">MCP Service</span>
+            </h2>
+        </header>
+
+        <div class="grid grid-cols-1 gap-16 lg:grid-cols-2 lg:items-start">
+            <div class="mt-6 sb-section-head" data-reveal="right">
+                <p class="text-foreground-secondary sb-justify">
+                    <b>SketchBook</b> can <i>optionally</i> be attached to an Agentic
+                    AI Coding tool as a{" "}
+                    <a href="https://modelcontextprotocol.io">Model-Context-Protocol (MCP)</a>{" "}
+                    service over stdio. It then exposes its commands as the tools{" "}
+                    <code>sketchbook_&lt;cmd&gt;</code>, like <code>sketchbook_version</code>.
+                </p>
+                <p class="text-foreground-secondary sb-indent-p sb-justify">
+                    Because the CLI and the MCP service are both thin wrappers over
+                    the very same <code>SketchBook</code> API class, an agent gets
+                    exactly the functionality you get &mdash; no second, weaker code
+                    path.
+                </p>
+            </div>
+
+            <div class="relative mt-6">
+                <div data-reveal="left">
+                    <Terminal
+                        class="mx-auto mt-8 lg:mt-0 max-w-2xl"
+                        copy={true}
+                        title="MCP Service"
+                        commands={[
+                            "**claude** plugin marketplace add rse/sketchbook",
+                            "**claude** plugin install sketchbook@sketchbook"
+                        ]}
+                    />
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
