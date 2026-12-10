@@ -1,0 +1,9 @@
+{
+    "mcpServers": {
+        "sketchbook": {
+            "command": "sketchbook",
+            "args":    [ "mcp" ]
+        }
+    }
+}
+

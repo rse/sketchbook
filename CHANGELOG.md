@@ -5,9 +5,29 @@ ChangeLog
 0.9.0 (2026-12-09)
 ------------------
 
+-   IMPROVEMENT [code, docs]: **BREAKING**: Detached Service Start
+    Lets `sketchbook service start` start the service detached (like `ase service start`),
+    awaiting its readiness over IPC, and adds `--foreground`/`-f` to run it in the foreground.
+
+-   FEATURE [code, docs, infr]: Setup Commands for Agent Tool Plugin
+    Adds `sketchbook setup {install,update,uninstall,enable,disable,status}` for the plugin of
+    Claude Code, Copilot CLI, and Codex CLI (now bundled in the package) and the CLI itself.
+
+-   FEATURE [code, docs]: **BREAKING**: Service Commands `start`, `stop`, and `status`
+    Moves `sketchbook service` to `sketchbook service start` and adds `sketchbook service stop`
+    (via the PID file `~/.sketchbook/service-<port>.pid`) and `sketchbook service status`.
+
 -   IMPROVEMENT [code, docs]: Disable MCP Tool `sketchbook_read`
     Disables `sketchbook_read` (FIXME for later removal), as the skill `/sketchbook` now reads the
     page PNG files of the book directory directly.
+
+-   IMPROVEMENT [code, docs]: Reorder Pages by Drag and Drop in Rich Client
+    Lets the page preview tiles of the side-bar be dragged and dropped onto another tile (also
+    from another browser tab of the same book), moving the page to the position of the latter.
+
+-   IMPROVEMENT [code]: Rich Client Side-Bar with Info on Top and Toggleable QR-Code
+    Moves the book name to the top of the dark grey side-bar, with a QR-Code icon to its right
+    which toggles the display of the QR-Code below it.
 
 -   FEATURE [code, docs]: Excalidraw Sketchbooks with Rich Client, MCP, Skill, and CLI
     Adds Excalidraw books in scopes `temp`/`user`/`project` with a synced, autosaving rich client,

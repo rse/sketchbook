@@ -24,8 +24,8 @@ html, body, #root {
     flex:           0 0 180px;
     display:        flex;
     flex-direction: column;
-    border-right:   1px solid #ccd3dd;
-    background:     #f3f6fa;
+    border-right:   1px solid #222222;
+    background:     #3a3a3a;
     overflow:       hidden;
 }
 .canvas {
@@ -54,6 +54,20 @@ html, body, #root {
 .tile.current {
     border-color:   #3377aa;
 }
+
+/*  the dragged tile and the drop target, marked on the side the dragged page lands on  */
+.tile.dragged {
+    opacity:        0.4;
+}
+.tile.drop {
+    border-color:   #66aadd;
+}
+.tile.drop-before {
+    box-shadow:     0 -5px 0 0 #66aadd;
+}
+.tile.drop-after {
+    box-shadow:     0 5px 0 0 #66aadd;
+}
 .tile img {
     display:        block;
     width:          100%;
@@ -65,9 +79,14 @@ html, body, #root {
     font-size:      12px;
     color:          #334455;
 }
+.tile .label .alias {
+    width:          calc(100% - 80px);
+    padding:        0 2px;
+    font-size:      12px;
+}
 .tile .actions {
     position:       absolute;
-    top:            2px;
+    bottom:         2px;
     right:          2px;
     display:        none;
     gap:            2px;
@@ -87,28 +106,52 @@ html, body, #root {
     border-radius:  6px;
     background:     transparent;
     font-size:      18px;
-    color:          #3377aa;
+    color:          #66aadd;
     cursor:         pointer;
 }
 
-/*  the info about the book  */
+/*  the info about the book, with the toggleable QR-Code  */
 .info {
+    flex:           0 0 auto;
     padding:        8px;
-    border-top:     1px solid #ccd3dd;
+    border-bottom:  1px solid #555555;
     text-align:     center;
     font-size:      12px;
 }
+.info .title {
+    display:        flex;
+    align-items:    center;
+    justify-content: center;
+    gap:            4px;
+}
 .info .book {
+    min-width:      0;
+    overflow-wrap:  anywhere;
     font-weight:    bold;
-    color:          #3377aa;
+    color:          #e8eef5;
+}
+.info .toggle {
+    flex:           0 0 auto;
+    display:        flex;
+    padding:        2px;
+    border:         none;
+    border-radius:  4px;
+    background:     transparent;
+    color:          #ccd3dd;
+    cursor:         pointer;
+}
+.info .toggle:hover, .info .toggle.active {
+    color:          #66aadd;
 }
 .info .qr {
+    display:        block;
     width:          100%;
+    margin-top:     8px;
 }
 .info .warning {
-    color:          #aa6600;
+    color:          #ffaa44;
 }
 .info .error {
-    color:          #cc0000;
+    color:          #ff6666;
 }
 

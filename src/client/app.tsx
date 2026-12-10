@@ -5,7 +5,8 @@
 */
 
 import { useEffect, useMemo, useRef, useState }  from "react"
-import { Excalidraw, exportToBlob,
+import type { DragEvent }                        from "react"
+import { Excalidraw, MainMenu, exportToBlob,
     hashElementsVersion, serializeAsJSON }       from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     ExcalidrawImperativeAPI,
@@ -20,6 +21,9 @@ import { Api, parseRoute, routeUrl }             from "./api"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 2000
+
+/*  the custom type of a dragged page tile  */
+const DRAG_TYPE = "application/x-sketchbook-page"
 
 /*  the export of a scene into a PNG (typed here, as its declaration does not resolve)  */
 const exportPng = exportToBlob as (opts: {
@@ -47,7 +51,7 @@ const blankPng = (): Promise<Blob> => new Promise((resolve, reject) => {
     }, "image/png")
 })
 
-/*  the rich client: a panel with the page tiles, the add tab, and the info,
+/*  the rich client: a panel with the info, the page tiles, and the add tab,
     next to the Excalidraw canvas of the current page, which is saved automatically  */
 export const App = () => {
     const route = useMemo(() => parseRoute(window.location.hash), [])
@@ -59,7 +63,11 @@ export const App = () => {
     const [ tiles,   setTiles   ] = useState<Record<number, string>>({})
     const [ info,    setInfo    ] = useState<Info | null>(null)
     const [ qr,      setQr      ] = useState("")
+    const [ showQr,  setShowQr  ] = useState(false)
     const [ error,   setError   ] = useState("")
+    const [ dragged, setDragged ] = useState<number | null>(null)
+    const [ target,  setTarget  ] = useState<number | null>(null)
+    const [ editing, setEditing ] = useState<number | null>(null)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -184,13 +192,13 @@ export const App = () => {
         show(next, await api.scene(next))
     }
 
-    /*  set or remove the alias of a page  */
-    const rename = async (page: Page): Promise<void> => {
-        const alias = window.prompt(`Alias of page ${page.page} (empty to remove):`, page.alias ?? "")
-        if (alias === null)
+    /*  finish the in-place editing of the alias of a page, setting or (if empty) removing it  */
+    const rename = async (page: number, alias: string): Promise<void> => {
+        setEditing(null)
+        if (alias === (pagesRef.current.find((p) => p.page === page)?.alias ?? ""))
             return
         await save()
-        await api.patch(page.page, { alias: alias !== "" ? alias : null })
+        await api.patch(page, { alias: alias !== "" ? alias : null })
         await refreshPages()
     }
 
@@ -203,6 +211,45 @@ export const App = () => {
         const cur = currentRef.current
         currentRef.current = cur === page ? to : page < cur && to >= cur ? cur - 1 : page > cur && to <= cur ? cur + 1 : cur
         setCurrent(currentRef.current)
+    }
+
+    /*  drag a tile, carrying its page and book as custom type (also across browser tabs)  */
+    const onDragStart = (ev: DragEvent, page: number): void => {
+        ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ scope: route.scope, session: route.session, book: route.book, page }))
+        ev.dataTransfer.effectAllowed = "move"
+        setDragged(page)
+    }
+
+    /*  accept only a dragged tile over a tile, marking the latter as the drop target  */
+    const onDragOver = (ev: DragEvent, page: number): void => {
+        if (!ev.dataTransfer.types.includes(DRAG_TYPE))
+            return
+        ev.preventDefault()
+        ev.dataTransfer.dropEffect = "move"
+        setTarget(page)
+    }
+
+    /*  drop a dragged tile of the same book onto a tile, moving its page to the position of the latter  */
+    const onDrop = (ev: DragEvent, page: number): void => {
+        ev.preventDefault()
+        setTarget(null)
+        const data = ev.dataTransfer.getData(DRAG_TYPE)
+        run(async () => {
+            const from = JSON.parse(data) as { scope: string, session?: string, book: string, page: number }
+            if (from.scope === route.scope && from.session === route.session && from.book === route.book && from.page !== page)
+                await move(from.page, page)
+        })
+    }
+
+    /*  the classes of a tile, marking the side of the drop target the dragged page lands on
+        (or the entire drop target for a tile dragged from another browser tab)  */
+    const tileClass = (page: number): string => {
+        let cls = page === current ? "tile current" : "tile"
+        if (page === dragged)
+            cls += " dragged"
+        else if (page === target)
+            cls += dragged === null ? " drop" : dragged < page ? " drop-after" : " drop-before"
+        return cls
     }
 
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
@@ -271,31 +318,77 @@ export const App = () => {
     return (
         <div className="app">
             <div className="panel">
+                <div className="info">
+                    <div className="title">
+                        <div className="book">{route.book}</div>
+                        {qr !== "" && (
+                            <button
+                                className={showQr ? "toggle active" : "toggle"}
+                                title={showQr ? "hide QR-Code" : "show QR-Code"}
+                                onClick={() => { setShowQr((old) => !old) }}
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
+                                    <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
+                                </svg>
+                            </button>
+                        )}
+                    </div>
+                    {showQr && qr !== "" && <img className="qr" src={qr} alt="QR-Code of the book" />}
+                    {showQr && info?.loopback === true && (
+                        <div className="warning">
+                            WARNING: service listens on a loopback address only,
+                            so the QR-Code is unreachable from other devices
+                        </div>
+                    )}
+                    {error !== "" && <div className="error">ERROR: {error}</div>}
+                </div>
                 <div className="tiles">
                     {pages.map((p) => (
                         <div
                             key={p.page}
-                            className={p.page === current ? "tile current" : "tile"}
+                            className={tileClass(p.page)}
+                            draggable={editing !== p.page}
                             onClick={() => { run(() => select(p.page)) }}
+                            onDragStart={(ev) => { onDragStart(ev, p.page) }}
+                            onDragOver={(ev) => { onDragOver(ev, p.page) }}
+                            onDragLeave={() => { setTarget((old) => old === p.page ? null : old) }}
+                            onDrop={(ev) => { onDrop(ev, p.page) }}
+                            onDragEnd={() => {
+                                setDragged(null)
+                                setTarget(null)
+                            }}
                         >
-                            <img src={tiles[p.page]} alt={`page ${p.page}`} />
-                            <div className="label">{p.page}{p.alias !== undefined ? ` · ${p.alias}` : ""}</div>
+                            <img src={tiles[p.page]} alt={`page ${p.page}`} draggable={false} />
+                            {editing === p.page ? (
+                                <div className="label">
+                                    {p.page} ·{" "}
+                                    <input
+                                        className="alias"
+                                        autoFocus={true}
+                                        defaultValue={p.alias ?? ""}
+                                        placeholder="alias"
+                                        onClick={(ev) => { ev.stopPropagation() }}
+                                        onKeyDown={(ev) => {
+                                            if (ev.key === "Enter")
+                                                ev.currentTarget.blur()
+                                            else if (ev.key === "Escape") {
+                                                ev.currentTarget.value = p.alias ?? ""
+                                                ev.currentTarget.blur()
+                                            }
+                                        }}
+                                        onBlur={(ev) => {
+                                            const alias = ev.currentTarget.value.trim()
+                                            run(() => rename(p.page, alias))
+                                        }}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="label">{p.page}{p.alias !== undefined ? ` · ${p.alias}` : ""}</div>
+                            )}
                             <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
                                 <button
-                                    title="move up"
-                                    disabled={p.page === 1}
-                                    onClick={() => { run(() => move(p.page, p.page - 1)) }}
-                                >▲
-                                </button>
-                                <button
-                                    title="move down"
-                                    disabled={p.page === pages.length}
-                                    onClick={() => { run(() => move(p.page, p.page + 1)) }}
-                                >▼
-                                </button>
-                                <button
                                     title="rename"
-                                    onClick={() => { run(() => rename(p)) }}
+                                    onClick={() => { setEditing(p.page) }}
                                 >✎
                                 </button>
                                 <button
@@ -309,17 +402,6 @@ export const App = () => {
                     ))}
                     <button className="add" title="add page" onClick={() => { run(add) }}>+</button>
                 </div>
-                <div className="info">
-                    <div className="book">{route.book}</div>
-                    {qr !== "" && <img className="qr" src={qr} alt="QR-Code of the book" />}
-                    {info?.loopback === true && (
-                        <div className="warning">
-                            WARNING: service listens on a loopback address only,
-                            so the QR-Code is unreachable from other devices
-                        </div>
-                    )}
-                    {error !== "" && <div className="error">ERROR: {error}</div>}
-                </div>
             </div>
             <div className="canvas">
                 {scene !== null && (
@@ -328,7 +410,21 @@ export const App = () => {
                         initialData={scene.data}
                         onChange={onChange}
                         excalidrawAPI={(editor) => { excalidraw.current = editor }}
-                    />
+                    >
+                        {/*  the default main menu, but without the group of the Excalidraw links
+                            and without the canvas background selection  */}
+                        <MainMenu>
+                            <MainMenu.DefaultItems.LoadScene />
+                            <MainMenu.DefaultItems.SaveToActiveFile />
+                            <MainMenu.DefaultItems.Export />
+                            <MainMenu.DefaultItems.SaveAsImage />
+                            <MainMenu.DefaultItems.SearchMenu />
+                            <MainMenu.DefaultItems.Help />
+                            <MainMenu.DefaultItems.ClearCanvas />
+                            <MainMenu.Separator />
+                            <MainMenu.DefaultItems.ToggleTheme />
+                        </MainMenu>
+                    </Excalidraw>
                 )}
             </div>
         </div>

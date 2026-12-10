@@ -15,7 +15,10 @@ Scope `temp` is per *session* (header `Sketchbook-Session`), scope `project` bin
 `<git-root>/.sketchbook/` of the session (header `Sketchbook-Project`), unless pinned
 by `--project-dir`. The default CLI command opens a book in the browser.
 The MCP tools are served over HTTP by the backing service `sketchbook
-service` (which also serves the web, e.g. `GET /hello`), and `sketchbook
+service start` (which detaches, unless `--foreground`/`-f`, also
+serves the web, e.g. `GET /hello`, and is
+controlled by `sketchbook service {stop,status}` through its PID file
+`~/.sketchbook/service-<port>.pid`), and `sketchbook
 mcp` bridges them to stdio, starting the service detached on the fly
 and passing through `--addr`/`-a` and `--port`/`-p`. With `--tunnel`/`-T`
 (and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`), the service exposes
@@ -39,11 +42,13 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         session ids, and the rich client URL builder
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
         over the API) with the default command (open a book in the browser)
-        and the commands `version`, `mcp`, and `service`
+        and the commands `version`, `mcp`, `service {start,stop,status}`, and
+        `setup {install,update,uninstall,enable,disable,status}`
     -   `src/server/sketchbook-mcp.ts`: the MCP server factory (thin wrapper over
         the API) with the tools `sketchbook_{open,list,version}` (plus the disabled
-        `sketchbook_read`, FIXME: to be removed), and the
-        stdio-to-HTTP MCP bridge, which starts the service detached on demand
+        `sketchbook_read`, FIXME: to be removed), the
+        stdio-to-HTTP MCP bridge, which starts the service detached on demand,
+        and the probing and stopping of the service
     -   `src/server/sketchbook-service.ts`: the Hapi-based HTTP backing service
         with the endpoints `GET /hello` (CORS-enabled, also the identity
         probe), `/mcp` (stateless Streamable HTTP), `/api` (CRUD API and
@@ -52,10 +57,15 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/server/sketchbook-letsencrypt.ts`: the Let's Encrypt (ACME, via
         `acme-client`) certificate issuing for the service, with HTTP-01
         challenge on port 80 and caching in `~/.sketchbook/letsencrypt/`
+    -   `src/server/sketchbook-setup.ts`: the installation of the plugin into
+        Claude Code, Copilot CLI, or Codex CLI (through their CLIs, via `execa`),
+        from the marketplace bundled in the package, plus the update and
+        uninstallation of the CLI itself (via `npm`, with `sudo` if necessary)
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/main.tsx`: the entry, self-hosting the Excalidraw fonts
-    -   `src/client/app.tsx`: the panel (tiles, add tab, QR-Code) and the canvas (autosave)
+    -   `src/client/app.tsx`: the panel (info with toggleable QR-Code, tiles, add tab)
+        and the canvas (autosave)
     -   `src/client/api.ts`: the hash route and the access to `/api` (relative URLs only)
 -   `src/common/sketchbook-common.ts`: the information shared by server and client
     (scopes, page, change, and info types, and the empty scene)
@@ -67,13 +77,18 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         the Excalidraw fonts into `dst/client/fonts/`
     -   `etc/eslint.mjs`: the ESLint configuration of `src/`
     -   `etc/version.mjs`: the version bumping of `package.json`,
-        `plugin/.claude-plugin/plugin.json`, and `web/package.json`
+        `plugin/{.claude-plugin,.github/plugin,.codex-plugin}/plugin.json`,
+        and `web/package.json`
     -   `etc/sketchbook-logo.svg`, `etc/sketchbook-icon.svg`: the logo
         and the icon
--   `plugin/`: the Claude Code plugin, registering the MCP service
+-   `plugin/`: the agent tool plugin, registering the MCP service
     `sketchbook mcp` (`plugin/.mcp.json`) and providing the skill
-    `/sketchbook` (`plugin/skills/sketchbook/SKILL.md`), listed by the
-    marketplace `.claude-plugin/marketplace.json`
+    `/sketchbook` (`plugin/skills/sketchbook/SKILL.md`), with the
+    manifests of Claude Code (`plugin/.claude-plugin/`), Copilot CLI
+    (`plugin/.github/plugin/`), and Codex CLI (`plugin/.codex-plugin/`),
+    listed by the marketplaces `.claude-plugin/marketplace.json` (Claude
+    Code and Codex CLI) and `.github/plugin/marketplace.json` (Copilot CLI),
+    which are bundled in the npm package for `sketchbook setup install`
 -   `web/`: the project website (a separate project, see below)
 -   `.github/workflows/static.yml`: the GitHub Actions workflow building
     the website (`npm start build` in `web/`, with `SITE_URL` set) and

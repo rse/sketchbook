@@ -22,7 +22,7 @@ import type { Tunnel }                   from "pipenet"
 import { SCOPES }                        from "../common/sketchbook-common.js"
 import type { Scope, Page, Change }      from "../common/sketchbook-common.js"
 import { SketchBook }                    from "./sketchbook-api.js"
-import { buildMcpServer }                from "./sketchbook-mcp.js"
+import { buildMcpServer, serviceFile }   from "./sketchbook-mcp.js"
 import { letsencrypt }                   from "./sketchbook-letsencrypt.js"
 import { SketchBookError, projectDirOf } from "./sketchbook-store.js"
 import { SESSION, REMOTE_SESSION,
@@ -408,9 +408,11 @@ export const serveService = async (opts: ServiceOptions): Promise<void> => {
     })
 
     /*  stop the service once (typing the tunnel through the initializer,
-        as it is only assigned inside closures)  */
-    let stopping = false
-    let tunnel   = null as Tunnel | null
+        as it is only assigned inside closures), removing its PID file
+        only if it was not taken over by another service meanwhile  */
+    const pidFile = serviceFile(opts.port, "pid")
+    let stopping  = false
+    let tunnel    = null as Tunnel | null
     const stop = async (reason: string): Promise<void> => {
         if (stopping)
             return
@@ -419,16 +421,24 @@ export const serveService = async (opts: ServiceOptions): Promise<void> => {
         tunnel?.close()
         await server.stop({ timeout: 1000 }).catch(() => {})
         fs.rmSync(tempDir, { recursive: true, force: true })
+        if (fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim() === String(process.pid))
+            fs.rmSync(pidFile, { force: true })
         process.exit(0)
     }
     for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
         process.on(signal, () => { stop(`received ${signal}`).catch(() => {}) })
 
-    /*  start the service  */
+    /*  start the service and record its process in its PID file (for "sketchbook service stop")  */
     await server.start()
+    fs.mkdirSync(path.dirname(pidFile), { recursive: true })
+    fs.writeFileSync(pidFile, `${process.pid}\n`)
     process.title = `sketchbook service (${opts.addr}:${opts.port})`
     log(`listening on ${opts.addr}:${opts.port}${tls ? " (TLS)" : ""}`)
     log(`scopes: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
+
+    /*  signal the readiness to the spawning "sketchbook service start" over IPC (if any)  */
+    if (process.connected)
+        process.send?.("ready", undefined, undefined, () => {})
 
     /*  renew the Let's Encrypt certificate at its renewal time (retrying hourly on failure)
         and swap it into the running listener, which keeps the existing connections  */

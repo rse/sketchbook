@@ -22,9 +22,13 @@ import { projectDirOf }                  from "./sketchbook-store.js"
 import { parseSketchbookUrl, clientUrl,
     sessionId }                          from "./sketchbook-url.js"
 import type { SketchbookRef }            from "./sketchbook-url.js"
+import type { ServiceOptions }           from "./sketchbook-service.js"
 
 /*  the inactivity in seconds after which an on-the-fly started service stops itself  */
 const IDLE_TIMEOUT = 30 * 60
+
+/*  the environment variable marking the detached "sketchbook service start" to serve itself  */
+export const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
 
 /*  the options of the bridge: the service ("local" or the base URL of a remote one),
     the IP address and TCP port of the local service, the pipenet tunnel options
@@ -63,7 +67,7 @@ const errorResult = (err: unknown) => ({
 })
 
 /*  build a fresh MCP server providing the SketchBook functionality as "sketchbook_<cmd>"
-    MCP tools (served by "sketchbook service") on the shared SketchBook instance, resolving
+    MCP tools (served by "sketchbook service start") on the shared SketchBook instance, resolving
     the scopes "temp" and "project" within the session, where the rich client of a book is
     linked below the base URL of the client (carrying the token of the service, if any)  */
 export const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
@@ -172,6 +176,10 @@ export const serviceUrl = (opts: Pick<ServiceRef, "addr" | "port">, endpoint: st
     return new URL(`http://${host.includes(":") ? `[${host}]` : host}:${opts.port}${endpoint}`)
 }
 
+/*  the log file or the PID file of the service on a port  */
+export const serviceFile = (port: number, kind: "log" | "pid"): string =>
+    path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
+
 /*  probe the service: true if it answers, false if a foreign service answers, null if none  */
 export const probe = async (opts: Pick<ServiceRef, "addr" | "port">): Promise<boolean | null> => {
     try {
@@ -192,46 +200,74 @@ const isConnRefused = (err: unknown): boolean => {
     return false
 }
 
-/*  ensure the service runs, by starting "sketchbook service" detached on the fly,
-    logging into a file, and awaiting it to answer (where a concurrently started
-    service, which won the race for the port, is accepted as well)  */
-export const ensureService = async (opts: ServiceRef): Promise<void> => {
+/*  ensure the service runs, by spawning "sketchbook service start" detached (with the service
+    options passed through, default idle timeout: 30 minutes), logging into a file, and awaiting
+    its readiness signal over IPC or its answer (where a concurrently started service, which won
+    the race for the port, is accepted as well), returning whether it was started  */
+export const ensureService = async (opts: ServiceRef & Partial<ServiceOptions>): Promise<boolean> => {
     const state = await probe(opts)
     if (state === true)
-        return
+        return false
     if (state === false)
         throw new Error(`foreign service on ${opts.addr}:${opts.port}`)
 
     /*  spawn the service detached, logging into its log file  */
-    const logFile = path.join(os.homedir(), ".sketchbook", `service-${opts.port}.log`)
+    const logFile = serviceFile(opts.port, "log")
     fs.mkdirSync(path.dirname(logFile), { recursive: true })
     const fd    = fs.openSync(logFile, "a")
     const entry = fileURLToPath(new URL("./sketchbook-cli.js", import.meta.url))
-    const args  = [ entry, "service",
-        "--addr", opts.addr, "--port", String(opts.port), "--timeout", String(IDLE_TIMEOUT) ]
+    const args  = [ entry, "service", "start",
+        "--addr", opts.addr, "--port", String(opts.port), "--timeout", String(opts.timeout ?? IDLE_TIMEOUT) ]
     if (opts.tunnel)
         args.push("--tunnel", "--tunnel-server", opts.tunnelServer)
     if (opts.tunnel && opts.tunnelName)
         args.push("--tunnel-name", opts.tunnelName)
-    const env   = opts.token ? { ...process.env, SKETCHBOOK_TOKEN: opts.token } : process.env
+    if (opts.letsencrypt)
+        args.push("--letsencrypt")
+    for (const domain of opts.letsencryptDomain ?? [])
+        args.push("--letsencrypt-domain", domain)
+    for (const [ option, value ] of [
+        [ "--tls-cert",    opts.tlsCert    ],
+        [ "--tls-key",     opts.tlsKey     ],
+        [ "--temp-dir",    opts.tempDir    ],
+        [ "--user-dir",    opts.userDir    ],
+        [ "--project-dir", opts.projectDir ]
+    ] as const)
+        if (value !== undefined)
+            args.push(option, value)
+    const env   = { ...process.env, [SERVE_ENV]: "1", ...(opts.token ? { SKETCHBOOK_TOKEN: opts.token } : {}) }
     const child = spawn(process.execPath, args, {
         detached: true,
-        stdio:    [ "ignore", fd, fd ],
+        stdio:    [ "ignore", fd, fd, "ipc" ],
         env
     })
     fs.closeSync(fd)
     let exited = false
+    let ready  = false
     child.once("exit", () => { exited = true })
+    child.on("message", (msg: unknown) => { ready ||= msg === "ready" })
 
-    /*  await the service, up to 5 seconds or a final probe after the exit of the child  */
+    /*  release the child, so it outlives this process  */
+    const release = (): void => {
+        if (child.connected)
+            child.disconnect()
+        child.unref()
+    }
+
+    /*  await the service, up to 5 seconds (2 minutes for issuing a Let's Encrypt
+        certificate) or a final probe after the exit of the child  */
     let reason = "failed to start within timeout"
-    for (let waited = 0; waited < 5000; waited += 100) {
+    for (let waited = 0; waited < (opts.letsencrypt ? 120 * 1000 : 5000); waited += 100) {
         await new Promise((resolve) => setTimeout(resolve, 100))
         const gone  = exited
+        if (ready) {
+            release()
+            return true
+        }
         const state = await probe(opts)
         if (state === true) {
-            child.unref()
-            return
+            release()
+            return !gone
         }
         if (state === false) {
             reason = `lost port ${opts.port} to a foreign service`
@@ -244,9 +280,40 @@ export const ensureService = async (opts: ServiceRef): Promise<void> => {
     }
     if (!exited)
         child.kill("SIGTERM")
-    child.unref()
+    release()
     const tail = fs.readFileSync(logFile, "utf8").trimEnd().split("\n").slice(-10).join("\n")
     throw new Error(`service ${reason}\n---- ${logFile} (tail) ----\n${tail}`)
+}
+
+/*  stop the service, by signaling the process of its PID file and awaiting it
+    to no longer answer (true if it was stopped, false if it was not running)  */
+export const stopService = async (opts: Pick<ServiceRef, "addr" | "port">): Promise<boolean> => {
+    const state = await probe(opts)
+    if (state === null)
+        return false
+    if (state === false)
+        throw new Error(`foreign service on ${opts.addr}:${opts.port}`)
+
+    /*  determine the process of the service (where an invalid PID could address a process group)  */
+    const pidFile = serviceFile(opts.port, "pid")
+    let pid: string
+    try {
+        pid = fs.readFileSync(pidFile, "utf8").trim()
+    }
+    catch (err: unknown) {
+        throw new Error(`cannot read PID file "${pidFile}"`, { cause: err })
+    }
+    if (!/^[1-9]\d*$/.test(pid))
+        throw new Error(`invalid PID file "${pidFile}"`)
+    process.kill(Number(pid), "SIGTERM")
+
+    /*  await the service to no longer answer, up to 5 seconds  */
+    for (let waited = 0; waited < 5000; waited += 100) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        if (await probe(opts) === null)
+            return true
+    }
+    throw new Error("service failed to stop within timeout")
 }
 
 /*  bridge MCP over stdio to the MCP tools of the service over Streamable HTTP,

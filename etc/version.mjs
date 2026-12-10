@@ -5,8 +5,8 @@
 */
 
 /*  bump the version of the project consistently in all files carrying
-    it: the NPM package manifest, the Claude Code plugin manifest, and
-    the NPM package manifest of the website  */
+    it: the NPM package manifest, the plugin manifests (Claude Code,
+    Copilot, and Codex), and the NPM package manifest of the website  */
 
 import fs     from "node:fs"
 import json   from "json-asty"
@@ -33,6 +33,8 @@ console.log(`++ new version: ${version}`)
 for (const file of [
     "package.json",
     "plugin/.claude-plugin/plugin.json",
+    "plugin/.github/plugin/plugin.json",
+    "plugin/.codex-plugin/plugin.json",
     "web/package.json"
 ]) {
     console.log(`++ update file: "${file}"`)

@@ -62,16 +62,18 @@ A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its ren
 (or `<n>-<alias>.excalidraw` plus `<n>-<alias>.png` with an alias), and the book directory
 holds `index.txt` with the bare total number of pages, so its change signals new pages.
 
-The rich client shows a panel with preview tiles of the pages (to remove, rename, and move
-them), an add tab (for a new page), and the book name with a QR-Code of the book URL, next
-to the Excalidraw canvas of the current page. It saves the page automatically after 2 seconds
-of inactivity, and all clients of a book stay in sync (last writer wins).
+The rich client shows a panel with the book name on top (with an icon toggling a QR-Code of
+the book URL), preview tiles of the pages (to remove them, to rename them in place, and to
+move them by dragging and dropping a tile onto another one), and an add tab (for a new page),
+next to the Excalidraw canvas of the current page. It saves the page automatically after 2
+seconds of inactivity, and all clients of a book stay in sync (last writer wins).
 
 Installation
 ------------
 
 ```bash
 $ npm install -g @rse/sketchbook
+$ sketchbook setup install
 ```
 
 Usage
@@ -91,12 +93,39 @@ $ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>]
     [-T|--tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
 
-$ sketchbook service [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
+$ sketchbook service start [-f|--foreground]
+    [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
+
+$ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
+
+$ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
+
+$ sketchbook setup install [-t|--tool <tool>] [-s|--scope <scope>]
+
+$ sketchbook setup update [-t|--tool <tool>] [-s|--scope <scope>] [-f|--force] [-d|--dev]
+
+$ sketchbook setup uninstall [-t|--tool <tool>] [-s|--scope <scope>] [-d|--dev]
+
+$ sketchbook setup enable|disable [-t|--tool <tool>] [-s|--scope <scope>]
+
+$ sketchbook setup status [-t|--tool <tool>]
 ```
+
+The `setup` commands manage the plugin of the agent tool `<tool>` (`claude` (default),
+`copilot`, or `codex`, default: environment variable `SKETCHBOOK_TOOL`) through its CLI, where
+`<scope>` (`user`, `project`, or `local`) is supported for `claude` only and is auto-detected
+from the existing installation (default: `user`). `setup install` registers the plugin
+marketplace bundled in the package and installs the plugin from it. `setup update` stops the
+service, updates the CLI from the NPM registry (if not already current, unless `--force`) and
+the plugin. `setup uninstall` stops the service, uninstalls the plugin and the CLI. With
+`--dev` (default: environment variable `SKETCHBOOK_SETUP_DEV`), `setup update` instead
+re-builds the working copy and re-installs the plugin, and `setup uninstall` keeps the CLI.
+`setup enable` and `setup disable` toggle the installed plugin, and `setup status` reports the
+plugin registrations and the state of the service.
 
 The default command opens the book `<sketchbook-url>` (default scope: `project` inside a Git
 working copy, else `user`) in the rich client: it reaches the service like the `mcp` command
@@ -105,12 +134,20 @@ unless `--no-open` is given. Its options precede any command.
 
 The `version` command prints the version of **SketchBook**.
 
-The `service` command runs the backing service, listening for HTTP on
+The `service start` command starts the backing service detached (logging into
+`~/.sketchbook/service-<port>.log`), succeeding also if it is already running,
+or, with `--foreground`, runs it in the foreground, logging to the terminal.
+The service listens for HTTP on
 `<addr>:<port>` (default: `127.0.0.1:41234`). It provides the endpoint
 `GET /hello` for the web, the MCP tools over Streamable HTTP at
 `/mcp`, the rich client at `/`, and its CRUD API at `/api`. With `--timeout`,
 it stops itself after that many seconds of inactivity (default: `0`, i.e., never),
-where a connected rich client counts as activity.
+where a connected rich client counts as activity. It records its process ID in
+`~/.sketchbook/service-<port>.pid`.
+
+The `service stop` command stops the local service on `<addr>:<port>` by signaling the process
+of its PID file, and succeeds also if no service is running. The `service status` command
+reports whether the service on `<addr>:<port>` is running, with exit code `0` if it is, else `1`.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 scopes `temp` (default: a unique temporary directory, removed when the service stops),
@@ -188,13 +225,12 @@ Tools:
 -   `sketchbook_version()`:
     Determine the version of **SketchBook**.
 
-The Claude Code plugin of this repository registers the MCP service and provides the skill
-`/sketchbook [<sketchbook-url>]`, which opens a book, shows its rich client URL, and keeps
-the renderings of all its pages in the context of the agent:
+The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP
+service and provides the skill `/sketchbook [<sketchbook-url>]`, which opens a book, shows its
+rich client URL, and keeps the renderings of all its pages in the context of the agent:
 
 ```bash
-$ claude plugin marketplace add rse/sketchbook
-$ claude plugin install sketchbook@sketchbook
+$ sketchbook setup install [--tool claude|copilot|codex]
 ```
 
 For the PowerPoint Claude Plugin, whose connectors run in the cloud, run the service with a
@@ -202,7 +238,7 @@ tunnel and a token, and add its public URL with path `/mcp` as a *remote MCP con
 the header `Authorization: Bearer <token>`:
 
 ```bash
-$ sketchbook service --tunnel --token <token>
+$ sketchbook service start --tunnel --token <token>
 ```
 
 ### API

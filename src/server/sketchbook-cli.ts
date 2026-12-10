@@ -11,11 +11,16 @@ import chalk                                             from "chalk"
 import open                                              from "open"
 
 import { SketchBook, version }                           from "./sketchbook-api.js"
-import { serveMcp, ensureService, serviceUrl }           from "./sketchbook-mcp.js"
-import type { McpOptions }                               from "./sketchbook-mcp.js"
+import { serveMcp, ensureService, stopService, probe,
+    serviceUrl, SERVE_ENV }                              from "./sketchbook-mcp.js"
+import type { McpOptions, ServiceRef }                   from "./sketchbook-mcp.js"
 import { serveService, SERVICE_ADDR, SERVICE_PORT,
     TUNNEL_SERVER }                                      from "./sketchbook-service.js"
 import type { ServiceOptions }                           from "./sketchbook-service.js"
+import { SETUP_TOOLS, SETUP_SCOPES, detectPluginScope,
+    setupInstall, setupUpdate, setupUninstall,
+    setupToggle, setupStatus }                           from "./sketchbook-setup.js"
+import type { SetupTool, SetupScope }                    from "./sketchbook-setup.js"
 import { projectDirOf }                                  from "./sketchbook-store.js"
 import { parseSketchbookUrl, clientUrl, sessionId }      from "./sketchbook-url.js"
 
@@ -135,10 +140,16 @@ program.command("mcp")
         process.exit(0)
     })
 
-/*  the service command runs the backing service, serving HTTP
-    endpoints for the web and the MCP tools over HTTP  */
-program.command("service")
-    .description("run the SketchBook backing service over HTTP")
+/*  the service command manages the backing service through its sub-commands  */
+const service = program.command("service")
+    .description("manage the SketchBook backing service")
+
+/*  the service start command starts the backing service detached (or runs it in the
+    foreground), serving HTTP endpoints for the web and the MCP tools over HTTP, where
+    the detached service is this command again, marked through the environment  */
+service.command("start")
+    .description("start the SketchBook backing service over HTTP (or run it in the foreground)")
+    .option("-f, --foreground", "run the service in the foreground, logging to the terminal", false)
     .option("-a, --addr <addr>", "IP address to listen on", SERVICE_ADDR)
     .option("-p, --port <port>", "TCP port to listen on", parseInteger(1, 65535), SERVICE_PORT)
     .option("-t, --timeout <seconds>", "stop after <seconds> of inactivity (0: never)", parseInteger(0, 2 ** 31), 0)
@@ -153,8 +164,105 @@ program.command("service")
     .option("--temp-dir <dir>", "directory of scope \"temp\", removed on stop (default: unique temporary directory)")
     .option("--user-dir <dir>", "directory of scope \"user\" (default: \"$HOME/.sketchbook/\")")
     .option("--project-dir <dir>", "directory of scope \"project\" for all sessions (default: \"<git-root>/.sketchbook/\" per session)")
-    .action(async (opts: ServiceOptions) => {
-        await serveService(opts)
+    .action(async (opts: ServiceOptions & { foreground: boolean }) => {
+        if (opts.foreground || process.env[SERVE_ENV] === "1") {
+            Reflect.deleteProperty(process.env, SERVE_ENV)
+            await serveService(opts)
+        }
+        else {
+            const started = await ensureService(opts)
+            await writeStdout(`service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n`)
+        }
+    })
+
+/*  the service stop command stops a running backing service  */
+service.command("stop")
+    .description("stop the running SketchBook backing service")
+    .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
+    .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+    .action(async (opts: Pick<ServiceRef, "addr" | "port">) => {
+        const stopped = await stopService(opts)
+        await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
+    })
+
+/*  the service status command reports whether the backing service is running
+    (with exit code 0 if it is running, else 1)  */
+service.command("status")
+    .description("report the status of the SketchBook backing service")
+    .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
+    .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+    .action(async (opts: Pick<ServiceRef, "addr" | "port">) => {
+        const state  = await probe(opts)
+        const status = state === true ? "running" : state === false ? "occupied by foreign service" : "not running"
+        await writeStdout(`service on ${opts.addr}:${opts.port}: ${status}\n`)
+        if (state !== true)
+            process.exit(1)
+    })
+
+/*  the setup command manages the installation of SketchBook into an agent tool
+    through its sub-commands, where the default tool is taken from "SKETCHBOOK_TOOL"
+    and the default development mode from "SKETCHBOOK_SETUP_DEV"  */
+const setup = program.command("setup")
+    .description("install, update, or uninstall the SketchBook CLI and plugin")
+const envDev    = process.env.SKETCHBOOK_SETUP_DEV ?? ""
+const devDflt   = envDev !== "" && envDev !== "0" && envDev.toLowerCase() !== "false"
+const toolOpt   = (): Option =>
+    new Option("-t, --tool <tool>", "target agent tool").choices(SETUP_TOOLS).default("claude").env("SKETCHBOOK_TOOL")
+const scopeOpt  = (auto: boolean): Option =>
+    new Option("-s, --scope <scope>", `target scope (Claude only${auto ? ", default: auto-detected" : ""})`)
+        .choices(SETUP_SCOPES)
+const devOpt    = (description: string): Option =>
+    new Option("-d, --dev", description).default(devDflt)
+const scopeOf   = async (opts: { tool: SetupTool, scope?: SetupScope }): Promise<SetupScope> =>
+    opts.scope ?? await detectPluginScope(opts.tool)
+
+/*  the setup install command installs the plugin into an agent tool  */
+setup.command("install")
+    .description("install the SketchBook plugin into an agent tool")
+    .addOption(toolOpt())
+    .addOption(scopeOpt(false).default("user"))
+    .action(async (opts: { tool: SetupTool, scope: SetupScope }) => {
+        await setupInstall(opts.tool, opts.scope)
+    })
+
+/*  the setup update command updates the CLI and the plugin  */
+setup.command("update")
+    .description("update the SketchBook CLI and the SketchBook plugin of an agent tool")
+    .addOption(toolOpt())
+    .addOption(scopeOpt(true))
+    .option("-f, --force", "always perform the update, even if already at the latest version", false)
+    .addOption(devOpt("re-build the working copy of the package instead of updating from the NPM registry"))
+    .action(async (opts: { tool: SetupTool, scope?: SetupScope, force: boolean, dev: boolean }) => {
+        await setupUpdate(opts.tool, await scopeOf(opts), opts.force, opts.dev)
+    })
+
+/*  the setup uninstall command uninstalls the plugin and the CLI  */
+setup.command("uninstall")
+    .description("uninstall the SketchBook plugin of an agent tool and the SketchBook CLI")
+    .addOption(toolOpt())
+    .addOption(scopeOpt(true))
+    .addOption(devOpt("keep the SketchBook CLI, as it is a working copy"))
+    .action(async (opts: { tool: SetupTool, scope?: SetupScope, dev: boolean }) => {
+        await setupUninstall(opts.tool, await scopeOf(opts), opts.dev)
+    })
+
+/*  the setup enable and disable commands toggle the plugin  */
+for (const action of [ "enable", "disable" ] as const) {
+    setup.command(action)
+        .description(`${action} the SketchBook plugin of an agent tool`)
+        .addOption(toolOpt())
+        .addOption(scopeOpt(true))
+        .action(async (opts: { tool: SetupTool, scope?: SetupScope }) => {
+            await setupToggle(opts.tool, await scopeOf(opts), action)
+        })
+}
+
+/*  the setup status command reports the plugin registrations and the service state  */
+setup.command("status")
+    .description("report the SketchBook plugin registrations of an agent tool and the service state")
+    .addOption(toolOpt())
+    .action(async (opts: { tool: SetupTool }) => {
+        await writeStdout(await setupStatus(opts.tool))
     })
 
 /*  the version command prints the version of SketchBook  */

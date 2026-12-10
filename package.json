@@ -15,7 +15,7 @@
     "bin": {
         "sketchbook":                      "dst/server/sketchbook-cli.js"
     },
-    "files":                               [ "dst" ],
+    "files":                               [ "dst", "plugin", ".claude-plugin", ".github/plugin" ],
     "dependencies": {
         "commander":                       "15.1.0",
         "chalk":                           "6.0.1",
@@ -27,7 +27,9 @@
         "@hapi/inert":                     "7.1.3",
         "hapi-plugin-websocket":           "2.4.11",
         "tmp":                             "0.2.7",
-        "open":                            "11.0.4"
+        "open":                            "11.0.4",
+        "execa":                           "10.2.1",
+        "which":                           "7.0.0"
     },
     "devDependencies": {
         "eslint":                          "10.9.0",
@@ -43,6 +45,7 @@
         "json-asty":                       "1.3.6",
         "stdver":                          "0.9.17",
         "@types/tmp":                      "0.2.6",
+        "@types/which":                    "3.0.4",
         "vite":                            "8.4.2",
         "@vitejs/plugin-react":            "6.3.1",
         "react":                           "18.3.1",
