@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [othr]: ES2024 Language Level
+    Raises the TypeScript target and lib of server and client from ES2022/ES2023 to ES2024,
+    matching the ESLint `ecmaVersion` and the Node.js >=22.13 baseline.
+
 -   BUGFIX [code]: Tunnel URL on First Open of Started Service
     Establishes the tunnel (up to 3 seconds) before the service listens, so the first `open` or
     `sketchbook_open` of a service started on the fly already reports its tunnel URL.
