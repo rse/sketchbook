@@ -119,7 +119,9 @@ export class SketchbookMirror {
 
     /*  transfer the current state of a book: fetch its index, fetch the renderings whose hashes
         differ from the ones of the local index, remove the renderings no longer listed, and
-        finally write the index, so it never lists a rendering which is not yet present  */
+        finally write the index, so it never lists a rendering which is not yet present (plus
+        its copy "index.watch.json", where both are written only on a change, as agents get
+        notified on every rewrite of the copy)  */
     private async transfer (b: MirrorBook): Promise<void> {
         const get = async (file: string): Promise<Buffer> => {
             const url      = new URL(`api/${encodeURIComponent(b.shelf)}/${encodeURIComponent(b.book)}/${file}`, this.base)
@@ -141,7 +143,12 @@ export class SketchbookMirror {
         for (const name of await fs.promises.readdir(b.dir))
             if (name.endsWith(".png") && !wanted.has(name))
                 await fs.promises.rm(path.join(b.dir, name), { force: true })
-        await writeAtomic(file, data)
+        for (const name of [ "index.json", "index.watch.json" ]) {
+            const target  = path.join(b.dir, name)
+            const current = await fs.promises.readFile(target).catch(() => null)
+            if (current === null || !current.equals(data))
+                await writeAtomic(target, data)
+        }
     }
 
     /*  subscribe to the changes of a book, synchronizing it on every change and after every

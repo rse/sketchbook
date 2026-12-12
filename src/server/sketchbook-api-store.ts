@@ -245,7 +245,8 @@ export class SketchBookStore extends EventEmitter {
     }
 
     /*  rewrite the index of a book: its pages with their aliases and the SHA-1 hashes of their
-        renderings (null for a page without its rendering), replacing the legacy "index.txt"  */
+        renderings (null for a page without its rendering), replacing the legacy "index.txt",
+        plus its copy "index.watch.json", which agents re-write to get notified on changes  */
     private async index (dir: string): Promise<void> {
         const pages = await this.scan(dir) ?? []
         const index = await Promise.all(pages.map(async (p) => {
@@ -257,7 +258,9 @@ export class SketchBookStore extends EventEmitter {
             const hash = png !== null ? crypto.createHash("sha1").update(png).digest("hex") : null
             return { page: p.page, alias: p.alias ?? null, hash }
         }))
-        await writeAtomic(path.join(dir, "index.json"), `${JSON.stringify({ index }, null, 4)}\n`)
+        const data = `${JSON.stringify({ index }, null, 4)}\n`
+        await writeAtomic(path.join(dir, "index.json"),       data)
+        await writeAtomic(path.join(dir, "index.watch.json"), data)
         await fs.promises.rm(path.join(dir, "index.txt"), { force: true })
     }
 
@@ -284,7 +287,7 @@ export class SketchBookStore extends EventEmitter {
     }
 
     /*  open a book, creating it with an initial empty page if it is missing or empty
-        (and creating the index of a book which still lacks it)  */
+        (and creating the index of a book which still lacks it or its copy)  */
     async openBook (ref: SketchbookRef): Promise<{ dir: string, pages: (Page & { png: string })[] }> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
@@ -297,7 +300,7 @@ export class SketchBookStore extends EventEmitter {
                 pages = [ { page: 1 } ]
                 this.changed(ref, dir, 1, "create")
             }
-            else if (!fs.existsSync(path.join(dir, "index.json")))
+            else if (!fs.existsSync(path.join(dir, "index.json")) || !fs.existsSync(path.join(dir, "index.watch.json")))
                 await this.index(dir)
             return { dir, pages: pages.map((p) => ({ ...p, png: path.join(dir, `${baseName(p)}.png`) })) }
         })

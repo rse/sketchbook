@@ -73,6 +73,8 @@ A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its ren
 holds the index `index.json` of all pages, in the form
 `{ "index": [ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`,
 whose SHA-1 hashes of the renderings let agents detect added, removed, and changed pages.
+Its identical copy `index.watch.json` is rewritten together with it, as an agent like Claude
+Code reports external changes only for files it has written itself before.
 
 The rich client shows a panel with the shelf and name of the book on top, preview tiles of
 the pages (to remove them, to rename them in place, and to move them by dragging and dropping
@@ -211,8 +213,9 @@ the base URL `http[s]://<server>[:<port>][/<path>]`, i.e., to its
 `<path>/mcp` endpoint. With `--token` (default: environment variable
 `SKETCHBOOK_TOKEN`), it authenticates against the service, and passes
 the token on to a locally started service. Each bridge is a session of its own.
-For a remote service, it mirrors the `index.json` and page PNG files of every
-opened book into `<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
+For a remote service, it mirrors the `index.json` (plus `index.watch.json`)
+and page PNG files of every opened book into
+`<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
 current through `/api/events`, lets `sketchbook_open` return the mirrored
 `index.json`, and removes the mirror on exit.
 

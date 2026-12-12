@@ -9,6 +9,10 @@ ChangeLog
     Lets `sketchbook mcp --service <url>` mirror `index.json` and page PNGs of opened books locally
     (kept current via `/api/events`), so `/sketchbook` sees pages of a remote service, too.
 
+-   IMPROVEMENT [code, docs, othr]: Change Notification via Watch File `index.watch.json`
+    Adds the copy `index.watch.json` of a book index, which `/sketchbook` re-writes, as Claude Code
+    reports external changes only for files it has written itself, to re-synchronize on changes.
+
 -   IMPROVEMENT [code, docs, othr]: Sketchbook URIs instead of URLs
     Renames the parameter `url` of `sketchbook_open` and the argument of `sketchbook open` to `uri`,
     and calls the `sk:` references sketchbook URIs throughout the skill and the documentation.

@@ -30,6 +30,13 @@ directory (the directory of `index.json`), and `hash` is the SHA-1 hash of this
 file. It is rewritten on every change of a page, so it always reflects the
 current state.
 
+Your agent tool reports changes of a file only if you have written it yourself
+before. Hence, the book directory also holds the *watch file*
+`index.watch.json`, an identical copy of `index.json`, which is rewritten
+together with it, and which you *arm* by reading it with the `Read` tool and
+then writing back its unchanged content with the `Write` tool. Never write
+`index.json` or any page file.
+
 Procedure
 ---------
 
@@ -54,19 +61,22 @@ Procedure
     **SketchBook**: URL ▶ <url/>
     </template>
 
-3.  Read the `index.json` file <index/> with the `Read` tool, and then read every
+3.  Read the watch file `index.watch.json` (the copy of <index/>) with the `Read` tool,
+    and write back its unchanged content with the `Write` tool, then read every
     page PNG file it lists (`<N>.png` or `<N>-<alias>.png` in the directory of
     `index.json`) with the `Read` tool, so that the index and the renderings of all
     pages are in your context, and remember the index as the *previous state*.
 
 4.  For the remainder of the session, never trust an earlier rendering in your
-    context, as the user keeps sketching and your agent tool does not reliably
-    report changes of these files. Instead, *re-synchronize* the book whenever
-    `index.json` was reported as changed, the user refers to a page like `sk:#N` (or
-    `sk:#<alias>`), or the user refers to the book as a whole:
+    context, as the user keeps sketching. Instead, *re-synchronize* the book
+    whenever `index.watch.json` (or `index.json`) was reported as changed, the user
+    refers to a page like `sk:#N` (or `sk:#<alias>`), or the user refers to the
+    book as a whole:
 
-    -   Read the `index.json` file again with the `Read` tool and compare its
-        entries, identified by their page PNG files, against the *previous state*.
+    -   Take the current index from the reported change of `index.watch.json`. Only if
+        no change was reported since you last armed it, read `index.watch.json` again
+        with the `Read` tool. Compare its entries, identified by their page PNG files,
+        against the *previous state*.
         Report the re-reading to the user by displaying the following output <template/>:
 
         <template>
@@ -96,6 +106,7 @@ Procedure
         **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *removed*
         </template>
 
-    -   Remember the just read index as the new *previous state*.
+    -   Remember the just read index as the new *previous state*, and arm the
+        watch file `index.watch.json` again.
 
     Do not output anything else related to this SketchBook processing.
