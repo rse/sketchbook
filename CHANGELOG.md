@@ -5,6 +5,9 @@ ChangeLog
 0.9.0 (2026-12-09)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Stylus Stylesheet of Rich Client
+    Converts `sketchbook-ui.css` to the nested Stylus stylesheet `sketchbook-ui.styl`.
+
 -   IMPROVEMENT [code, docs]: **BREAKING**: Detached Service Start
     Lets `sketchbook service start` start the service detached (like `ase service start`),
     awaiting its readiness over IPC, and adds `--foreground`/`-f` to run it in the foreground.

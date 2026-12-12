@@ -7,7 +7,7 @@
 import { createRoot } from "react-dom/client"
 
 import "@excalidraw/excalidraw/index.css"
-import "./sketchbook-ui.css"
+import "./sketchbook-ui.styl"
 import { App }        from "./sketchbook-ui"
 
 /*  the base URL of the Excalidraw assets (fonts)  */
