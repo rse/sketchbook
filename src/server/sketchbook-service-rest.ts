@@ -6,12 +6,10 @@
 
 import type Hapi                         from "@hapi/hapi"
 
-import { SCOPES }                        from "../common/sketchbook-common.js"
-import type { Scope, Page, Change,
-    Info }                               from "../common/sketchbook-common.js"
+import type { Page, Change, Info }       from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { SketchBookError }               from "./sketchbook-api-store.js"
-import { parsePage }                     from "./sketchbook-api-url.js"
+import { parsePage, isShelf }            from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
 import { errorMessage }                  from "./sketchbook-util-log.js"
@@ -33,9 +31,6 @@ export interface RestContext {
 /*  reduce a page to its position and optional alias  */
 const pageOf = ({ page, alias }: Page): Page => alias !== undefined ? { page, alias } : { page }
 
-/*  check whether a value is a valid scope  */
-const isScope = (scope: unknown): scope is Scope => typeof scope === "string" && SCOPES.includes(scope)
-
 /*  wrap an API handler, mapping the store errors onto HTTP status codes  */
 const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promise<Hapi.Lifecycle.ReturnValue>) =>
     async (request: Hapi.Request, h: Hapi.ResponseToolkit): Promise<Hapi.Lifecycle.ReturnValue> => {
@@ -54,13 +49,17 @@ const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promis
 export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     const { sketchbook, sessionOf } = ctx
 
+    /*  resolve a shelf (keyword or explicit id) relative to the session of a request  */
+    const shelfOf = async (request: Hapi.Request, shelf: unknown): Promise<string> => {
+        if (!isShelf(shelf))
+            throw new SketchBookError("invalid", `invalid shelf "${String(shelf)}"`)
+        return sketchbook.shelf(shelf, sessionOf(request))
+    }
+
     /*  determine the reference of an API request, with an optional page designation  */
-    const refOf = (request: Hapi.Request, page?: string): SketchbookRef => {
-        const { session, project } = sessionOf(request)
-        const scope = request.params.scope as string
-        if (!isScope(scope))
-            throw new SketchBookError("invalid", `invalid scope "${scope}"`)
-        const ref: SketchbookRef = { scope, book: (request.params.book as string | undefined) ?? "", session, project }
+    const refOf = async (request: Hapi.Request, page?: string): Promise<SketchbookRef> => {
+        const shelf = await shelfOf(request, request.params.shelf)
+        const ref: SketchbookRef = { shelf, book: (request.params.book as string | undefined) ?? "" }
         try {
             return page !== undefined ? { ...ref, ...parsePage(page) } : ref
         }
@@ -82,37 +81,42 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         })
     })
 
-    /*  list the books of a scope  */
+    /*  list the books of a shelf  */
     server.route({
         method:  "GET",
-        path:    "/api/{scope}",
-        handler: api(async (request) => sketchbook.books(refOf(request)))
+        path:    "/api/{shelf}",
+        handler: api(async (request) => sketchbook.books(await shelfOf(request, request.params.shelf)))
     })
 
-    /*  open a book, creating it with its initial page if it is missing or empty  */
+    /*  open a book, creating it with its initial page if it is missing or empty,
+        reporting the explicit id of its shelf in the header "Sketchbook-Shelf"  */
     server.route({
         method:  "POST",
-        path:    "/api/{scope}/{book}",
-        handler: api(async (request) => (await sketchbook.open(refOf(request))).pages.map(pageOf))
+        path:    "/api/{shelf}/{book}",
+        handler: api(async (request, h) => {
+            const ref  = await refOf(request)
+            const book = await sketchbook.open(ref)
+            return h.response(book.pages.map(pageOf)).header("Sketchbook-Shelf", ref.shelf)
+        })
     })
 
     /*  list the pages of a book  */
     server.route({
         method:  "GET",
-        path:    "/api/{scope}/{book}",
-        handler: api(async (request) => sketchbook.pages(refOf(request)))
+        path:    "/api/{shelf}/{book}",
+        handler: api(async (request) => sketchbook.pages(await refOf(request)))
     })
 
     /*  read the scene or the rendering of a page  */
     server.route({
         method:  "GET",
-        path:    "/api/{scope}/{book}/{page}",
+        path:    "/api/{shelf}/{book}/{page}",
         handler: api(async (request, h) => {
             const m = (request.params.page as string).match(/^(.+)\.(excalidraw|png)$/)
             if (m === null)
                 throw new SketchBookError("invalid", "expected \"<page>.excalidraw\" or \"<page>.png\"")
             const format = m[2] as "excalidraw" | "png"
-            const data   = await sketchbook.read(refOf(request, m[1]), format)
+            const data   = await sketchbook.read(await refOf(request, m[1]), format)
             return h.response(data).type(format === "png" ? "image/png" : "application/json")
         })
     })
@@ -120,13 +124,13 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     /*  create or update a page from its scene and its rendering (PNG in Base64)  */
     server.route({
         method:  "PUT",
-        path:    "/api/{scope}/{book}/{page}",
+        path:    "/api/{shelf}/{book}/{page}",
         options: { payload: { parse: true, allow: "application/json", maxBytes: 50 * 1024 * 1024 } },
         handler: api(async (request) => {
             const body = request.payload as { excalidraw?: unknown, png?: unknown } | null
             if (typeof body?.excalidraw !== "string" || typeof body.png !== "string")
                 throw new SketchBookError("invalid", "expected { excalidraw: <string>, png: <base64> }")
-            return pageOf(await sketchbook.write(refOf(request, request.params.page as string),
+            return pageOf(await sketchbook.write(await refOf(request, request.params.page as string),
                 body.excalidraw, Buffer.from(body.png, "base64")))
         })
     })
@@ -134,9 +138,9 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     /*  delete a page  */
     server.route({
         method:  "DELETE",
-        path:    "/api/{scope}/{book}/{page}",
+        path:    "/api/{shelf}/{book}/{page}",
         handler: api(async (request, h) => {
-            await sketchbook.remove(refOf(request, request.params.page as string))
+            await sketchbook.remove(await refOf(request, request.params.page as string))
             return h.response().code(204)
         })
     })
@@ -144,7 +148,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     /*  rename (alias, or null to remove it) and/or move (position) a page  */
     server.route({
         method:  "PATCH",
-        path:    "/api/{scope}/{book}/{page}",
+        path:    "/api/{shelf}/{book}/{page}",
         options: { payload: { parse: true, allow: "application/json" } },
         handler: api(async (request) => {
             const body = (request.payload ?? {}) as { alias?: unknown, page?: unknown }
@@ -152,7 +156,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 || (body.page !== undefined && typeof body.page !== "number")
                 || (body.alias === undefined && body.page === undefined))
                 throw new SketchBookError("invalid", "expected { alias?: <string> | null, page?: <number> }")
-            let ref                 = refOf(request, request.params.page as string)
+            let ref                 = await refOf(request, request.params.page as string)
             let result: Page | null = null
             if (body.alias !== undefined) {
                 result = await sketchbook.rename(ref, body.alias)
@@ -165,7 +169,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     })
 
     /*  push the changes of a book to the WebSocket peers which subscribed
-        to it (by a message "{ scope, session, book }")  */
+        to it (by a message "{ shelf, book }")  */
     server.route({
         method:  "POST",
         path:    "/api/events",
@@ -189,15 +193,14 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
 
             /*  subscribe only while still connected, as the disconnect may have happened meanwhile  */
             if (!initially && ws.readyState === ws.OPEN) {
-                const sub = (request.payload ?? {}) as { scope?: unknown, session?: unknown, book?: unknown }
-                if (!isScope(sub.scope) || typeof sub.book !== "string")
-                    throw new SketchBookError("invalid", "expected { scope, session, book }")
-                const { session, project } = sessionOf(request, sub.session)
-                const ref     = { scope: sub.scope, book: sub.book, session, project }
+                const sub = (request.payload ?? {}) as { shelf?: unknown, book?: unknown }
+                if (!isShelf(sub.shelf) || typeof sub.book !== "string")
+                    throw new SketchBookError("invalid", "expected { shelf, book }")
+                const ref     = { shelf: await shelfOf(request, sub.shelf), book: sub.book }
                 const unwatch = wsCtx.unwatch as (() => void) | undefined
                 unwatch?.()
-                wsCtx.unwatch = sketchbook.watch(ref, ({ scope, book, page, op }) => {
-                    const change: Change = { scope, book, page, op }
+                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op }) => {
+                    const change: Change = { shelf, book, page, op }
                     if (ws.readyState === ws.OPEN)
                         ws.send(JSON.stringify(change))
                 })

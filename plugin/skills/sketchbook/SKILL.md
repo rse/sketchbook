@@ -14,15 +14,18 @@ The user sketches in the *rich client* (an Excalidraw editor in the browser), an
 the sketches: every page of the opened book is a rendered PNG file in its book directory.
 You never draw yourself: the SketchBook MCP tools are *read-only* towards the page content.
 
-A *sketchbook URL* has the syntax `sketchbook:[//{temp,user,project}][/<book>][#<page>|#<alias>]`,
-where an omitted scope is `temp` (non-persistent, private to this session), an omitted book is
-the singleton book `default`, and an all-digit fragment is a page number, otherwise a page alias.
+A *sketchbook URL* has the syntax `sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]`, where
+the shelf is `temp` (the default: non-persistent, private to this session), `project`
+(persistent, shared by all sessions of this project), `user` (persistent, shared by all
+projects), or an explicit shelf id `T-<id>` or `P-<id>` (as in the rich client URLs), an
+omitted book is the singleton book `default`, and an all-digit fragment is a page number,
+otherwise a page alias.
 
 Procedure
 ---------
 
 1.  Call the MCP tool `sketchbook_open` with the argument `url` set to `$ARGUMENTS`, or without
-    any argument if `$ARGUMENTS` is empty (i.e., the book `default` of scope `temp`). It opens the
+    any argument if `$ARGUMENTS` is empty (i.e., the book `default` of shelf `temp`). It opens the
     book (creating it with an empty first page if missing) and returns a JSON text with the rich
     client `url`, the absolute path `index` of the book's `index.txt` (its page count), and the
     absolute paths `pages` of all page PNG files, followed by the rendering of every page.

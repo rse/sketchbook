@@ -4,45 +4,36 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { DEFAULT_BOOK }                from "../common/sketchbook-common"
+import { DEFAULT_SHELF, DEFAULT_BOOK,
+    clientHash }                       from "../common/sketchbook-common"
 import type { Page, Info, Change }     from "../common/sketchbook-common"
 
-/*  the route of the client, taken from the location hash: "#/<book>" (short for
-    "#book=<book>"), "#book=<book>", "#book=<book>&page=<page>", or "#book=<book>&alias=<alias>",
-    each with optional "scope=<scope>" (default: "temp"), "session=<id>", and "token=<token>"  */
+/*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<token>",
+    where omitted or empty segments default to shelf "temp", book "default", page 1, and no token,
+    and an all-digit page designation is a page number, otherwise a page alias  */
 export interface Route {
-    scope:    string
-    book:     string
-    page?:    number
-    alias?:   string
-    session?: string
-    token?:   string
+    shelf:  string
+    book:   string
+    page?:  number
+    alias?: string
+    token?: string
 }
 
 /*  parse the route from the location hash  */
 export const parseRoute = (hash: string): Route => {
-    const short  = hash.match(/^#\/([^&]*)&?(.*)$/)
-    const params = new URLSearchParams(short !== null ? `book=${short[1]}&${short[2]}` : hash.replace(/^#/, ""))
-    const page   = params.get("page")
+    const segments = hash.replace(/^#\/?/, "").split("/").map((segment) => decodeURIComponent(segment))
+    const page     = segments[2] || "1"
     return {
-        scope:   params.get("scope") ?? "temp",
-        book:    params.get("book") || DEFAULT_BOOK,
-        page:    page !== null ? Number(page) : undefined,
-        alias:   params.get("alias") ?? undefined,
-        session: params.get("session") ?? undefined,
-        token:   params.get("token") ?? undefined
+        shelf: segments[0] || DEFAULT_SHELF,
+        book:  segments[1] || DEFAULT_BOOK,
+        ...(/^\d+$/.test(page) ? { page: Number(page) } : { alias: page }),
+        token: segments[3] || undefined
     }
 }
 
-/*  build the client URL of the book of the route (without page and alias) below a base URL  */
-export const routeUrl = (base: string, route: Route): string => {
-    const params = new URLSearchParams({ book: route.book, scope: route.scope })
-    if (route.session !== undefined)
-        params.set("session", route.session)
-    if (route.token !== undefined)
-        params.set("token", route.token)
-    return `${base}#${params.toString()}`
-}
+/*  build the client URL of the book of the route (at its first page) below a base URL  */
+export const routeUrl = (base: string, route: Route): string =>
+    base + clientHash(route.shelf, route.book, "1", route.token)
 
 /*  convert a blob into Base64  */
 const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
@@ -63,14 +54,12 @@ export class Api {
 
     /*  the path of the book  */
     private get book (): string {
-        return `${encodeURIComponent(this.route.scope)}/${encodeURIComponent(this.route.book)}`
+        return `${encodeURIComponent(this.route.shelf)}/${encodeURIComponent(this.route.book)}`
     }
 
-    /*  call the API, passing the session and the token  */
+    /*  call the API, passing the token  */
     private async call (method: string, path: string, body?: unknown): Promise<Response> {
         const headers: Record<string, string> = {}
-        if (this.route.session !== undefined)
-            headers["Sketchbook-Session"] = this.route.session
         if (this.route.token !== undefined)
             headers.Authorization = `Bearer ${this.route.token}`
         if (body !== undefined)
@@ -139,7 +128,7 @@ export class Api {
                 url.searchParams.set("access_token", this.route.token)
             const socket = new WebSocket(url)
             socket.onopen = () => {
-                socket.send(JSON.stringify({ scope: this.route.scope, session: this.route.session, book: this.route.book }))
+                socket.send(JSON.stringify({ shelf: this.route.shelf, book: this.route.book }))
                 onConnect()
             }
             socket.onmessage = (ev: MessageEvent<string>) => {

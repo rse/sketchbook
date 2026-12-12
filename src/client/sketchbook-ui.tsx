@@ -302,7 +302,7 @@ export const App = () => {
 
     /*  drag a tile, carrying its page and book as custom type (also across browser tabs)  */
     const onDragStart = (ev: DragEvent, page: number): void => {
-        ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ scope: route.scope, session: route.session, book: route.book, page }))
+        ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ shelf: route.shelf, book: route.book, page }))
         ev.dataTransfer.effectAllowed = "move"
         setDragged(page)
     }
@@ -322,8 +322,8 @@ export const App = () => {
         setTarget(null)
         const data = ev.dataTransfer.getData(DRAG_TYPE)
         run(async () => {
-            const from = JSON.parse(data) as { scope: string, session?: string, book: string, page: number }
-            if (from.scope === route.scope && from.session === route.session && from.book === route.book && from.page !== page)
+            const from = JSON.parse(data) as { shelf: string, book: string, page: number }
+            if (from.shelf === route.shelf && from.book === route.book && from.page !== page)
                 await move(from.page, page)
         })
     }

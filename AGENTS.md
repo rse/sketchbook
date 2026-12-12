@@ -6,14 +6,17 @@ Ralf S. Engelschall* for *easy sketching your concepts* -- through an
 API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
 `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are
 based entirely on the API. Its subject are Excalidraw *sketchbooks*: books
-of pages, addressed by URLs `sketchbook:[//{temp,user,project}][/<book>][#<page>|#<alias>]`,
-stored as `<scope-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.txt`,
+of pages, addressed by URLs `sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]`
+(rich client: `#/<shelf>/<book>/<page-or-alias>/<token>`),
+stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.txt`,
 sketched by humans in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`,
 change events on the WebSocket `/api/events`), and seen by agents through the MCP tools
 `sketchbook_open`, `sketchbook_list` and the plugin skill `/sketchbook` (which reads the PNG files).
-Scope `temp` is per *session* (header `Sketchbook-Session`), scope `project` binds the
-`<git-root>/.sketchbook/` of the session (header `Sketchbook-Project`), unless pinned
-by `--project-dir`. The CLI command `open` opens a book in the browser.
+A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`),
+or a project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in
+`~/.sketchbook/projects.json`), where the keywords `temp` and `project` resolve to the ones of
+the caller's session and its project directory (header `Sketchbook-Project`, unless pinned
+by `--project-dir`). The CLI command `open` opens a book in the browser.
 The MCP tools are served over HTTP by the backing service `sketchbook
 service start` (which detaches, unless `--foreground`/`-f`, also
 serves the web, i.e., the rich client, and is
@@ -37,8 +40,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         `write()`, `remove()`, `rename()`, `move()`, `watch()`) and the
         `version` constant, taken from `Version.current()`
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore`
-        behind the API facade (per-book mutex, atomic writes, containment checks,
-        `change` events)
+        behind the API facade (shelf resolution, registry of the project shelves,
+        per-book mutex, atomic writes, containment checks, `change` events)
     -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef`
         of the API and the sketchbook URL and page designation parsers
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
@@ -71,7 +74,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         `sketchbook_{open,list,version}` (thin wrapper over the API, plus the disabled
         `sketchbook_read`, FIXME: to be removed)
     -   `src/server/sketchbook-service-session.ts`: the session ids (header
-        `Sketchbook-Session`, fixed session `remote`), the session determination of a
+        `Sketchbook-Session`, fixed session `REMOTE`), the session determination of a
         request (`sessionResolver()`, header `Sketchbook-Project`), and the rich client
         URL builder
     -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via
@@ -111,7 +114,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api`
         (relative URLs only)
 -   `src/common/sketchbook-common.ts`: the information shared by server and client
-    (scopes, page, change, and info types, and the empty scene)
+    (shelf keywords and ids, session ids, the rich client URL hash, page, change, and
+    info types, and the empty scene)
 -   `etc/`: the build configuration
     -   `etc/stx.conf`: the `@rse/stx` build targets
     -   `etc/tsconfig.json`: the TypeScript compiler configuration of

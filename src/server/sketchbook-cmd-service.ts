@@ -38,7 +38,7 @@ export const SERVICE_PORT = 41234
     the pipenet tunnel (enabled, server, and optional requested name),
     the optional token required on "/mcp" and "/api", the optional TLS certificate/key files,
     the Let's Encrypt certificate (enabled and optional additional DNS names),
-    and the optional directories of the scopes "temp", "user", and "project"  */
+    and the optional directories of the shelves "temp", "user", and "project"  */
 export interface ServiceOptions {
     addr:               string
     port:               number
@@ -89,9 +89,9 @@ const serviceOptions = (command: Command): Command => command
     .option("-K, --tls-key <file>", "TLS private key file (PEM) for serving HTTPS")
     .option("-L, --letsencrypt", "serve HTTPS with a Let's Encrypt certificate for the (public) IP address", false)
     .option("-D, --letsencrypt-domain <domain>", "additional DNS name of the Let's Encrypt certificate (repeatable)", collect)
-    .option("--temp-dir <dir>", "directory of scope \"temp\", removed on stop (default: unique temporary directory)")
-    .option("--user-dir <dir>", "directory of scope \"user\" (default: \"$HOME/.sketchbook/\")")
-    .option("--project-dir <dir>", "directory of scope \"project\" for all sessions (default: \"<git-root>/.sketchbook/\" per session)")
+    .option("--temp-dir <dir>", "base directory of the shelves \"T-<session>\", removed on stop (default: unique temporary directory)")
+    .option("--user-dir <dir>", "directory of the shelf \"user\" (default: \"$HOME/.sketchbook/\")")
+    .option("--project-dir <dir>", "directory of the shelf \"project\" for all sessions (default: \"<git-root>/.sketchbook/\" per session)")
 
 /*  the service command of SketchBook  */
 export class SketchbookCmdService {
@@ -171,8 +171,8 @@ export class SketchbookCmdService {
                 { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } :
                 undefined
 
-        /*  determine the scope directories (where the default temporary directory is removed
-            on exit in any case), where an explicitly given project directory pins scope
+        /*  determine the shelf directories (where the default temporary directory is removed
+            on exit in any case), where an explicitly given project directory pins the shelf
             "project" for all sessions, and create the shared SketchBook instance on them  */
         tmp.setGracefulCleanup()
         const tempDir    = path.resolve(opts.tempDir ?? tmp.dirSync({ prefix: "sketchbook-", unsafeCleanup: true }).name)
@@ -322,7 +322,7 @@ export class SketchbookCmdService {
         fs.writeFileSync(pidFile, `${process.pid}\n`)
         process.title = `sketchbook service (${opts.addr}:${opts.port})`
         log.write("info", `service: listening on ${opts.addr}:${opts.port}${tls ? " (TLS)" : ""}`)
-        log.write("info", `service: scopes: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
+        log.write("info", `service: shelves: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
 
         /*  signal the readiness to the spawning "sketchbook service start" over IPC (if any)  */
         if (process.connected)

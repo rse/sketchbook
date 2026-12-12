@@ -42,21 +42,27 @@ Sketchbooks
 -----------
 
 A book is addressed by a *sketchbook URL* of the syntax
-`sketchbook:[//{temp,user,project}][/<book>][#<page>|#<alias>]`. An omitted `<book>` is the
-singleton book `default`, an all-digit fragment is a 1-based page number `<page>`, otherwise
-an `<alias>`. Book names and aliases match `^[a-z][a-z0-9_-]{0,63}$`, and aliases are unique
-per book. Pages are *positions*: deleting or moving a page renumbers the pages after it, so
-only aliases are stable references. A book always has at least one page, as opening a missing
-or empty book creates an empty page `1`.
+`sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]`. An omitted `<book>` is the singleton
+book `default`, an all-digit fragment is a 1-based page number `<page>` (default: `1`),
+otherwise an `<alias>`. Book names and aliases match `^[a-z][a-z0-9_-]{0,63}$`, and aliases
+are unique per book. Pages are *positions*: deleting or moving a page renumbers the pages after
+it, so only aliases are stable references. A book always has at least one page, as opening a
+missing or empty book creates an empty page `1`.
 
-A book lives in exactly one *scope*, as the directory `<scope-dir>/books/<book>/`:
+A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/`:
 
--   `temp`: non-persistent, with an own unique `<scope-dir>` per *session* (one `sketchbook mcp`
-    bridge, one CLI invocation, or `remote` for the remote MCP connector), all removed when the
-    service stops. It is the default scope in Claude Code.
--   `user`: persistent in `<scope-dir>` `~/.sketchbook/`. It is the default scope of the CLI.
--   `project`: persistent in `<scope-dir>` `<git-root>/.sketchbook/` of the session's working
-    directory. It is the default scope of the CLI inside a Git working copy.
+-   `T-<id>`: a *temporary* shelf, non-persistent, one per *session* (one `sketchbook mcp`
+    bridge, one CLI invocation, or `T-REMOTE` for requests without a session, like the remote
+    MCP connector), all removed when the service stops.
+-   `P-<id>`: a *project* shelf, persistent in `<git-root>/.sketchbook/` of a working copy,
+    whose stable id is derived from its directory and registered in `~/.sketchbook/projects.json`.
+-   `user`: the *user* shelf, persistent in `~/.sketchbook/`.
+
+Session and project ids are 8 upper-case letters and digits. Besides these explicit shelf ids,
+a sketchbook URL accepts the keywords `temp` (the temporary shelf of the own session, the default
+in Claude Code), `project` (the project shelf of the own working copy, the default of the CLI
+inside a Git working copy), and `user` (the default of the CLI otherwise), which the service
+resolves into the explicit shelf ids of the rich client URLs.
 
 A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its rendering `<n>.png`
 (or `<n>-<alias>.excalidraw` plus `<n>-<alias>.png` with an alias), and the book directory
@@ -135,7 +141,7 @@ re-builds the working copy and re-installs the plugin, and `setup uninstall` kee
 `setup enable` and `setup disable` toggle the installed plugin, and `setup status` reports the
 plugin registrations and the state of the service.
 
-The `open` command opens the book `<sketchbook-url>` (default scope:
+The `open` command opens the book `<sketchbook-url>` (default shelf:
 `project` inside a Git working copy, else `user`) in the rich client: it reaches the service
 like the `mcp` command (starting it on the fly), prints the rich client URL, and opens it in
 the default browser unless `--no-open` is given.
@@ -161,10 +167,10 @@ start` (as the options of the running service are not known). The `service statu
 reports whether the service on `<addr>:<port>` is running, with exit code `0` if it is, else `1`.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
-scopes `temp` (default: a unique temporary directory, removed when the service stops),
-`user` (default: `~/.sketchbook/`), and `project`. Without `--project-dir`, each local session
-binds its own `<git-root>/.sketchbook/`, otherwise the given directory serves all sessions
-(e.g. `--project-dir docs/sketch`).
+temporary shelves (default: a unique temporary directory, removed when the service stops), of
+the user shelf (default: `~/.sketchbook/`), and of the shelf `project`. Without
+`--project-dir`, each local session binds its own `<git-root>/.sketchbook/`, otherwise the
+given directory serves all sessions (e.g. `--project-dir docs/sketch`).
 
 With `--tunnel`, the service additionally exposes itself to external
 clients through a [pipenet](https://github.com/punkpeye/pipenet) tunnel
@@ -201,34 +207,37 @@ the token on to a locally started service. Each bridge is a session of its own.
 
 ### HTTP
 
-The rich client is served at `http[s]://<server>:<port>/` with the hash routes `#/<book>`,
-`#book=<book>`, `#book=<book>&page=<page>`, and `#book=<book>&alias=<alias>`, each with the
-optional parameters `scope=<scope>` (default: `temp`), `session=<id>`, and `token=<token>`.
-It uses relative URLs only, so it also works inside an iframe behind an HTTP proxy.
+The rich client is served at `http[s]://<server>:<port>/` with the hash route
+`#/<shelf>/<book>/<page-or-alias>/<token>`, where omitted or empty segments default to shelf
+`temp`, book `default`, page `1`, and no token. It uses relative URLs only, so it also works
+inside an iframe behind an HTTP proxy.
 
-The CRUD API takes the session from the header `Sketchbook-Session` (default: `remote`):
+The CRUD API takes an explicit shelf id or a shelf keyword as `{shelf}`, where the keywords are
+resolved relative to the session of the header `Sketchbook-Session` (default: `REMOTE`) and the
+project directory bound to it by the header `Sketchbook-Project`:
 
--   `GET /api/{scope}`: list the books of a scope.
--   `POST /api/{scope}/{book}`: open a book (creating it if missing or empty).
--   `GET /api/{scope}/{book}`: list the pages as `[ { page, alias? } ]`.
--   `GET /api/{scope}/{book}/{page}.{excalidraw,png}`: read a page.
--   `PUT /api/{scope}/{book}/{page}` with `{ excalidraw, png }` (PNG in Base64): create or
+-   `GET /api/{shelf}`: list the books of a shelf.
+-   `POST /api/{shelf}/{book}`: open a book (creating it if missing or empty), reporting the
+    explicit id of its shelf in the response header `Sketchbook-Shelf`.
+-   `GET /api/{shelf}/{book}`: list the pages as `[ { page, alias? } ]`.
+-   `GET /api/{shelf}/{book}/{page}.{excalidraw,png}`: read a page.
+-   `PUT /api/{shelf}/{book}/{page}` with `{ excalidraw, png }` (PNG in Base64): create or
     update a page (a number one beyond the last page or an unknown alias appends a page).
--   `DELETE /api/{scope}/{book}/{page}`: delete a page (except the last one).
--   `PATCH /api/{scope}/{book}/{page}` with `{ alias?, page? }`: rename and/or move a page.
+-   `DELETE /api/{shelf}/{book}/{page}`: delete a page (except the last one).
+-   `PATCH /api/{shelf}/{book}/{page}` with `{ alias?, page? }`: rename and/or move a page.
 -   `GET /api/info`: determine `{ projectDir, publicUrl, loopback }`.
--   WebSocket `/api/events`: after a message `{ scope, session, book }`, receive every
-    change of the book as `{ scope, book, page, op }`.
+-   WebSocket `/api/events`: after a message `{ shelf, book }`, receive every
+    change of the book as `{ shelf, book, page, op }`.
 
-Errors are reported as `400` (invalid name), `404` (missing), and `409` (scope `project`
-unavailable, alias already used, or last page).
+Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf), and
+`409` (shelf `project` unavailable, alias already used, or last page).
 
 ### MCP
 
 Tools:
 
 -   `sketchbook_open(url?)`:
-    Open a book (default: `sketchbook:`, i.e., the book `default` of scope `temp`), and return
+    Open a book (default: `sketchbook:`, i.e., the book `default` of shelf `temp`), and return
     its rich client URL, the paths of its `index.txt` and page PNG files, plus every page
     rendering as an image.
 -   `sketchbook_list(url?)`:
@@ -259,7 +268,7 @@ import { SketchBook } from "@rse/sketchbook"
 
 const sketchbook = new SketchBook({ temp: "/tmp/sb", user: "/home/me/.sketchbook", project: null })
 console.log(sketchbook.version())
-const book = await sketchbook.open({ scope: "user", book: "ideas" })
+const book = await sketchbook.open({ shelf: "user", book: "ideas" })
 console.log(book.pages)
 ```
 

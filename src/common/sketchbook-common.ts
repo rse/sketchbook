@@ -6,13 +6,24 @@
 
 /*  the information shared between the server and the rich client  */
 
-/*  the scopes a book lives in  */
-const scopes = [ "temp", "user", "project" ] as const
-export type Scope = typeof scopes[number]
-export const SCOPES: readonly string[] = scopes
+/*  the shelves holding the books: the shelf "user", the temporary shelves "T-<session>" (one per
+    session), and the project shelves "P-<id>" (one per project directory), addressed by these
+    explicit ids or by the keywords "temp", "project", and "user" (relative to the caller)  */
+export const SHELF_KEYWORDS: readonly string[] = [ "temp", "project", "user" ]
+export const SHELF_ID       = /^(?:user|T-(?:[A-Z0-9]{8}|REMOTE)|P-[A-Z0-9]{8})$/
+export const DEFAULT_SHELF  = "temp"
 
 /*  the name of the singleton book  */
 export const DEFAULT_BOOK = "default"
+
+/*  the syntax of session ids, and the fixed session of requests without one  */
+export const SESSION        = /^[A-Z0-9]{8}$/
+export const REMOTE_SESSION = "REMOTE"
+
+/*  the hash of a rich client URL: "#/<shelf>/<book>/<page-or-alias>[/<token>]"  */
+export const clientHash = (shelf: string, book: string, page: string, token?: string): string =>
+    "#/" + [ shelf, book, page, ...(token !== undefined ? [ token ] : []) ]
+        .map((segment) => encodeURIComponent(segment)).join("/")
 
 /*  a page of a book: its position and its optional alias  */
 export interface Page {
@@ -22,7 +33,7 @@ export interface Page {
 
 /*  a change of a book, as pushed to the clients  */
 export interface Change {
-    scope: Scope
+    shelf: string
     book:  string
     page:  number
     op:    "create" | "update" | "delete" | "rename" | "move"

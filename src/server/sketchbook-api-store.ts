@@ -10,7 +10,8 @@ import * as crypto                    from "node:crypto"
 import { execFileSync }               from "node:child_process"
 import { EventEmitter }               from "node:events"
 
-import { SCOPES, EMPTY_SCENE }        from "../common/sketchbook-common.js"
+import { SHELF_ID, REMOTE_SESSION,
+    EMPTY_SCENE }                     from "../common/sketchbook-common.js"
 import type { Page, Change }          from "../common/sketchbook-common.js"
 import { NAME }                       from "./sketchbook-api-url.js"
 import type { SketchbookRef }         from "./sketchbook-api-url.js"
@@ -29,17 +30,24 @@ export class SketchBookError extends Error {
     }
 }
 
-/*  the scope directories: per-session temporary, per-user, and per-project (if any)  */
+/*  the shelf directories: the base of the temporary shelves (one per session), the user shelf
+    (also holding the registry of the project shelves), and the default project shelf (if any)  */
 export interface StoreDirs {
     temp:    string
     user:    string
     project: string | null
 }
 
-/*  a change of a book, emitted as event "change" (with the session and the book directory)  */
-export interface StoreChange extends Change {
+/*  the context of a caller, relative to which the shelf keywords are resolved:
+    its session and the project directory bound to it (if any)  */
+export interface ShelfContext {
     session?: string
-    dir:      string
+    project?: string
+}
+
+/*  a change of a book, emitted as event "change" (with the book directory)  */
+export interface StoreChange extends Change {
+    dir: string
 }
 
 /*  the files of a page, the page file pattern, and the base name of a page  */
@@ -57,6 +65,13 @@ export const projectDirOf = (cwd: string): string | null => {
     catch (_err: unknown) {
         return null
     }
+}
+
+/*  derive the stable id "P-<id>" of the project shelf of a project directory  */
+const projectShelf = (dir: string): string => {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    const digest   = crypto.createHash("sha256").update(dir).digest()
+    return "P-" + Array.from(digest.subarray(0, 8), (byte) => alphabet[byte % alphabet.length]).join("")
 }
 
 /*  write a file atomically, through a temporary file and a rename  */
@@ -80,11 +95,12 @@ const renameExisting = async (src: string, dst: string): Promise<void> => {
     })
 }
 
-/*  the store of the books: each book is the directory "<scope-dir>/books/<book>/",
+/*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
     holding its pages as "<n>[-<alias>].{excalidraw,png}" plus its page count in "index.txt"  */
 export class SketchBookStore extends EventEmitter {
-    private dirs:  StoreDirs
-    private locks = new Map<string, Promise<void>>()
+    private dirs:     StoreDirs
+    private locks    = new Map<string, Promise<void>>()
+    private projects = null as Map<string, string> | null
 
     constructor (dirs: StoreDirs) {
         super()
@@ -92,30 +108,83 @@ export class SketchBookStore extends EventEmitter {
         this.dirs = dirs
     }
 
-    /*  resolve the "books" directory of the scope of a reference  */
-    private booksDir (ref: Pick<SketchbookRef, "scope" | "session" | "project">): string {
-        if (!SCOPES.includes(ref.scope))
-            throw new SketchBookError("invalid", `invalid scope "${ref.scope}"`)
-        let root: string
-        if (ref.scope === "temp") {
-            if (ref.session === undefined || !/^[a-z0-9]+$/.test(ref.session))
-                throw new SketchBookError("invalid", "scope \"temp\" requires a valid session")
-            root = path.join(this.dirs.temp, ref.session)
+    /*  the file of the registry of the project shelves (their ids and project directories)  */
+    private get registryFile (): string {
+        return path.join(this.dirs.user, "projects.json")
+    }
+
+    /*  access the registry of the project shelves, loading it once (ignoring invalid entries)  */
+    private registry (): Map<string, string> {
+        if (this.projects === null) {
+            let data: unknown = {}
+            try {
+                data = JSON.parse(fs.readFileSync(this.registryFile, "utf8"))
+            }
+            catch (err: unknown) {
+                if ((err as NodeJS.ErrnoException).code !== "ENOENT" && !(err instanceof SyntaxError))
+                    throw err
+            }
+            this.projects = new Map(Object.entries(typeof data === "object" && data !== null ? data : {})
+                .filter((entry): entry is [ string, string ] =>
+                    entry[0].startsWith("P-") && SHELF_ID.test(entry[0]) && typeof entry[1] === "string"))
         }
-        else if (ref.scope === "user")
-            root = this.dirs.user
-        else {
-            const project = ref.project ?? this.dirs.project
+        return this.projects
+    }
+
+    /*  register a project directory as a project shelf (persistently), returning its id  */
+    private async registerProject (dir: string): Promise<string> {
+        const shelf = projectShelf(dir)
+        return this.locked(this.registryFile, async () => {
+            const projects = this.registry()
+            const known    = projects.get(shelf)
+            if (known === undefined) {
+                projects.set(shelf, dir)
+                await fs.promises.mkdir(this.dirs.user, { recursive: true })
+                await writeAtomic(this.registryFile, `${JSON.stringify(Object.fromEntries(projects), null, 4)}\n`)
+            }
+            else if (known !== dir)
+                throw new SketchBookError("conflict", `project shelf "${shelf}" already used by "${known}"`)
+            return shelf
+        })
+    }
+
+    /*  resolve a shelf keyword relative to a caller into an explicit shelf id
+        (registering the project directory of a project shelf on the fly)  */
+    async resolveShelf (shelf: string, ctx: ShelfContext): Promise<string> {
+        if (shelf === "temp")
+            return `T-${ctx.session ?? REMOTE_SESSION}`
+        else if (shelf === "project") {
+            const project = ctx.project ?? this.dirs.project
             if (project === null)
-                throw new SketchBookError("conflict", "scope \"project\" unavailable (not inside a Git working copy)")
+                throw new SketchBookError("conflict", "shelf \"project\" unavailable (not inside a Git working copy)")
+            return this.registerProject(project)
+        }
+        else if (SHELF_ID.test(shelf))
+            return shelf
+        throw new SketchBookError("invalid", `invalid shelf "${shelf}"`)
+    }
+
+    /*  resolve the "books" directory of an explicit shelf id  */
+    private booksDir (shelf: string): string {
+        let root: string
+        if (shelf === "user")
+            root = this.dirs.user
+        else if (SHELF_ID.test(shelf) && shelf.startsWith("T-"))
+            root = path.join(this.dirs.temp, shelf.slice(2))
+        else if (SHELF_ID.test(shelf) && shelf.startsWith("P-")) {
+            const project = this.registry().get(shelf)
+            if (project === undefined)
+                throw new SketchBookError("missing", `unknown project shelf "${shelf}"`)
             root = project
         }
+        else
+            throw new SketchBookError("invalid", `invalid shelf "${shelf}" (expected an explicit shelf id)`)
         return path.join(root, "books")
     }
 
     /*  resolve the directory of a book, which has to stay inside the "books" directory  */
     bookDir (ref: SketchbookRef): string {
-        const root = path.resolve(this.booksDir(ref))
+        const root = path.resolve(this.booksDir(ref.shelf))
         if (!NAME.test(ref.book))
             throw new SketchBookError("invalid", `invalid book name "${ref.book}"`)
         const dir = path.resolve(root, ref.book)
@@ -182,7 +251,7 @@ export class SketchBookStore extends EventEmitter {
 
     /*  emit a change of a book  */
     private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"]): void {
-        const change: StoreChange = { scope: ref.scope, session: ref.session, book: ref.book, page, op, dir }
+        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, dir }
         this.emit("change", change)
     }
 
@@ -219,9 +288,9 @@ export class SketchBookStore extends EventEmitter {
         })
     }
 
-    /*  list the books of a scope  */
-    async listBooks (ref: Pick<SketchbookRef, "scope" | "session" | "project">): Promise<string[]> {
-        const root    = this.booksDir(ref)
+    /*  list the books of a shelf  */
+    async listBooks (shelf: string): Promise<string[]> {
+        const root    = this.booksDir(shelf)
         const entries = await fs.promises.readdir(root, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
             if (err.code === "ENOENT")
                 return []

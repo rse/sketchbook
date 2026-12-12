@@ -6,14 +6,16 @@
 
 import type { Page }                       from "../common/sketchbook-common.js"
 import { SketchBookStore }                 from "./sketchbook-api-store.js"
-import type { StoreDirs, StoreChange }     from "./sketchbook-api-store.js"
+import type { StoreDirs, StoreChange,
+    ShelfContext }                         from "./sketchbook-api-store.js"
 import type { SketchbookRef }              from "./sketchbook-api-url.js"
 import { Version }                         from "./sketchbook-util-version.js"
 
-export type { Scope, Page }                from "../common/sketchbook-common.js"
+export type { Page }                       from "../common/sketchbook-common.js"
 export { parseSketchbookUrl }              from "./sketchbook-api-url.js"
 export type { SketchbookRef }              from "./sketchbook-api-url.js"
-export type { StoreDirs, StoreChange }     from "./sketchbook-api-store.js"
+export type { StoreDirs, StoreChange,
+    ShelfContext }                         from "./sketchbook-api-store.js"
 
 /*  our own version, taken from the package manifest  */
 export const version = Version.current()
@@ -23,7 +25,7 @@ export const version = Version.current()
 export class SketchBook {
     private store: SketchBookStore | null
 
-    /*  create the facade, with the books stored below the scope directories (if any)  */
+    /*  create the facade, with the books stored below the shelf directories (if any)  */
     constructor (dirs?: StoreDirs) {
         this.store = dirs !== undefined ? new SketchBookStore(dirs) : null
     }
@@ -36,8 +38,14 @@ export class SketchBook {
     /*  access the store of the books  */
     private use (): SketchBookStore {
         if (this.store === null)
-            throw new Error("no scope directories configured")
+            throw new Error("no shelf directories configured")
         return this.store
+    }
+
+    /*  resolve a shelf keyword ("temp", "project", or "user") relative to a caller into an
+        explicit shelf id ("T-<session>", "P-<id>", or "user"), keeping an explicit one  */
+    shelf (shelf: string, ctx: ShelfContext): Promise<string> {
+        return this.use().resolveShelf(shelf, ctx)
     }
 
     /*  open a book, creating it with an initial empty page if it is missing or empty  */
@@ -45,9 +53,9 @@ export class SketchBook {
         return this.use().openBook(ref)
     }
 
-    /*  list the books of a scope  */
-    books (ref: Pick<SketchbookRef, "scope" | "session" | "project">): Promise<string[]> {
-        return this.use().listBooks(ref)
+    /*  list the books of a shelf  */
+    books (shelf: string): Promise<string[]> {
+        return this.use().listBooks(shelf)
     }
 
     /*  list the pages of a book  */

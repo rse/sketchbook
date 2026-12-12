@@ -33,7 +33,8 @@ export class SketchbookCmdOpen {
         bound to the project directory of the working directory)  */
     static register (command: Command): void {
         command
-            .argument("[url]", "sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>][#<page>|#<alias>]\"")
+            .argument("[url]", "sketchbook URL \"sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+                "where <shelf> is \"temp\", \"project\", \"user\", or an explicit id \"T-<id>\" or \"P-<id>\"")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
             .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
@@ -45,27 +46,28 @@ export class SketchbookCmdOpen {
     }
 
     /*  open a book in the rich client (within a fresh session, bound to the project directory
-        of the working directory), reporting its link before opening it in the default browser  */
+        of the working directory), where the service resolves a shelf keyword into the explicit
+        shelf id of the link, reporting its link before opening it in the default browser  */
     static async open (url: string | undefined, opts: OpenOptions,
         report: (link: string) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
-        const session = sessionId()
         const project = local ? projectDirOf(process.cwd()) : null
-        const ref     = { ...parseSketchbookUrl(url ?? "sketchbook:", project !== null ? "project" : "user"), session }
+        const ref     = parseSketchbookUrl(url ?? "sketchbook:", project !== null ? "project" : "user")
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
         const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
-        const headers: Record<string, string> = { "Sketchbook-Session": session }
+        const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
         if (project !== null)
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
-        const response = await fetch(new URL(`api/${ref.scope}/${ref.book}`, base), { method: "POST", headers })
+        const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}`, base), { method: "POST", headers })
         if (!response.ok) {
             const data = await response.json().catch(() => null) as { error?: string } | null
             throw new Error(`failed to open book "${ref.book}": ${data?.error ?? `HTTP ${response.status}`}`)
         }
-        const link = clientUrl(base, ref, opts.token)
+        const shelf = response.headers.get("Sketchbook-Shelf") ?? ref.shelf
+        const link  = clientUrl(base, { ...ref, shelf }, opts.token)
         await report(link)
         if (opts.open)
             await open(link)

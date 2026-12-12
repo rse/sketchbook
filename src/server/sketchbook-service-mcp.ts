@@ -11,6 +11,7 @@ import { McpServer }                     from "@modelcontextprotocol/sdk/server/
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
 import { z }                             from "zod"
 
+import { DEFAULT_SHELF }                 from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { parseSketchbookUrl }            from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
@@ -40,15 +41,18 @@ const errorResult = (err: unknown) => ({
 
 /*  build a fresh MCP server providing the SketchBook functionality as "sketchbook_<cmd>"
     MCP tools (served by "sketchbook service start") on the shared SketchBook instance, resolving
-    the scopes "temp" and "project" within the session, where the rich client of a book is
+    the shelf keywords relative to the session, where the rich client of a book is
     linked below the base URL of the client (carrying the token of the service, if any)  */
 const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
     client: { url: string, token?: string }): McpServer => {
     const server = new McpServer({ name: "sketchbook", version: Version.current() })
 
-    /*  resolve a sketchbook URL (default: the singleton book of scope "temp") within the session  */
-    const resolve = (url: string | undefined): SketchbookRef =>
-        ({ ...parseSketchbookUrl(url ?? "sketchbook:", "temp"), session, project })
+    /*  resolve a sketchbook URL (default: the singleton book of the shelf "temp"), where a shelf
+        keyword is resolved relative to the session and its project directory  */
+    const resolve = async (url: string | undefined): Promise<SketchbookRef> => {
+        const ref = parseSketchbookUrl(url ?? "sketchbook:", DEFAULT_SHELF)
+        return { ...ref, shelf: await sketchbook.shelf(ref.shelf, { session, project }) }
+    }
 
     /*  render a page rendering into an image content  */
     const image = async (ref: SketchbookRef) => ({
@@ -64,12 +68,13 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             "and return its rich client URL, the absolute paths of its \"index.txt\" (page count) " +
             "and of all its page PNG files, plus the rendering of every page as an image.",
         inputSchema: {
-            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>]\" " +
-                "(default: \"sketchbook:\", i.e., book \"default\" of scope \"temp\")")
+            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//<shelf>][/<book>]\", where <shelf> is " +
+                "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
+                "(default: \"sketchbook:\", i.e., book \"default\" of shelf \"temp\")")
         }
     }, async ({ url }) => {
         try {
-            const ref  = resolve(url)
+            const ref  = await resolve(url)
             const book = await sketchbook.open(ref)
             const info = {
                 url:   clientUrl(client.url, { ...ref, page: undefined, alias: undefined }, client.token),
@@ -89,12 +94,13 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         title:       "SketchBook List",
         description: "List the pages of a sketchbook as their positions and optional aliases.",
         inputSchema: {
-            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>]\" " +
-                "(default: \"sketchbook:\", i.e., book \"default\" of scope \"temp\")")
+            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//<shelf>][/<book>]\", where <shelf> is " +
+                "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
+                "(default: \"sketchbook:\", i.e., book \"default\" of shelf \"temp\")")
         }
     }, async ({ url }) => {
         try {
-            const pages = await sketchbook.pages(resolve(url))
+            const pages = await sketchbook.pages(await resolve(url))
             return { content: [ { type: "text" as const, text: JSON.stringify(pages, null, 4) } ] }
         }
         catch (err: unknown) {
@@ -108,11 +114,11 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             title:       "SketchBook Read",
             description: "Read a page of a sketchbook: its rendering as an image and its scene as Excalidraw JSON.",
             inputSchema: {
-                url: z.string().describe("sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>]#<page>|#<alias>\"")
+                url: z.string().describe("sketchbook URL \"sketchbook:[//<shelf>][/<book>]#<page>|#<alias>\"")
             }
         }, async ({ url }) => {
             try {
-                const ref   = resolve(url)
+                const ref   = await resolve(url)
                 const scene = (await sketchbook.read(ref, "excalidraw")).toString("utf8")
                 return { content: [ await image(ref), { type: "text" as const, text: scene } ] }
             }
