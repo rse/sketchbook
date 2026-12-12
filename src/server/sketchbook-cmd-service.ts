@@ -1,0 +1,493 @@
+/*
+**  Sketch Book (SketchBook)
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import * as fs                           from "node:fs"
+import * as os                           from "node:os"
+import * as path                         from "node:path"
+import * as crypto                       from "node:crypto"
+import type { Server as TLSServer }      from "node:tls"
+import { spawn }                         from "node:child_process"
+import { fileURLToPath }                 from "node:url"
+
+import Hapi                              from "@hapi/hapi"
+import Inert                             from "@hapi/inert"
+import HAPIWebSocket                     from "hapi-plugin-websocket"
+import tmp                               from "tmp"
+import type { Command }                  from "commander"
+
+import { SketchBook }                    from "./sketchbook-api.js"
+import { projectDirOf }                  from "./sketchbook-api-store.js"
+import { registerMcp }                   from "./sketchbook-service-mcp.js"
+import { registerRest }                  from "./sketchbook-service-rest.js"
+import { sessionResolver }               from "./sketchbook-service-session.js"
+import { acme }                          from "./sketchbook-util-acme.js"
+import { parseInteger, collect,
+    tokenOption, writeStdout }           from "./sketchbook-util-cli.js"
+import { log }                           from "./sketchbook-util-log.js"
+import { PipenetTunnel, TUNNEL_SERVER }  from "./sketchbook-util-pipenet.js"
+
+/*  the default IP address and TCP port the service listens on  */
+export const SERVICE_ADDR = "127.0.0.1"
+export const SERVICE_PORT = 41234
+
+/*  the options of the service: the IP address and TCP port to listen on,
+    the inactivity in seconds after which it stops itself (0: never),
+    the pipenet tunnel (enabled, server, and optional requested name),
+    the optional token required on "/mcp" and "/api", the optional TLS certificate/key files,
+    the Let's Encrypt certificate (enabled and optional additional DNS names),
+    and the optional directories of the scopes "temp", "user", and "project"  */
+export interface ServiceOptions {
+    addr:               string
+    port:               number
+    timeout:            number
+    tunnel:             boolean
+    tunnelServer:       string
+    tunnelName?:        string
+    token?:             string
+    tlsCert?:           string
+    tlsKey?:            string
+    letsencrypt:        boolean
+    letsencryptDomain?: string[]
+    tempDir?:           string
+    userDir?:           string
+    projectDir?:        string
+}
+
+/*  the options of a local service to reach or start on the fly  */
+export type ServiceRef = Pick<ServiceOptions, "addr" | "port" | "tunnel" | "tunnelServer" | "tunnelName" | "token">
+
+/*  the inactivity in seconds after which an on-the-fly started service stops itself  */
+const IDLE_TIMEOUT = 30 * 60
+
+/*  the environment variable marking the detached "sketchbook service start" to serve itself  */
+export const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
+
+/*  the URL of an endpoint of the service, reached through a loopback
+    address when the service listens on all interfaces  */
+export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint: string): URL => {
+    const host = opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr
+    return new URL(`http://${host.includes(":") ? `[${host}]` : host}:${opts.port}${endpoint}`)
+}
+
+/*  the log file or the PID file of the service on a port  */
+const serviceFile = (port: number, kind: "log" | "pid"): string =>
+    path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
+
+/*  add the CLI options of the backing service to a command starting it  */
+const serviceOptions = (command: Command): Command => command
+    .option("-a, --addr <addr>", "IP address to listen on", SERVICE_ADDR)
+    .option("-p, --port <port>", "TCP port to listen on", parseInteger(1, 65535), SERVICE_PORT)
+    .option("-t, --timeout <seconds>", "stop after <seconds> of inactivity (0: never)", parseInteger(0, 2 ** 31), 0)
+    .option("-T, --tunnel", "expose the service through a pipenet tunnel", false)
+    .option("-S, --tunnel-server <server>", "pipenet tunnel server", TUNNEL_SERVER)
+    .option("-N, --tunnel-name <name>", "requested pipenet tunnel name")
+    .addOption(tokenOption("authentication token required on the MCP and API endpoints"))
+    .option("-C, --tls-cert <file>", "TLS certificate file (PEM) for serving HTTPS")
+    .option("-K, --tls-key <file>", "TLS private key file (PEM) for serving HTTPS")
+    .option("-L, --letsencrypt", "serve HTTPS with a Let's Encrypt certificate for the (public) IP address", false)
+    .option("-D, --letsencrypt-domain <domain>", "additional DNS name of the Let's Encrypt certificate (repeatable)", collect)
+    .option("--temp-dir <dir>", "directory of scope \"temp\", removed on stop (default: unique temporary directory)")
+    .option("--user-dir <dir>", "directory of scope \"user\" (default: \"$HOME/.sketchbook/\")")
+    .option("--project-dir <dir>", "directory of scope \"project\" for all sessions (default: \"<git-root>/.sketchbook/\" per session)")
+
+/*  the service command of SketchBook  */
+export class SketchbookCmdService {
+    /*  register the CLI sub-commands "start", "stop", "restart", and "status" of command "service"  */
+    static register (command: Command): void {
+        /*  the start command starts the backing service detached (or runs it in the foreground),
+            serving HTTP endpoints for the web and the MCP tools over HTTP, where the
+            detached service is this command again, marked through the environment  */
+        serviceOptions(command.command("start")
+            .description("start the SketchBook backing service over HTTP (or run it in the foreground)")
+            .option("-f, --foreground", "run the service in the foreground, logging to the terminal", false))
+            .action(async (opts: ServiceOptions & { foreground: boolean }) => {
+                if (opts.foreground || process.env[SERVE_ENV] === "1") {
+                    Reflect.deleteProperty(process.env, SERVE_ENV)
+                    await SketchbookCmdService.serve(opts)
+                }
+                else {
+                    const started = await SketchbookCmdService.start(opts)
+                    await writeStdout(`service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n`)
+                }
+            })
+
+        /*  the stop command stops a running backing service  */
+        command.command("stop")
+            .description("stop the running SketchBook backing service")
+            .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
+            .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+            .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
+                const stopped = await SketchbookCmdService.stop(opts)
+                await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
+            })
+
+        /*  the restart command stops a running backing service and starts it detached again,
+            with the given options (as the options of the running service are not known)  */
+        serviceOptions(command.command("restart")
+            .description("restart the SketchBook backing service over HTTP (detached)"))
+            .action(async (opts: ServiceOptions) => {
+                const stopped = await SketchbookCmdService.restart(opts)
+                await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n`)
+            })
+
+        /*  the status command reports whether the backing service is running
+            (with exit code 0 if it is running, else 1)  */
+        command.command("status")
+            .description("report the status of the SketchBook backing service")
+            .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
+            .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+            .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
+                const state  = await SketchbookCmdService.status(opts)
+                const status = state === true ? "running" : state === false ? "occupied by foreign service" : "not running"
+                await writeStdout(`service on ${opts.addr}:${opts.port}: ${status}\n`)
+                if (state !== true)
+                    process.exit(1)
+            })
+    }
+
+    /*  run the SketchBook backing service, serving the HTTP endpoints for the web
+        and the SketchBook MCP tools over Streamable HTTP for the "sketchbook mcp" bridge  */
+    static async serve (opts: ServiceOptions): Promise<void> {
+        /*  serve over HTTPS if both TLS certificate and key are given,
+            or with a Let's Encrypt certificate (which needs port 80 for its challenge)  */
+        if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
+            throw new Error("TLS requires both certificate and key")
+        if (opts.letsencrypt && opts.tlsCert !== undefined)
+            throw new Error("Let's Encrypt excludes TLS certificate and key")
+        if (opts.letsencrypt && opts.port === 80)
+            throw new Error("Let's Encrypt requires port 80 for its HTTP-01 challenge")
+        if (!opts.letsencrypt && opts.letsencryptDomain !== undefined)
+            throw new Error("Let's Encrypt domains require Let's Encrypt")
+        const domains     = opts.letsencryptDomain ?? []
+        const certificate = opts.letsencrypt ? await acme(opts.addr, domains) : null
+        if (certificate !== null)
+            log.write("info", `service: acme: certificate valid until ${certificate.expires.toISOString()}`)
+        const tls = certificate !== null ?
+            { cert: certificate.cert, key: certificate.key } :
+            opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
+                { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } :
+                undefined
+
+        /*  determine the scope directories (where the default temporary directory is removed
+            on exit in any case), where an explicitly given project directory pins scope
+            "project" for all sessions, and create the shared SketchBook instance on them  */
+        tmp.setGracefulCleanup()
+        const tempDir    = path.resolve(opts.tempDir ?? tmp.dirSync({ prefix: "sketchbook-", unsafeCleanup: true }).name)
+        const userDir    = path.resolve(opts.userDir ?? path.join(os.homedir(), ".sketchbook"))
+        const projectDir = opts.projectDir !== undefined ? path.resolve(opts.projectDir) : projectDirOf(process.cwd())
+        const sketchbook = new SketchBook({ temp: tempDir, user: userDir, project: projectDir })
+
+        /*  create the HTTP server  */
+        const server = Hapi.server({ address: opts.addr, port: opts.port, tls })
+
+        /*  keep idle connections long (default: 5s), as a request on an idle connection
+            otherwise races the service closing that connection  */
+        server.listener.keepAliveTimeout = 65 * 1000
+        server.listener.headersTimeout   = 66 * 1000
+
+        /*  serve static files (rich client) and WebSockets (change events)  */
+        await server.register(Inert)
+        await server.register(HAPIWebSocket)
+
+        /*  accept only local "Host" headers on the MCP and API endpoints, to defeat DNS rebinding
+            attacks from browser pages (the bridge connects through a loopback address)  */
+        const allowedHosts = new Set([ "localhost", "127.0.0.1", "[::1]",
+            opts.addr.includes(":") ? `[${opts.addr}]` : opts.addr, ...domains ].map((host) => `${host}:${opts.port}`))
+        const isLocal = (request: Hapi.Request): boolean =>
+            allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
+
+        /*  with a token, instead accept any "Host" header on the MCP and API endpoints, but require
+            the token as a bearer token (compared through hashes in constant time)  */
+        const digest      = (data: string): Buffer => crypto.createHash("sha256").update(data).digest()
+        const tokenDigest = opts.token ? digest(`Bearer ${opts.token}`) : null
+
+        /*  track the requests in flight (except the WebSocket messages injected as requests,
+            as WebSocket peers are tracked separately) and the last activity, for the idle timeout  */
+        let lastActivity = Date.now()
+        let inFlight     = 0
+        let peers        = 0
+        server.ext("onRequest", (request, h) => {
+            lastActivity = Date.now()
+            if (request.websocket().mode !== "websocket") {
+                inFlight++
+                request.raw.res.once("close", () => {
+                    inFlight--
+                    lastActivity = Date.now()
+                })
+            }
+            const guarded = request.path === "/mcp" || request.path === "/api" || request.path.startsWith("/api/")
+            if (guarded && tokenDigest !== null) {
+                /*  browsers cannot set headers on WebSockets, so they pass the token as query parameter  */
+                const query = request.path === "/api/events" ? request.query.access_token : undefined
+                const auth  = (request.headers.authorization as string | undefined) ??
+                    (typeof query === "string" ? `Bearer ${query}` : "")
+                if (!crypto.timingSafeEqual(digest(auth), tokenDigest))
+                    return h.response({ error: "invalid token" }).code(401)
+                        .header("WWW-Authenticate", "Bearer").takeover()
+            }
+            else if (guarded && !isLocal(request))
+                return h.response({ error: "invalid Host header" }).code(421).takeover()
+            return h.continue
+        })
+
+        /*  the base URLs of the service: for local clients through a loopback address, and
+            for remote clients through the tunnel or else through the listen address (where
+            a wildcard address is replaced by the first external IPv4 address)  */
+        const hostUrl   = (host: string): string =>
+            `${tls !== undefined ? "https" : "http"}://${host.includes(":") ? `[${host}]` : host}:${opts.port}/`
+        const wildcard  = opts.addr === "0.0.0.0" || opts.addr === "::"
+        const localUrl  = hostUrl(opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr)
+        const publicUrl = (): string => {
+            const url = tunnel?.url()
+            if (url)
+                return url.replace(/\/*$/, "/")
+            const external = Object.values(os.networkInterfaces()).flat()
+                .find((iface) => iface?.family === "IPv4" && !iface.internal)?.address
+            return wildcard && external !== undefined ? hostUrl(external) : wildcard ? localUrl : hostUrl(opts.addr)
+        }
+
+        /*  determine the session of a request, taking the project directory of a session from
+            local requests to a token-less service without an explicitly given project directory  */
+        const sessionOf = sessionResolver((request) =>
+            opts.projectDir === undefined && tokenDigest === null && isLocal(request))
+
+        /*  answer the probe of the service lifecycle management, identifying the service
+            (outside "/api", as it has to answer without any token)  */
+        server.route({
+            method:  "GET",
+            path:    "/probe",
+            handler: (_request, h) => {
+                return h.response({ service: "sketchbook", version: sketchbook.version() }).code(200)
+            }
+        })
+
+        /*  serve the REST endpoints "/api" and "/api/events" (where the WebSocket
+            peers count as activity until they disconnect)  */
+        registerRest(server, { sketchbook, projectDir, sessionOf, publicUrl,
+            peer: (connected) => {
+                peers += connected ? 1 : -1
+                lastActivity = Date.now()
+            }
+        })
+
+        /*  serve the MCP endpoint "/mcp", linking the rich client below the
+            local URL for local requests and else below the public URL  */
+        registerMcp(server, { sketchbook, sessionOf, token: opts.token,
+            baseUrl: (request) => isLocal(request) ? localUrl : publicUrl() })
+
+        /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix)  */
+        server.route({
+            method:  "GET",
+            path:    "/{file*}",
+            handler: { directory: { path: fileURLToPath(new URL("../client/", import.meta.url)), index: true } }
+        })
+
+        /*  stop the service once (typing the tunnel through the initializer,
+            as it is only assigned inside closures), removing its PID file
+            only if it was not taken over by another service meanwhile  */
+        const pidFile = serviceFile(opts.port, "pid")
+        let stopping  = false
+        let tunnel    = null as PipenetTunnel | null
+        const stop = async (reason: string): Promise<void> => {
+            if (stopping)
+                return
+            stopping = true
+            log.write("info", `service: ${reason}, stopping`)
+            tunnel?.close()
+            await server.stop({ timeout: 1000 }).catch(() => {})
+            fs.rmSync(tempDir, { recursive: true, force: true })
+            if (fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim() === String(process.pid))
+                fs.rmSync(pidFile, { force: true })
+            process.exit(0)
+        }
+        for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
+            process.on(signal, () => { stop(`received ${signal}`).catch(() => {}) })
+
+        /*  start the service and record its process in its PID file (for "sketchbook service stop")  */
+        await server.start()
+        fs.mkdirSync(path.dirname(pidFile), { recursive: true })
+        fs.writeFileSync(pidFile, `${process.pid}\n`)
+        process.title = `sketchbook service (${opts.addr}:${opts.port})`
+        log.write("info", `service: listening on ${opts.addr}:${opts.port}${tls ? " (TLS)" : ""}`)
+        log.write("info", `service: scopes: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
+
+        /*  signal the readiness to the spawning "sketchbook service start" over IPC (if any)  */
+        if (process.connected)
+            process.send?.("ready", undefined, undefined, () => {})
+
+        /*  renew the Let's Encrypt certificate at its renewal time (retrying hourly on failure)
+            and swap it into the running listener, which keeps the existing connections  */
+        if (certificate !== null) {
+            const renew = (at: Date): void => {
+                setTimeout(() => {
+                    acme(opts.addr, domains).then((renewed) => {
+                        (server.listener as unknown as TLSServer).setSecureContext({ cert: renewed.cert, key: renewed.key })
+                        log.write("info", `service: acme: certificate renewed, valid until ${renewed.expires.toISOString()}`)
+                        renew(renewed.renewAt)
+                    }).catch((err: unknown) => {
+                        log.write("warning", `service: acme: renewal failed: ${err instanceof Error ? err.message : String(err)}, retrying in 1h`)
+                        renew(new Date(Date.now() + 60 * 60 * 1000))
+                    })
+                }, Math.max(at.getTime() - Date.now(), 0)).unref()
+            }
+            renew(certificate.renewAt)
+        }
+
+        /*  expose the service through a self-re-establishing pipenet tunnel
+            (where "/mcp" and "/api" stay local due to their "Host" check without a token)  */
+        if (opts.tunnel)
+            tunnel = new PipenetTunnel({ server: opts.tunnelServer, name: opts.tunnelName, port: opts.port,
+                localHost: opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr,
+                localHttps: tls !== undefined })
+
+        /*  stop the service after the idle timeout  */
+        if (opts.timeout > 0) {
+            setInterval(() => {
+                if (!stopping && inFlight === 0 && peers === 0 && Date.now() - lastActivity > opts.timeout * 1000)
+                    stop("idle timeout reached").catch(() => {})
+            }, Math.min(opts.timeout * 1000, 60 * 1000)).unref()
+        }
+    }
+
+    /*  determine the status of the service by probing it: true if it answers,
+        false if a foreign service answers, and null if none answers at all  */
+    static async status (opts: Pick<ServiceOptions, "addr" | "port">): Promise<boolean | null> {
+        try {
+            const response = await fetch(serviceUrl(opts, "/probe"), { signal: AbortSignal.timeout(2000) })
+            const data     = await response.json().catch(() => null) as { service?: unknown } | null
+            return response.ok && data?.service === "sketchbook"
+        }
+        catch (_err: unknown) {
+            return null
+        }
+    }
+
+    /*  ensure the service runs, by spawning "sketchbook service start" detached (with the service
+        options passed through, default idle timeout: 30 minutes), logging into a file, and awaiting
+        its readiness signal over IPC or its answer (where a concurrently started service, which won
+        the race for the port, is accepted as well), returning whether it was started  */
+    static async start (opts: ServiceRef & Partial<ServiceOptions>): Promise<boolean> {
+        const state = await SketchbookCmdService.status(opts)
+        if (state === true)
+            return false
+        if (state === false)
+            throw new Error(`foreign service on ${opts.addr}:${opts.port}`)
+
+        /*  spawn the service detached, logging into its log file  */
+        const logFile = serviceFile(opts.port, "log")
+        fs.mkdirSync(path.dirname(logFile), { recursive: true })
+        const fd    = fs.openSync(logFile, "a")
+        const entry = fileURLToPath(new URL("./sketchbook-cli.js", import.meta.url))
+        const args  = [ entry, "service", "start",
+            "--addr", opts.addr, "--port", String(opts.port), "--timeout", String(opts.timeout ?? IDLE_TIMEOUT) ]
+        if (opts.tunnel)
+            args.push("--tunnel", "--tunnel-server", opts.tunnelServer)
+        if (opts.tunnel && opts.tunnelName)
+            args.push("--tunnel-name", opts.tunnelName)
+        if (opts.letsencrypt)
+            args.push("--letsencrypt")
+        for (const domain of opts.letsencryptDomain ?? [])
+            args.push("--letsencrypt-domain", domain)
+        for (const [ option, value ] of [
+            [ "--tls-cert",    opts.tlsCert    ],
+            [ "--tls-key",     opts.tlsKey     ],
+            [ "--temp-dir",    opts.tempDir    ],
+            [ "--user-dir",    opts.userDir    ],
+            [ "--project-dir", opts.projectDir ]
+        ] as const)
+            if (value !== undefined)
+                args.push(option, value)
+        const env   = { ...process.env, [SERVE_ENV]: "1", ...(opts.token ? { SKETCHBOOK_TOKEN: opts.token } : {}) }
+        const child = spawn(process.execPath, args, {
+            detached: true,
+            stdio:    [ "ignore", fd, fd, "ipc" ],
+            env
+        })
+        fs.closeSync(fd)
+        let exited = false
+        let ready  = false
+        child.once("exit", () => { exited = true })
+        child.on("message", (msg: unknown) => { ready ||= msg === "ready" })
+
+        /*  release the child, so it outlives this process  */
+        const release = (): void => {
+            if (child.connected)
+                child.disconnect()
+            child.unref()
+        }
+
+        /*  await the service, up to 5 seconds (2 minutes for issuing a Let's Encrypt
+            certificate) or a final probe after the exit of the child  */
+        let reason = "failed to start within timeout"
+        for (let waited = 0; waited < (opts.letsencrypt ? 120 * 1000 : 5000); waited += 100) {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            const gone  = exited
+            if (ready) {
+                release()
+                return true
+            }
+            const state = await SketchbookCmdService.status(opts)
+            if (state === true) {
+                release()
+                return !gone
+            }
+            if (state === false) {
+                reason = `lost port ${opts.port} to a foreign service`
+                break
+            }
+            if (gone) {
+                reason = `exited during startup (code ${child.exitCode})`
+                break
+            }
+        }
+        if (!exited)
+            child.kill("SIGTERM")
+        release()
+        const tail = fs.readFileSync(logFile, "utf8").trimEnd().split("\n").slice(-10).join("\n")
+        throw new Error(`service ${reason}\n---- ${logFile} (tail) ----\n${tail}`)
+    }
+
+    /*  stop the service, by signaling the process of its PID file and awaiting it
+        to no longer answer (true if it was stopped, false if it was not running)  */
+    static async stop (opts: Pick<ServiceOptions, "addr" | "port">): Promise<boolean> {
+        const state = await SketchbookCmdService.status(opts)
+        if (state === null)
+            return false
+        if (state === false)
+            throw new Error(`foreign service on ${opts.addr}:${opts.port}`)
+
+        /*  determine the process of the service (where an invalid PID could address a process group)  */
+        const pidFile = serviceFile(opts.port, "pid")
+        let pid: string
+        try {
+            pid = fs.readFileSync(pidFile, "utf8").trim()
+        }
+        catch (err: unknown) {
+            throw new Error(`cannot read PID file "${pidFile}"`, { cause: err })
+        }
+        if (!/^[1-9]\d*$/.test(pid))
+            throw new Error(`invalid PID file "${pidFile}"`)
+        process.kill(Number(pid), "SIGTERM")
+
+        /*  await the service to no longer answer, up to 5 seconds  */
+        for (let waited = 0; waited < 5000; waited += 100) {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            if (await SketchbookCmdService.status(opts) === null)
+                return true
+        }
+        throw new Error("service failed to stop within timeout")
+    }
+
+    /*  restart the service, by stopping a running one and starting it detached again
+        (with the given options, as the options of the running service are not known),
+        returning whether a running service was stopped  */
+    static async restart (opts: ServiceRef & Partial<ServiceOptions>): Promise<boolean> {
+        const stopped = await SketchbookCmdService.stop(opts)
+        await SketchbookCmdService.start(opts)
+        return stopped
+    }
+}
+

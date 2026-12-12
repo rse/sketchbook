@@ -4,22 +4,19 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import * as fs                             from "node:fs"
-
 import type { Page }                       from "../common/sketchbook-common.js"
-import { SketchBookStore }                 from "./sketchbook-store.js"
-import type { StoreDirs, StoreChange }     from "./sketchbook-store.js"
-import type { SketchbookRef }              from "./sketchbook-url.js"
+import { SketchBookStore }                 from "./sketchbook-api-store.js"
+import type { StoreDirs, StoreChange }     from "./sketchbook-api-store.js"
+import type { SketchbookRef }              from "./sketchbook-api-url.js"
+import { Version }                         from "./sketchbook-util-version.js"
 
 export type { Scope, Page }                from "../common/sketchbook-common.js"
-export { parseSketchbookUrl }              from "./sketchbook-url.js"
-export type { SketchbookRef }              from "./sketchbook-url.js"
-export type { StoreDirs, StoreChange }     from "./sketchbook-store.js"
+export { parseSketchbookUrl }              from "./sketchbook-api-url.js"
+export type { SketchbookRef }              from "./sketchbook-api-url.js"
+export type { StoreDirs, StoreChange }     from "./sketchbook-api-store.js"
 
-/*  our own version, taken from the package manifest, which resides two
-    directories above the compiled sources (in both "src/server/" and "dst/server/")  */
-export const version = (JSON.parse(
-    fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version
+/*  our own version, taken from the package manifest  */
+export const version = Version.current()
 
 /*  the API facade of SketchBook, on which both the CLI
     and the MCP service are just thin wrappers  */

@@ -13,11 +13,11 @@ change events on the WebSocket `/api/events`), and seen by agents through the MC
 `sketchbook_open`, `sketchbook_list` and the plugin skill `/sketchbook` (which reads the PNG files).
 Scope `temp` is per *session* (header `Sketchbook-Session`), scope `project` binds the
 `<git-root>/.sketchbook/` of the session (header `Sketchbook-Project`), unless pinned
-by `--project-dir`. The default CLI command opens a book in the browser.
+by `--project-dir`. The CLI command `open` opens a book in the browser.
 The MCP tools are served over HTTP by the backing service `sketchbook
 service start` (which detaches, unless `--foreground`/`-f`, also
-serves the web, e.g. `GET /hello`, and is
-controlled by `sketchbook service {stop,status}` through its PID file
+serves the web, i.e., the rich client, and is
+controlled by `sketchbook service {stop,restart,status}` through its PID file
 `~/.sketchbook/service-<port>.pid`), and `sketchbook
 mcp` bridges them to stdio, starting the service detached on the fly
 and passing through `--addr`/`-a` and `--port`/`-p`. With `--tunnel`/`-T`
@@ -35,32 +35,69 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook`
         (methods `version()`, `open()`, `books()`, `pages()`, `read()`,
         `write()`, `remove()`, `rename()`, `move()`, `watch()`) and the
-        `version` constant, taken from `package.json`
-    -   `src/server/sketchbook-store.ts`: the book store `SketchBookStore`
-        (per-book mutex, atomic writes, containment checks, `change` events)
-    -   `src/server/sketchbook-url.ts`: the sketchbook URL parser, the
-        session ids, and the rich client URL builder
+        `version` constant, taken from `Version.current()`
+    -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore`
+        behind the API facade (per-book mutex, atomic writes, containment checks,
+        `change` events)
+    -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef`
+        of the API and the sketchbook URL and page designation parsers
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
-        over the API) with the default command (open a book in the browser)
-        and the commands `version`, `mcp`, `service {start,stop,status}`, and
-        `setup {install,update,uninstall,enable,disable,status}`
-    -   `src/server/sketchbook-mcp.ts`: the MCP server factory (thin wrapper over
-        the API) with the tools `sketchbook_{open,list,version}` (plus the disabled
-        `sketchbook_read`, FIXME: to be removed), the
-        stdio-to-HTTP MCP bridge, which starts the service detached on demand,
-        and the probing and stopping of the service
-    -   `src/server/sketchbook-service.ts`: the Hapi-based HTTP backing service
-        with the endpoints `GET /hello` (CORS-enabled, also the identity
-        probe), `/mcp` (stateless Streamable HTTP), `/api` (CRUD API and
-        WebSocket `/api/events`, both local `Host` only or token), and `/`
-        (rich client), optionally exposed through a self-re-establishing pipenet tunnel
-    -   `src/server/sketchbook-letsencrypt.ts`: the Let's Encrypt (ACME, via
-        `acme-client`) certificate issuing for the service, with HTTP-01
-        challenge on port 80 and caching in `~/.sketchbook/letsencrypt/`
-    -   `src/server/sketchbook-setup.ts`: the installation of the plugin into
+        over the API) with the program and the registration of its top-level
+        commands `open` (opening a book in the browser), `version`, `mcp`,
+        `service {start,stop,restart,status}`, and
+        `setup {install,update,uninstall,enable,disable,status}`, where each
+        command module `sketchbook-cmd-<command>.ts` registers the arguments,
+        options, actions, and sub-commands of its command through its static
+        method `SketchbookCmd<Command>.register()`
+    -   `src/server/sketchbook-cmd-open.ts`: the opening of a book in the rich
+        client for the `open` command (`SketchbookCmdOpen.open()`), creating it through
+        `/api` of a local (started on demand) or remote service
+    -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the
+        `mcp` command (`SketchbookCmdMcp.serve()`), which starts the service
+        detached on demand
+    -   `src/server/sketchbook-cmd-service.ts`: the Hapi-based HTTP backing service
+        (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access
+        guard of `/mcp` and `/api` (local `Host` only or token), the endpoints
+        `GET /probe` (the identity probe, without token) and `/` (rich client), the
+        registration of the `/api` and `/mcp` endpoints, the idle timeout, and the
+        optional pipenet tunnel, plus its lifecycle control
+        `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
+        file, probing) of the `service` sub-commands
+    -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API
+        of books and pages, thin wrapper over the API) and the WebSocket `/api/events`
+        (change events of a book), registered by `registerRest()`
+    -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless
+        Streamable HTTP), registered by `registerMcp()`, with the tools
+        `sketchbook_{open,list,version}` (thin wrapper over the API, plus the disabled
+        `sketchbook_read`, FIXME: to be removed)
+    -   `src/server/sketchbook-service-session.ts`: the session ids (header
+        `Sketchbook-Session`, fixed session `remote`), the session determination of a
+        request (`sessionResolver()`, header `Sketchbook-Project`), and the rich client
+        URL builder
+    -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via
+        `acme-client`) certificate issuing for the service (`acme()`), with HTTP-01
+        challenge on port 80 and caching in `~/.sketchbook/acme/`
+    -   `src/server/sketchbook-util-pipenet.ts`: the self-re-establishing pipenet
+        tunnel `PipenetTunnel` (with increasing delay on failures) exposing the
+        service externally, and the default tunnel server `TUNNEL_SERVER`
+    -   `src/server/sketchbook-cmd-setup.ts`: the installation of the plugin into
         Claude Code, Copilot CLI, or Codex CLI (through their CLIs, via `execa`),
         from the marketplace bundled in the package, plus the update and
-        uninstallation of the CLI itself (via `npm`, with `sudo` if necessary)
+        uninstallation of the CLI itself (via `npm`, with `sudo` if necessary),
+        through the static methods `SketchbookCmdSetup.{install,update,uninstall,
+        enable,disable,status}()` of the `setup` sub-commands
+    -   `src/server/sketchbook-cmd-version.ts`: the `version` command
+        (`SketchbookCmdVersion.version()`), warning about a newer version
+    -   `src/server/sketchbook-util-cli.ts`: the shared CLI helpers: the option
+        value parsers, the token option (env `SKETCHBOOK_TOKEN`), and the flushing
+        writers of stdout and stderr
+    -   `src/server/sketchbook-util-log.ts`: the logger class `Log` (levels
+        `error`, `warning`, `info`, `debug`, on stderr or into a file) and the
+        shared instance `log`, used by all modules for consistent logging,
+        plus `errorMessage()`, rendering an error with its cause chain
+    -   `src/server/sketchbook-util-version.ts`: the class `Version` with
+        `current()` (from `package.json`) and `latest()` (NPM registry, via
+        `update-notifier`, cached or direct)
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/main.tsx`: the entry, self-hosting the Excalidraw fonts

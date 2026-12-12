@@ -84,10 +84,10 @@ Usage
 Commands:
 
 ```bash
-$ sketchbook [-s|--service local|<url>] [-k|--token <token>]
+$ sketchbook open [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>] [--no-open] [<sketchbook-url>]
 
-$ sketchbook version
+$ sketchbook version [-c|--check]
 
 $ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>]
@@ -101,6 +101,13 @@ $ sketchbook service start [-f|--foreground]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
 
 $ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
+
+$ sketchbook service restart
+    [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
+    [-T|--tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
+    [-L|--letsencrypt] [-D|--letsencrypt-domain <domain>]
+    [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
 
 $ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
 
@@ -127,26 +134,29 @@ re-builds the working copy and re-installs the plugin, and `setup uninstall` kee
 `setup enable` and `setup disable` toggle the installed plugin, and `setup status` reports the
 plugin registrations and the state of the service.
 
-The default command opens the book `<sketchbook-url>` (default scope: `project` inside a Git
-working copy, else `user`) in the rich client: it reaches the service like the `mcp` command
-(starting it on the fly), prints the rich client URL, and opens it in the default browser
-unless `--no-open` is given. Its options precede any command.
+The `open` command opens the book `<sketchbook-url>` (default scope:
+`project` inside a Git working copy, else `user`) in the rich client: it reaches the service
+like the `mcp` command (starting it on the fly), prints the rich client URL, and opens it in
+the default browser unless `--no-open` is given.
 
-The `version` command prints the version of **SketchBook**.
+The `version` command prints the version of **SketchBook** and warns about a newer one in the
+NPM registry, as known from a cached background check or, with `--check`, a direct check.
 
 The `service start` command starts the backing service detached (logging into
 `~/.sketchbook/service-<port>.log`), succeeding also if it is already running,
 or, with `--foreground`, runs it in the foreground, logging to the terminal.
 The service listens for HTTP on
 `<addr>:<port>` (default: `127.0.0.1:41234`). It provides the endpoint
-`GET /hello` for the web, the MCP tools over Streamable HTTP at
+`GET /probe` for identifying the service, the MCP tools over Streamable HTTP at
 `/mcp`, the rich client at `/`, and its CRUD API at `/api`. With `--timeout`,
 it stops itself after that many seconds of inactivity (default: `0`, i.e., never),
 where a connected rich client counts as activity. It records its process ID in
 `~/.sketchbook/service-<port>.pid`.
 
 The `service stop` command stops the local service on `<addr>:<port>` by signaling the process
-of its PID file, and succeeds also if no service is running. The `service status` command
+of its PID file, and succeeds also if no service is running. The `service restart` command
+stops a running service and starts it detached again, with the given options of `service
+start` (as the options of the running service are not known). The `service status` command
 reports whether the service on `<addr>:<port>` is running, with exit code `0` if it is, else `1`.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
@@ -174,7 +184,7 @@ With `--letsencrypt`, the service instead listens for HTTPS with a
 address `<addr>` and the optional additional DNS names `<domain>`
 (option repeatable). The short-lived certificate (about 6 days) is
 validated through a temporary listener on `<addr>:80`, cached in
-`~/.sketchbook/letsencrypt/`, and renewed automatically while running.
+`~/.sketchbook/acme/`, and renewed automatically while running.
 
 The `mcp` command serves the commands as MCP tools over stdio, by
 bridging them to the backing service on `<addr>:<port>`. If the service

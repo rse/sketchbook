@@ -4,17 +4,17 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import * as fs     from "node:fs"
-import * as os     from "node:os"
-import * as path   from "node:path"
-import * as net    from "node:net"
-import * as http   from "node:http"
-import * as crypto from "node:crypto"
+import * as fs         from "node:fs"
+import * as os         from "node:os"
+import * as path       from "node:path"
+import * as net        from "node:net"
+import * as http       from "node:http"
+import * as crypto     from "node:crypto"
 
-import * as acme   from "acme-client"
+import * as acmeClient from "acme-client"
 
 /*  the directory caching the ACME account key and the certificates  */
-const CACHE_DIR = path.join(os.homedir(), ".sketchbook", "letsencrypt")
+const CACHE_DIR = path.join(os.homedir(), ".sketchbook", "acme")
 
 /*  a Let's Encrypt certificate chain and its key (PEM), with its expiry
     and its renewal time (after 2/3 of its lifetime)  */
@@ -43,7 +43,7 @@ const certificateOf = (cert: string, key: string): Certificate => {
 
 /*  obtain a Let's Encrypt certificate for a public IP address and optional DNS names,
     reusing the cached certificate for the same names until its renewal time  */
-export const letsencrypt = async (addr: string, domains: string[]): Promise<Certificate> => {
+export const acme = async (addr: string, domains: string[]): Promise<Certificate> => {
     const family = net.isIP(addr)
     if (family === 0 || nonPublic.check(addr, family === 6 ? "ipv6" : "ipv4"))
         throw new Error(`Let's Encrypt requires a public IP address (instead of "${addr}")`)
@@ -62,9 +62,9 @@ export const letsencrypt = async (addr: string, domains: string[]): Promise<Cert
     /*  register (or re-use) the ACME account of the cached account key  */
     const accountFile = path.join(CACHE_DIR, "account.pem")
     if (!fs.existsSync(accountFile))
-        fs.writeFileSync(accountFile, await acme.crypto.createPrivateEcdsaKey(), { mode: 0o600 })
-    const client = new acme.Client({
-        directoryUrl: acme.directory.letsencrypt.production,
+        fs.writeFileSync(accountFile, await acmeClient.crypto.createPrivateEcdsaKey(), { mode: 0o600 })
+    const client = new acmeClient.Client({
+        directoryUrl: acmeClient.directory.letsencrypt.production,
         accountKey:   fs.readFileSync(accountFile)
     })
     await client.createAccount({ termsOfServiceAgreed: true })
@@ -111,8 +111,8 @@ export const letsencrypt = async (addr: string, domains: string[]): Promise<Cert
     }
 
     /*  finalize the order with a fresh certificate key, download and cache the certificate chain  */
-    const key  = await acme.crypto.createPrivateEcdsaKey()
-    const csr  = (await acme.crypto.createCsr({ altNames: names }, key))[1]
+    const key  = await acmeClient.crypto.createPrivateEcdsaKey()
+    const csr  = (await acmeClient.crypto.createCsr({ altNames: names }, key))[1]
     const cert = await client.getCertificate(await client.finalizeOrder(order, csr))
     fs.writeFileSync(cacheFile, JSON.stringify({ names, cert, key: key.toString() }), { mode: 0o600 })
     return certificateOf(cert, key.toString())

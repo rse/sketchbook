@@ -12,8 +12,8 @@ import { EventEmitter }               from "node:events"
 
 import { SCOPES, EMPTY_SCENE }        from "../common/sketchbook-common.js"
 import type { Page, Change }          from "../common/sketchbook-common.js"
-import { NAME }                       from "./sketchbook-url.js"
-import type { SketchbookRef }         from "./sketchbook-url.js"
+import { NAME }                       from "./sketchbook-api-url.js"
+import type { SketchbookRef }         from "./sketchbook-api-url.js"
 
 /*  the rendering of an empty page (a white 1x1 PNG)  */
 export const BLANK_PNG = Buffer.from(

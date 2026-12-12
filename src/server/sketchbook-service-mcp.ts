@@ -1,0 +1,183 @@
+/*
+**  Sketch Book (SketchBook)
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import * as path                         from "node:path"
+
+import type Hapi                         from "@hapi/hapi"
+import { McpServer }                     from "@modelcontextprotocol/sdk/server/mcp.js"
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
+import { z }                             from "zod"
+
+import type { SketchBook }               from "./sketchbook-api.js"
+import { parseSketchbookUrl }            from "./sketchbook-api-url.js"
+import type { SketchbookRef }            from "./sketchbook-api-url.js"
+import { clientUrl }                     from "./sketchbook-service-session.js"
+import type { SessionOf }                from "./sketchbook-service-session.js"
+import { log, errorMessage }             from "./sketchbook-util-log.js"
+import { Version }                       from "./sketchbook-util-version.js"
+
+/*  the context of the MCP endpoint: the shared SketchBook instance, the session
+    determination, the base URL of the rich client for a request, and the token of the service  */
+export interface McpContext {
+    sketchbook: SketchBook
+    sessionOf:  SessionOf
+    baseUrl:    (request: Hapi.Request) => string
+    token?:     string
+}
+
+/*  FIXME: the MCP tool "sketchbook_read" is disabled, as the agent instead reads the
+    page PNG files directly, and is to be removed later  */
+const SKETCHBOOK_READ_ENABLED = false
+
+/*  render an error into a tool error result  */
+const errorResult = (err: unknown) => ({
+    isError: true as const,
+    content: [ { type: "text" as const, text: `ERROR: ${errorMessage(err)}` } ]
+})
+
+/*  build a fresh MCP server providing the SketchBook functionality as "sketchbook_<cmd>"
+    MCP tools (served by "sketchbook service start") on the shared SketchBook instance, resolving
+    the scopes "temp" and "project" within the session, where the rich client of a book is
+    linked below the base URL of the client (carrying the token of the service, if any)  */
+const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
+    client: { url: string, token?: string }): McpServer => {
+    const server = new McpServer({ name: "sketchbook", version: Version.current() })
+
+    /*  resolve a sketchbook URL (default: the singleton book of scope "temp") within the session  */
+    const resolve = (url: string | undefined): SketchbookRef =>
+        ({ ...parseSketchbookUrl(url ?? "sketchbook:", "temp"), session, project })
+
+    /*  render a page rendering into an image content  */
+    const image = async (ref: SketchbookRef) => ({
+        type:     "image" as const,
+        data:     (await sketchbook.read(ref, "png")).toString("base64"),
+        mimeType: "image/png"
+    })
+
+    server.registerTool("sketchbook_open", {
+        title:       "SketchBook Open",
+        description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
+            "and return its rich client URL, the absolute paths of its \"index.txt\" (page count) " +
+            "and of all its page PNG files, plus the rendering of every page as an image.",
+        inputSchema: {
+            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>]\" " +
+                "(default: \"sketchbook:\", i.e., book \"default\" of scope \"temp\")")
+        }
+    }, async ({ url }) => {
+        try {
+            const ref  = resolve(url)
+            const book = await sketchbook.open(ref)
+            const info = {
+                url:   clientUrl(client.url, { ...ref, page: undefined, alias: undefined }, client.token),
+                index: path.join(book.dir, "index.txt"),
+                pages: book.pages.map((p) => p.png)
+            }
+            const images = await Promise.all(book.pages.map((p) => image({ ...ref, page: p.page, alias: undefined })))
+            return { content: [ { type: "text" as const, text: JSON.stringify(info, null, 4) }, ...images ] }
+        }
+        catch (err) {
+            return errorResult(err)
+        }
+    })
+
+    server.registerTool("sketchbook_list", {
+        title:       "SketchBook List",
+        description: "List the pages of a sketchbook as their positions and optional aliases.",
+        inputSchema: {
+            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>]\" " +
+                "(default: \"sketchbook:\", i.e., book \"default\" of scope \"temp\")")
+        }
+    }, async ({ url }) => {
+        try {
+            const pages = await sketchbook.pages(resolve(url))
+            return { content: [ { type: "text" as const, text: JSON.stringify(pages, null, 4) } ] }
+        }
+        catch (err) {
+            return errorResult(err)
+        }
+    })
+
+    /*  FIXME: disabled (see SKETCHBOOK_READ_ENABLED), to be removed later  */
+    if (SKETCHBOOK_READ_ENABLED) {
+        server.registerTool("sketchbook_read", {
+            title:       "SketchBook Read",
+            description: "Read a page of a sketchbook: its rendering as an image and its scene as Excalidraw JSON.",
+            inputSchema: {
+                url: z.string().describe("sketchbook URL \"sketchbook:[//{temp,user,project}][/<book>]#<page>|#<alias>\"")
+            }
+        }, async ({ url }) => {
+            try {
+                const ref   = resolve(url)
+                const scene = (await sketchbook.read(ref, "excalidraw")).toString("utf8")
+                return { content: [ await image(ref), { type: "text" as const, text: scene } ] }
+            }
+            catch (err) {
+                return errorResult(err)
+            }
+        })
+    }
+
+    server.registerTool("sketchbook_version", {
+        title:       "SketchBook Version",
+        description: "Determine the version of SketchBook.",
+        inputSchema: {}
+    }, async () => {
+        try {
+            return { content: [ { type: "text", text: sketchbook.version() } ] }
+        }
+        catch (err) {
+            return errorResult(err)
+        }
+    })
+
+    return server
+}
+
+/*  register the MCP endpoint "/mcp", serving the MCP tools statelessly over Streamable HTTP,
+    with a fresh MCP server per request, within the session of the request (where invalid
+    sessions are rejected)  */
+export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
+    const handler = async (request: Hapi.Request, h: Hapi.ResponseToolkit, body?: unknown) => {
+        let context: { session: string, project?: string }
+        try {
+            context = ctx.sessionOf(request)
+        }
+        catch (err: unknown) {
+            return h.response({ error: err instanceof Error ? err.message : String(err) }).code(400)
+        }
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+        const mcp       = buildMcpServer(ctx.sketchbook, context.session, context.project,
+            { url: ctx.baseUrl(request), token: ctx.token })
+        request.raw.res.on("close", () => {
+            transport.close().catch(() => {})
+            mcp.close().catch(() => {})
+        })
+        try {
+            await mcp.connect(transport)
+            await transport.handleRequest(request.raw.req, request.raw.res, body)
+        }
+        catch (err: unknown) {
+            log.write("error", `service: mcp: ${errorMessage(err)}`)
+            if (!request.raw.res.headersSent) {
+                request.raw.res.statusCode = 500
+                request.raw.res.end()
+            }
+        }
+        return h.abandon
+    }
+    server.route({
+        method:  "POST",
+        path:    "/mcp",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: (request, h) => handler(request, h, request.payload)
+    })
+    server.route({
+        method:  [ "GET", "DELETE" ],
+        path:    "/mcp",
+        handler: (request, h) => handler(request, h)
+    })
+}
+

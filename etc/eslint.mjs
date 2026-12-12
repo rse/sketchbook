@@ -41,6 +41,7 @@ export default [
             "no-useless-constructor":                             "off",
             "no-dupe-class-members":                              "off",
             "@typescript-eslint/no-empty-function":               "off",
+            "@typescript-eslint/no-extraneous-class":             [ "error", { allowStaticOnly: true } ],
 
             "@stylistic/indent":                                  [ "error", 4, { SwitchCase: 1 } ],
             "@stylistic/linebreak-style":                         [ "error", "unix" ],
