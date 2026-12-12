@@ -50,7 +50,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     /*  resolve a sketchbook URL (default: the singleton book of the shelf "temp"), where a shelf
         keyword is resolved relative to the session and its project directory  */
     const resolve = async (url: string | undefined): Promise<SketchbookRef> => {
-        const ref = parseSketchbookUrl(url ?? "sketchbook:", DEFAULT_SHELF)
+        const ref = parseSketchbookUrl(url ?? "sk:", DEFAULT_SHELF)
         return { ...ref, shelf: await sketchbook.shelf(ref.shelf, { session, project }) }
     }
 
@@ -68,9 +68,9 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             "and return its rich client URL, the absolute paths of its \"index.txt\" (page count) " +
             "and of all its page PNG files, plus the rendering of every page as an image.",
         inputSchema: {
-            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//<shelf>][/<book>]\", where <shelf> is " +
+            url: z.string().optional().describe("sketchbook URL \"sk:[//<shelf>][/<book>]\", where <shelf> is " +
                 "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
-                "(default: \"sketchbook:\", i.e., book \"default\" of shelf \"temp\")")
+                "(default: \"sk:\", i.e., book \"default\" of shelf \"temp\")")
         }
     }, async ({ url }) => {
         try {
@@ -94,9 +94,9 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         title:       "SketchBook List",
         description: "List the pages of a sketchbook as their positions and optional aliases.",
         inputSchema: {
-            url: z.string().optional().describe("sketchbook URL \"sketchbook:[//<shelf>][/<book>]\", where <shelf> is " +
+            url: z.string().optional().describe("sketchbook URL \"sk:[//<shelf>][/<book>]\", where <shelf> is " +
                 "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
-                "(default: \"sketchbook:\", i.e., book \"default\" of shelf \"temp\")")
+                "(default: \"sk:\", i.e., book \"default\" of shelf \"temp\")")
         }
     }, async ({ url }) => {
         try {
@@ -114,7 +114,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             title:       "SketchBook Read",
             description: "Read a page of a sketchbook: its rendering as an image and its scene as Excalidraw JSON.",
             inputSchema: {
-                url: z.string().describe("sketchbook URL \"sketchbook:[//<shelf>][/<book>]#<page>|#<alias>\"")
+                url: z.string().describe("sketchbook URL \"sk:[//<shelf>][/<book>]#<page>|#<alias>\"")
             }
         }, async ({ url }) => {
             try {

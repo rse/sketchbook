@@ -42,7 +42,7 @@ Sketchbooks
 -----------
 
 A book is addressed by a *sketchbook URL* of the syntax
-`sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]`. An omitted `<book>` is the singleton
+`sk:[//<shelf>][/<book>][#<page>|#<alias>]`. An omitted `<book>` is the singleton
 book `default`, an all-digit fragment is a 1-based page number `<page>` (default: `1`),
 otherwise an `<alias>`. Book names and aliases match `^[a-z][a-z0-9_-]{0,63}$`, and aliases
 are unique per book. Pages are *positions*: deleting or moving a page renumbers the pages after
@@ -237,7 +237,7 @@ Errors are reported as `400` (invalid name), `404` (missing, or unknown project 
 Tools:
 
 -   `sketchbook_open(url?)`:
-    Open a book (default: `sketchbook:`, i.e., the book `default` of shelf `temp`), and return
+    Open a book (default: `sk:`, i.e., the book `default` of shelf `temp`), and return
     its rich client URL, the paths of its `index.txt` and page PNG files, plus every page
     rendering as an image.
 -   `sketchbook_list(url?)`:

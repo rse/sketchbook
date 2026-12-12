@@ -33,7 +33,7 @@ export class SketchbookCmdOpen {
         bound to the project directory of the working directory)  */
     static register (command: Command): void {
         command
-            .argument("[url]", "sketchbook URL \"sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+            .argument("[url]", "sketchbook URL \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
                 "where <shelf> is \"temp\", \"project\", \"user\", or an explicit id \"T-<id>\" or \"P-<id>\"")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
@@ -52,7 +52,7 @@ export class SketchbookCmdOpen {
         report: (link: string) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
-        const ref     = parseSketchbookUrl(url ?? "sketchbook:", project !== null ? "project" : "user")
+        const ref     = parseSketchbookUrl(url ?? "sk:", project !== null ? "project" : "user")
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
         const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")

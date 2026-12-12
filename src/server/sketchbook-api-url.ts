@@ -36,11 +36,11 @@ export const parsePage = (text: string): Pick<SketchbookRef, "page" | "alias"> =
     return { alias: text }
 }
 
-/*  parse a sketchbook URL "sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]", where the
+/*  parse a sketchbook URL "sk:[//<shelf>][/<book>][#<page>|#<alias>]", where the
     shelf is left unresolved, and the page is only set if given (as the caller falls back
     to the book or its first page)  */
 export const parseSketchbookUrl = (url: string, defaultShelf: string): SketchbookRef => {
-    const m = url.match(/^sketchbook:(?:\/\/([^/#]*))?(?:\/([^#]*))?(?:#(.*))?$/)
+    const m = url.match(/^sk:(?:\/\/([^/#]*))?(?:\/([^#]*))?(?:#(.*))?$/)
     if (m === null)
         throw new Error(`invalid sketchbook URL "${url}"`)
     const shelf = m[1] || defaultShelf

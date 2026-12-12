@@ -6,7 +6,7 @@ Ralf S. Engelschall* for *easy sketching your concepts* -- through an
 API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
 `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are
 based entirely on the API. Its subject are Excalidraw *sketchbooks*: books
-of pages, addressed by URLs `sketchbook:[//<shelf>][/<book>][#<page>|#<alias>]`
+of pages, addressed by URLs `sk:[//<shelf>][/<book>][#<page>|#<alias>]`
 (rich client: `#/<shelf>/<book>/<page-or-alias>/<token>`),
 stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.txt`,
 sketched by humans in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`,
