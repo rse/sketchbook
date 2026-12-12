@@ -21,13 +21,10 @@ const ramps = {
 }
 type Ramp = keyof typeof ramps
 
-/*  the shades of a color of the Excalidraw palette, from light to dark  */
-type Shades = readonly [ string, string, string, string, string ]
-
-/*  the Excalidraw palette of a color picker: its base colors and its top picks  */
+/*  the Excalidraw palette of a color picker: its colors (without shades) and its top picks  */
 interface Palette {
-    palette: Record<string, Shades>
-    picks:   Shades
+    palette: Record<string, string>
+    picks:   readonly [ string, string, string, string, string ]
 }
 
 /*  the Excalidraw palettes of the stroke and background color pickers
@@ -63,32 +60,36 @@ export const applyTheme = (theme: Theme, chosen = false): void => {
         window.localStorage.setItem(THEME_KEY, theme)
 }
 
-/*  the color at a position (0: lightest, 24: darkest) of the 25 of the 32 steps of a ramp,
-    which the palette samples evenly, including both ends of the ramp  */
-const color = (ramp: Ramp, pos: number): string =>
-    ramps[ramp][31 - Math.round(31 * pos / 24)]
+/*  the color at a step (1: darkest, 32: lightest) of a ramp  */
+const color = (ramp: Ramp, step: number): string =>
+    ramps[ramp][step - 1]
 
-/*  the shades of the n-th (0-4) color of the palette row of a ramp  */
-const shades = (ramp: Ramp, n: number): Shades =>
-    [ color(ramp, 5 * n), color(ramp, 5 * n + 1), color(ramp, 5 * n + 2), color(ramp, 5 * n + 3), color(ramp, 5 * n + 4) ]
+/*  the Excalidraw palette of 4 grey colors, the accent color, and the signal color,
+    at the steps of the grey ramp and the step of the accent and signal ramps  */
+const palette = (greys: readonly [ number, number, number, number ], step: number): Record<string, string> => ({
+    grey1:  color("grey", greys[0]),
+    grey2:  color("grey", greys[1]),
+    grey3:  color("grey", greys[2]),
+    grey4:  color("grey", greys[3]),
+    accent: color("accent", step),
+    signal: color("signal", step)
+})
 
-/*  provide the ramps as the Excalidraw palettes: one row of 5 colors per ramp, each with 5
-    shades, and the top picks of each picker; the colors are the ones of the light theme in both
-    themes, as Excalidraw renders its dark theme by inverting the colors of the canvas, which
-    maps them onto the dark theme on its own (and keeps the PNG renderings of both alike)  */
+/*  provide the ramps as the Excalidraw palettes: dark colors for the strokes and light colors
+    for the backgrounds; the colors are the ones of the light theme in both themes, as Excalidraw
+    renders its dark theme by inverting the colors of the canvas, which maps them onto the dark
+    theme on its own (and keeps the PNG renderings of both alike)  */
 export const applyPalette = (): void => {
-    const palette: Record<string, Shades> = {}
-    for (const ramp of Object.keys(ramps) as Ramp[])
-        for (let n = 0; n < 5; n++)
-            palette[`${ramp}${n + 1}`] = shades(ramp, n)
+    const stroke     = palette([ 12, 20, 28, 30 ], 16)
+    const background = palette([ 32, 30, 28, 12 ], 28)
     window.SKETCHBOOK_PALETTE = {
         elementStroke: {
-            palette,
-            picks: [ color("grey", 24), color("grey", 14), color("accent", 19), color("accent", 14), color("signal", 14) ]
+            palette: stroke,
+            picks:   [ stroke.grey1, stroke.grey2, stroke.grey3, stroke.accent, stroke.signal ]
         },
         elementBackground: {
-            palette,
-            picks: [ "transparent", color("grey", 1), color("accent", 1), color("accent", 6), color("signal", 1) ]
+            palette: background,
+            picks:   [ "transparent", background.grey1, background.grey3, background.accent, background.signal ]
         }
     }
 }
