@@ -1,30 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="4 8 104 100">
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 104 100">
+  <!-- Generator: Adobe Illustrator 31.0.0, SVG Export Plug-In . SVG Version: 2.1.5 Build 84)  -->
   <defs>
     <style>
-      .st1 {
+      .st0 {
         fill: #69c;
       }
 
-      .st2 {
+      .st1 {
         fill: #33669a;
       }
 
-      .st3 {
+      .st2 {
         fill: none;
-        stroke: #ffffff;
-        stroke-width: 5;
+        stroke: #fff;
         stroke-linecap: round;
         stroke-linejoin: round;
+        stroke-width: 8px;
       }
     </style>
   </defs>
-  <rect class="st1" x="8" y="28" width="88" height="76" rx="7"/>
-  <rect class="st2" x="16" y="20" width="88" height="76" rx="7"/>
-  <path class="st3" d="M30,72c8-20,16-20,22-6s14,10,18-4,12-16,22-8"/>
-  <rect class="st1" x="26" y="12" width="7" height="16" rx="3.5"/>
-  <rect class="st1" x="40" y="12" width="7" height="16" rx="3.5"/>
-  <rect class="st1" x="54" y="12" width="7" height="16" rx="3.5"/>
-  <rect class="st1" x="68" y="12" width="7" height="16" rx="3.5"/>
-  <rect class="st1" x="82" y="12" width="7" height="16" rx="3.5"/>
+  <rect class="st0" x="11.1" y="19" width="88" height="76" rx="7" ry="7"/>
+  <rect class="st1" x="4" y="12" width="88" height="76" rx="7" ry="7"/>
+  <path class="st2" d="M15.6,76.9c8-20,18.4-32.9,24.4-18.9s14,10,18-4,12.2-22.2,23.4-20"/>
+  <path class="st0" d="M17.5,4H17.5c1.9,0,3.5,1.6,3.5,3.5v9c0,1.9-1.6,3.5-3.5,3.5h0c-1.9,0-3.5-1.6-3.5-3.5V7.5C14,5.6,15.6,4,17.5,4Z"/>
+  <path class="st0" d="M32.8,4H32.8c1.9,0,3.5,1.6,3.5,3.5v9c0,1.9-1.6,3.5-3.5,3.5h0c-1.9,0-3.5-1.6-3.5-3.5V7.5C29.3,5.6,30.9,4,32.8,4Z"/>
+  <path class="st0" d="M48.1,4H48.1c1.9,0,3.5,1.6,3.5,3.5v9c0,1.9-1.6,3.5-3.5,3.5h0c-1.9,0-3.5-1.6-3.5-3.5V7.5C44.6,5.6,46.2,4,48.1,4Z"/>
+  <path class="st0" d="M63.5,4H63.5c1.9,0,3.5,1.6,3.5,3.5v9c0,1.9-1.6,3.5-3.5,3.5h0c-1.9,0-3.5-1.6-3.5-3.5V7.5C60,5.6,61.6,4,63.5,4Z"/>
+  <path class="st0" d="M78.8,4H78.8c1.9,0,3.5,1.6,3.5,3.5v9c0,1.9-1.6,3.5-3.5,3.5h0c-1.9,0-3.5-1.6-3.5-3.5V7.5C75.3,5.6,76.9,4,78.8,4Z"/>
 </svg>

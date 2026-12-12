@@ -222,11 +222,19 @@ html, body, #root
     color:          var(--c-accent)
     cursor:         pointer
 
-/*  the info about the book, with its name as a box aligned with the tiles below it
-    (and the same gap to them as between them)  */
+/*  the logo at the bottom of the panel, below the scrolling tiles and aligned with them, with
+    the bottom distance of the Excalidraw controls (its "--editor-container-padding" of 16px)  */
+.logo
+    flex:           0 0 auto
+    display:        block
+    width:          calc(100% - 16px)
+    margin:         0 8px 16px 8px
+
+/*  the info about the book, with its name as a box aligned with the tiles below it (and the
+    same gap to them as between them), with the top distance of the Excalidraw controls  */
 .info
     flex:           0 0 auto
-    padding:        8px 8px 0 8px
+    padding:        16px 8px 0 8px
     text-align:     center
     font-size:      12px
     .book

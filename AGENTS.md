@@ -104,7 +104,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
-    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (info, tiles, add tab), the canvas
+    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (logo, info, tiles, add tab), the canvas
         (autosave, live preview in the tile, and the QR-Code and theme toggles at its top
         right), and the floating overlay of the QR-Code
     -   `src/client/sketchbook-theme.ts`: the light and dark theme (persisted in the browser)
@@ -127,8 +127,9 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `etc/version.mjs`: the version bumping of `package.json`,
         `plugin/{.claude-plugin,.github/plugin,.codex-plugin}/plugin.json`,
         and `web/package.json`
-    -   `etc/sketchbook-logo.svg`, `etc/sketchbook-icon.svg`: the logo
-        and the icon
+    -   `etc/sketchbook-logo-{light,dark}.{svg,ai}`, `etc/sketchbook-icon.svg`: the logo
+        (for light and dark backgrounds, with its Illustrator sources) and the icon
+        (also the favicon of the rich client)
 -   `plugin/`: the agent tool plugin, registering the MCP service
     `sketchbook mcp` (`plugin/.mcp.json`) and providing the skill
     `/sketchbook` (`plugin/skills/sketchbook/SKILL.md`), with the

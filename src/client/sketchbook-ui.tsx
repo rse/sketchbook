@@ -18,6 +18,8 @@ import QRCode                                    from "qrcode"
 import { EMPTY_SCENE }                           from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl, shelfKind }  from "./sketchbook-api"
+import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
+import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
 import { applyTheme, initialTheme }              from "./sketchbook-theme"
 import type { Theme }                            from "./sketchbook-theme"
 
@@ -503,6 +505,7 @@ export const App = () => {
                     ))}
                     <button className="add" title="add page" onClick={() => { run(add) }}>+</button>
                 </div>
+                <img className="logo" src={theme === "dark" ? logoDark : logoLight} alt="SketchBook" />
             </div>
             <div className="canvas">
                 {scene !== null && (

@@ -1,5 +1,9 @@
-<img src="https://raw.githubusercontent.com/rse/sketchbook/master/etc/sketchbook-logo.svg"
-     width="400" align="right" alt=""/>
+<picture>
+<source media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/rse/sketchbook/master/etc/sketchbook-logo-dark.svg"/>
+<img src="https://raw.githubusercontent.com/rse/sketchbook/master/etc/sketchbook-logo-light.svg"
+    width="400" align="right" alt=""/>
+</picture>
 
 SketchBook
 ==========
@@ -68,12 +72,13 @@ A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its ren
 (or `<n>-<alias>.excalidraw` plus `<n>-<alias>.png` with an alias), and the book directory
 holds `index.txt` with the bare total number of pages, so its change signals new pages.
 
-The rich client shows a panel with the book name on top, preview tiles of the pages (to
-remove them, to rename them in place, and to move them by dragging and dropping a tile onto
-another one), and an add tab (for a new page), next to the Excalidraw canvas of the current
-page, whose top right corner holds the icons toggling the light/dark theme and an overlay
-with a QR-Code of the book URL. It saves the page automatically after 2 seconds of
-inactivity, and all clients of a book stay in sync (last writer wins).
+The rich client shows a panel with the shelf and name of the book on top, preview tiles of
+the pages (to remove them, to rename them in place, and to move them by dragging and dropping
+a tile onto another one), an add tab (for a new page), and the logo at the bottom, next to the
+Excalidraw canvas of the current page, whose top right corner holds the icons toggling the
+light/dark theme and an overlay with a QR-Code of the book URL. It saves the page
+automatically after 2 seconds of inactivity, and all clients of a book stay in sync (last
+writer wins).
 
 Installation
 ------------
