@@ -48,16 +48,19 @@ Procedure
     It accepts the short forms `<book>`, `<shelf>/<book>`, `//<shelf>`, and
     `#<page>` (without `sk:`), opens the book (creating it with an empty first page
     if missing), and returns a JSON text with the canonical sketchbook `uri`
-    (`sk://<shelf>/<book>[#<page>|#<alias>]`), the rich client `url`, and the
-    absolute path `index` of the book's `index.json`. Set <uri/>, <url/>, and
-    <index/> to the `uri`, `url`, and `index` fields of the returned JSON text.
+    (`sk://<shelf>/<book>[#<page>|#<alias>]`), the rich client `url`, optionally
+    its external `tunnel` URL, and the absolute path `index` of the book's
+    `index.json`. Set <uri/>, <url/>, <tunnel/>, and <index/> to the `uri`, `url`,
+    `tunnel`, and `index` fields of the returned JSON text.
 
     Show the URI and the URL (as a clickable link) to the user by displaying the
-    following output <template/>, so they can sketch the page contents in the browser:
+    following output <template/>, so they can sketch the page contents in the browser,
+    where the second URL line is shown only if the `tunnel` field exists:
 
     <template>
     **SketchBook**: URI ▶ <uri/>
     **SketchBook**: URL ▶ <url/>
+    **SketchBook**: URL ▶ <tunnel/>
     </template>
 
 3.  Read the watch file `index.watch.json` (the copy of <index/>) with the `Read` tool,

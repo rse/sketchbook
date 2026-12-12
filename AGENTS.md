@@ -73,7 +73,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         registration of the `/api` and `/mcp` endpoints, the idle timeout, and the
         optional pipenet tunnel, plus its lifecycle control
         `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
-        file, probing) of the `service` sub-commands, and the shared address and port
+        file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or
+        `absent`) of the `service` sub-commands, and the shared address and port
         options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API
         of books and pages, thin wrapper over the API) and the WebSocket `/api/events`
@@ -91,7 +92,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         challenge on port 80 and caching in `~/.sketchbook/acme/`
     -   `src/server/sketchbook-util-pipenet.ts`: the self-re-establishing pipenet
         tunnel `PipenetTunnel` (with increasing delay on failures) exposing the
-        service externally, and the default tunnel server `TUNNEL_SERVER`
+        service externally, the throttling of the connection re-openings of pipenet
+        (patching `TunnelCluster.prototype.open`), and the default tunnel server `TUNNEL_SERVER`
     -   `src/server/sketchbook-cmd-setup.ts`: the installation of the plugin into
         Claude Code, Copilot CLI, or Codex CLI (through their CLIs, via `execa`),
         from the marketplace bundled in the package, plus the update and

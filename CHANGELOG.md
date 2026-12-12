@@ -5,6 +5,22 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   FEATURE [code, docs, othr]: Tunnel URL in Open Results
+    Lets `sketchbook open`, `sketchbook_open`, and `/sketchbook` additionally report the rich client
+    URL through the tunnel of the service, while it is established.
+
+-   BUGFIX [code, docs]: No Second Service on Busy Service
+    Distinguishes a not responding from a not running service, so `open` and `mcp` await a busy
+    service (up to 10 seconds) instead of starting a second one, failing on the port in use.
+
+-   BUGFIX [code, docs]: Throttled Tunnel Reconnects
+    Throttles the re-opening of dropped pipenet tunnel connections, as their immediate re-opening
+    by pipenet causes a storm of connections, flooding the service until it no longer responds.
+
+-   BUGFIX [code]: Start Flags Not Reloaded by Detached Service
+    Empties `SKETCHBOOK_SERVICE_START_FLAGS` instead of removing it before the detached start, as
+    the detached service otherwise reloads it from `~/.sketchbook/.env`, overriding the options.
+
 -   IMPROVEMENT [code]: Prefixed Service Command Output
     Prefixes the status outputs of `sketchbook service {start,stop,restart,status}` with
     `sketchbook: `, consistent with the log and error outputs.

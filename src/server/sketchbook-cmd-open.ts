@@ -43,17 +43,19 @@ export class SketchbookCmdOpen {
             .option("--open", "open the rich client in the default browser (default)", true)
             .option("--no-open", "do not open the rich client in the default browser")
             .action(async (uri: string | undefined, opts: OpenOptions) => {
-                await SketchbookCmdOpen.open(uri, opts, (canonical, link) =>
-                    writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}\nSketchBook: URL ▶ ${chalk.blue(link)}\n`))
+                await SketchbookCmdOpen.open(uri, opts, (canonical, link, tunnel) =>
+                    writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}\n` +
+                        `SketchBook: URL ▶ ${chalk.blue(link)}\n` +
+                        (tunnel !== null ? `SketchBook: URL ▶ ${chalk.blue(tunnel)}\n` : "")))
             })
     }
 
     /*  open a book in the rich client (within a fresh session, bound to the project directory
         of the working directory), where the service resolves a shelf keyword into the explicit
-        shelf id of the link, reporting its canonical URI and its link before opening it in the
-        default browser  */
+        shelf id of the link, reporting its canonical URI, its link, and its link through the
+        tunnel of the service (if any and different) before opening it in the default browser  */
     static async open (uri: string | undefined, opts: OpenOptions,
-        report: (uri: string, link: string) => Promise<void>): Promise<void> {
+        report: (uri: string, link: string, tunnel: string | null) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
         const ref     = parseSketchbookUrl(uri ?? "", project !== null ? "project" : "user")
@@ -70,9 +72,11 @@ export class SketchbookCmdOpen {
             const data = await response.json().catch(() => null) as { error?: string } | null
             throw new Error(`failed to open book "${ref.book}": ${data?.error ?? `HTTP ${response.status}`}`)
         }
-        const shelf = response.headers.get("Sketchbook-Shelf") ?? ref.shelf
-        const link  = clientUrl(base, { ...ref, shelf }, opts.token)
-        await report(formatSketchbookUri(ref), link)
+        const shelf  = response.headers.get("Sketchbook-Shelf") ?? ref.shelf
+        const tunnel = response.headers.get("Sketchbook-Tunnel")
+        const link   = clientUrl(base, { ...ref, shelf }, opts.token)
+        await report(formatSketchbookUri(ref), link,
+            tunnel !== null && tunnel !== base ? clientUrl(tunnel, { ...ref, shelf }, opts.token) : null)
         if (opts.open)
             await open(link)
     }

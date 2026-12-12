@@ -21,12 +21,14 @@ import type { SessionOf }                from "./sketchbook-service-session.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { Version }                       from "./sketchbook-util-version.js"
 
-/*  the context of the MCP endpoint: the shared SketchBook instance, the session
-    determination, the base URL of the rich client for a request, and the token of the service  */
+/*  the context of the MCP endpoint: the shared SketchBook instance, the session determination,
+    the base URL of the rich client for a request, the tunnel base URL of the rich client
+    (while established), and the token of the service  */
 export interface McpContext {
     sketchbook: SketchBook
     sessionOf:  SessionOf
     baseUrl:    (request: Hapi.Request) => string
+    tunnelUrl:  () => string | null
     token?:     string
 }
 
@@ -42,10 +44,11 @@ const errorResult = (err: unknown) => ({
 
 /*  build a fresh MCP server providing the SketchBook functionality as "sketchbook_<cmd>"
     MCP tools (served by "sketchbook service start") on the shared SketchBook instance, resolving
-    the shelf keywords relative to the session, where the rich client of a book is
-    linked below the base URL of the client (carrying the token of the service, if any)  */
+    the shelf keywords relative to the session, where the rich client of a book is linked
+    below the base URL of the client, and additionally below its tunnel base URL, if any
+    and different (both carrying the token of the service, if any)  */
 const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
-    client: { url: string, token?: string }): McpServer => {
+    client: { url: string, tunnel: string | null, token?: string }): McpServer => {
     const server = new McpServer({ name: "sketchbook", version: Version.current() })
 
     /*  resolve a sketchbook URI (default: the singleton book of the shelf "temp") into its
@@ -67,8 +70,9 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     server.registerTool("sketchbook_open", {
         title:       "SketchBook Open",
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
-            "and return its canonical sketchbook URI, its rich client URL, the absolute path of its " +
-            "\"index.json\" (pages with hashes), and its explicit shelf id and book name.",
+            "and return its canonical sketchbook URI, its rich client URL (plus its external tunnel " +
+            "URL, if any), the absolute path of its \"index.json\" (pages with hashes), and its " +
+            "explicit shelf id and book name.",
         inputSchema: {
             uri: z.string().optional().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
                 "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", where <shelf> is " +
@@ -78,10 +82,14 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     }, async (args) => {
         try {
             const { uri, ref } = await resolve(args.uri)
-            const book = await sketchbook.open(ref)
+            const book   = await sketchbook.open(ref)
+            const target = { ...ref, page: undefined, alias: undefined }
+            const tunnel = client.tunnel !== null && client.tunnel !== client.url ?
+                { tunnel: clientUrl(client.tunnel, target, client.token) } : {}
             const info = {
                 uri,
-                url:   clientUrl(client.url, { ...ref, page: undefined, alias: undefined }, client.token),
+                url:   clientUrl(client.url, target, client.token),
+                ...tunnel,
                 index: path.join(book.dir, "index.json"),
                 shelf: ref.shelf,
                 book:  ref.book
@@ -131,7 +139,7 @@ export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
         }
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         const mcp       = buildMcpServer(ctx.sketchbook, context.session, context.project,
-            { url: ctx.baseUrl(request), token: ctx.token })
+            { url: ctx.baseUrl(request), tunnel: ctx.tunnelUrl(), token: ctx.token })
 
         /*  release the transport and the MCP server with the connection (errors are irrelevant, as it is gone)  */
         request.raw.res.on("close", () => {

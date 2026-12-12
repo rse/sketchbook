@@ -61,6 +61,17 @@ export interface ServiceOptions {
 /*  the options of a local service to reach or start on the fly  */
 export type ServiceRef = Pick<ServiceOptions, "addr" | "port" | "tunnel" | "tunnelServer" | "tunnelName" | "token">
 
+/*  the state of a service: answering ("running"), answered by another service ("foreign"),
+    accepting but not answering in time ("unresponsive"), or not accepting at all ("absent"),
+    and its description  */
+export type ServiceState = "running" | "foreign" | "unresponsive" | "absent"
+export const SERVICE_STATE_TEXT: Readonly<Record<ServiceState, string>> = {
+    running:      "running",
+    foreign:      "occupied by foreign service",
+    unresponsive: "not responding",
+    absent:       "not running"
+}
+
 /*  create the CLI options of the IP address and TCP port of the service, falling
     back to the environment variables "SKETCHBOOK_ADDR" and "SKETCHBOOK_PORT"  */
 export const addrOption = (description: string): Option =>
@@ -169,10 +180,9 @@ export class SketchbookCmdService {
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
             .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
-                const state  = await SketchbookCmdService.status(opts)
-                const status = state === true ? "running" : state === false ? "occupied by foreign service" : "not running"
-                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${status}\n`)
-                if (state !== true)
+                const state = await SketchbookCmdService.status(opts)
+                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${SERVICE_STATE_TEXT[state]}\n`)
+                if (state !== "running")
                     process.exit(1)
             })
     }
@@ -264,17 +274,20 @@ export class SketchbookCmdService {
             return h.continue
         })
 
-        /*  the base URLs of the service: for local clients through a loopback address, and
-            for remote clients through the tunnel or else through the listen address (where
-            a wildcard address is replaced by the first external IPv4 address)  */
+        /*  the base URLs of the service: for local clients through a loopback address, through
+            the tunnel (while established), and for remote clients through the tunnel or else
+            through the listen address (where a wildcard address is replaced by the first
+            external IPv4 address)  */
         const hostUrl   = (host: string): string =>
             `${tls !== undefined ? "https" : "http"}://${host.includes(":") ? `[${host}]` : host}:${opts.port}/`
         const wildcard  = opts.addr === "0.0.0.0" || opts.addr === "::"
         const localUrl  = hostUrl(opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr)
+        const tunnelUrl = (): string | null =>
+            tunnel?.url()?.replace(/\/*$/, "/") || null
         const publicUrl = (): string => {
-            const url = tunnel?.url()
-            if (url)
-                return url.replace(/\/*$/, "/")
+            const url = tunnelUrl()
+            if (url !== null)
+                return url
             if (!wildcard)
                 return hostUrl(opts.addr)
             const external = Object.values(os.networkInterfaces()).flat()
@@ -298,7 +311,7 @@ export class SketchbookCmdService {
 
         /*  serve the REST endpoints "/api" and "/api/events" (where the WebSocket
             peers count as activity until they disconnect)  */
-        registerRest(server, { sketchbook, projectDir, sessionOf, publicUrl,
+        registerRest(server, { sketchbook, projectDir, sessionOf, publicUrl, tunnelUrl,
             peer: (connected) => {
                 peers += connected ? 1 : -1
                 lastActivity = Date.now()
@@ -306,8 +319,9 @@ export class SketchbookCmdService {
         })
 
         /*  serve the MCP endpoint "/mcp", linking the rich client below the
-            local URL for local requests and else below the public URL  */
-        registerMcp(server, { sketchbook, sessionOf, token: opts.token,
+            local URL for local requests and else below the public URL
+            (and additionally below the tunnel URL, while established)  */
+        registerMcp(server, { sketchbook, sessionOf, token: opts.token, tunnelUrl,
             baseUrl: (request) => isLocal(request) ? localUrl : publicUrl() })
 
         /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix)  */
@@ -391,16 +405,20 @@ export class SketchbookCmdService {
         }
     }
 
-    /*  determine the status of the service by probing it: true if it answers,
-        false if a foreign service answers, and null if none answers at all  */
-    static async status (opts: Pick<ServiceOptions, "addr" | "port">): Promise<boolean | null> {
+    /*  determine the state of the service by probing it, where a timeout or a reset or
+        closed connection means a busy service and any other failure means no service  */
+    static async status (opts: Pick<ServiceOptions, "addr" | "port">): Promise<ServiceState> {
         try {
             const response = await fetch(serviceUrl(opts, "/probe"), { signal: AbortSignal.timeout(2000) })
             const data     = await response.json().catch(() => null) as { service?: unknown } | null
-            return response.ok && data?.service === "sketchbook"
+            return response.ok && data?.service === "sketchbook" ? "running" : "foreign"
         }
-        catch (_err: unknown) {
-            return null
+        catch (err: unknown) {
+            for (let cause = err; cause instanceof Error; cause = cause.cause)
+                if (cause.name === "TimeoutError"
+                    || [ "ECONNRESET", "EPIPE", "UND_ERR_SOCKET" ].includes((cause as NodeJS.ErrnoException).code ?? ""))
+                    return "unresponsive"
+            return "absent"
         }
     }
 
@@ -409,11 +427,20 @@ export class SketchbookCmdService {
         its readiness signal over IPC or its answer (where a concurrently started service, which won
         the race for the port, is accepted as well), returning whether it was started  */
     static async start (opts: ServiceRef & Partial<ServiceOptions>): Promise<boolean> {
-        const state = await SketchbookCmdService.status(opts)
-        if (state === true)
+        /*  await a busy service to answer, up to 10 seconds, as starting
+            another one would just fail on its port being already in use  */
+        let state   = await SketchbookCmdService.status(opts)
+        const until = Date.now() + 10 * 1000
+        while (state === "unresponsive" && Date.now() < until) {
+            await new Promise((resolve) => setTimeout(resolve, 250))
+            state = await SketchbookCmdService.status(opts)
+        }
+        if (state === "running")
             return false
-        if (state === false)
+        if (state === "foreign")
             throw new Error(`foreign service on ${opts.addr}:${opts.port}`)
+        if (state === "unresponsive")
+            throw new Error(`service on ${opts.addr}:${opts.port} not responding`)
 
         /*  spawn the service detached, logging into its log file  */
         const logFile = serviceFile(opts.port, "log")
@@ -471,11 +498,11 @@ export class SketchbookCmdService {
                 return true
             }
             const state = await SketchbookCmdService.status(opts)
-            if (state === true) {
+            if (state === "running") {
                 release()
                 return !gone
             }
-            if (state === false) {
+            if (state === "foreign") {
                 reason = `lost port ${opts.port} to a foreign service`
                 break
             }
@@ -491,13 +518,13 @@ export class SketchbookCmdService {
         throw new Error(`service ${reason}\n---- ${logFile} (tail) ----\n${tail}`)
     }
 
-    /*  stop the service, by signaling the process of its PID file and awaiting it
-        to no longer answer (true if it was stopped, false if it was not running)  */
+    /*  stop the service (even if not responding), by signaling the process of its PID file and
+        awaiting it to no longer accept (true if it was stopped, false if it was not running)  */
     static async stop (opts: Pick<ServiceOptions, "addr" | "port">): Promise<boolean> {
         const state = await SketchbookCmdService.status(opts)
-        if (state === null)
+        if (state === "absent")
             return false
-        if (state === false)
+        if (state === "foreign")
             throw new Error(`foreign service on ${opts.addr}:${opts.port}`)
 
         /*  determine the process of the service (where an invalid PID could address a process group)  */
@@ -513,11 +540,11 @@ export class SketchbookCmdService {
             throw new Error(`invalid PID file "${pidFile}"`)
         process.kill(Number(pid), "SIGTERM")
 
-        /*  await the service to no longer answer, up to 5 seconds  */
+        /*  await the service to no longer accept, up to 5 seconds  */
         const deadline = Date.now() + 5000
         while (Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 100))
-            if (await SketchbookCmdService.status(opts) === null)
+            if (await SketchbookCmdService.status(opts) === "absent")
                 return true
         }
         throw new Error("service failed to stop within timeout")

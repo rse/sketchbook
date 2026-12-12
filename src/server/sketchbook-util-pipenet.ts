@@ -4,13 +4,43 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { pipenet }           from "pipenet"
+import { pipenet,
+    TunnelCluster }          from "pipenet"
 import type { Tunnel }       from "pipenet"
 
 import { log, errorMessage } from "./sketchbook-util-log.js"
 
 /*  the default pipenet tunnel server  */
 export const TUNNEL_SERVER = "pipenet.dev"
+
+/*  throttle the (re-)opening of the connections of a pipenet tunnel, as pipenet re-opens a
+    dropped one immediately (each also connecting to the local service), so a tunnel server
+    dropping them causes a storm of connections, flooding the local service: the openings are
+    spaced by a gap, doubled for every connection dropped within a second (up to 10 seconds)
+    and reset by any longer living one (FIXME: to be removed once pipenet backs off itself)  */
+interface Throttle { next: number, gap: number, opened: WeakMap<object, number> }
+const throttles   = new WeakMap<TunnelCluster, Throttle>()
+const clusterOpen = TunnelCluster.prototype.open
+const GAP_MIN     = 50
+const GAP_MAX     = 10 * 1000
+TunnelCluster.prototype.open = function (this: TunnelCluster): void {
+    let throttle = throttles.get(this)
+    if (throttle === undefined) {
+        const state: Throttle = { next: 0, gap: GAP_MIN, opened: new WeakMap() }
+        this.on("open", (remote: object) => { state.opened.set(remote, Date.now()) })
+        this.on("dead", (remote: object) => {
+            const opened = state.opened.get(remote)
+            state.gap = opened === undefined || Date.now() - opened < 1000 ?
+                Math.min(state.gap * 2, GAP_MAX) : GAP_MIN
+        })
+        throttles.set(this, state)
+        throttle = state
+    }
+    const now   = Date.now()
+    const delay = Math.max(0, throttle.next - now)
+    throttle.next = now + delay + throttle.gap
+    setTimeout(() => { clusterOpen.call(this) }, delay).unref()
+}
 
 /*  the options of a tunnel: the tunnel server (host name or URL), the requested
     tunnel name (if any), and the local endpoint (port, host, and whether it is TLS)  */

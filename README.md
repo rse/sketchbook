@@ -159,8 +159,9 @@ plugin registrations and the state of the service.
 The `open` command opens the book `<sketchbook-uri>` (default shelf:
 `project` inside a Git working copy, else `user`) in the rich client: it reaches the service
 like the `mcp` command (starting it on the fly), prints the canonical sketchbook URI
-(`SketchBook: URI ▶ <uri>`) and the rich client URL (`SketchBook: URL ▶ <url>`), and opens the
-latter in the default browser unless `--no-open` is given.
+(`SketchBook: URI ▶ <uri>`) and the rich client URL (`SketchBook: URL ▶ <url>`), plus, while
+the service has an established tunnel, the rich client URL through it in a second `URL` line,
+and opens the first URL in the default browser unless `--no-open` is given.
 
 The `version` command prints the version of **SketchBook** and warns about a newer one in the
 NPM registry, as known from a cached background check or, with `--check`, a direct check.
@@ -180,7 +181,9 @@ The `service stop` command stops the local service on `<addr>:<port>` by signali
 of its PID file, and succeeds also if no service is running. The `service restart` command
 stops a running service and starts it detached again, with the given options of `service
 start` (as the options of the running service are not known). The `service status` command
-reports whether the service on `<addr>:<port>` is running, with exit code `0` if it is, else `1`.
+reports whether the service on `<addr>:<port>` is running, not responding, occupied by a
+foreign service, or not running, with exit code `0` if it is running, else `1`. A service
+not responding is awaited up to 10 seconds by `open` and `mcp`, instead of starting another.
 
 In the commands `open`, `mcp`, and `service`, the options `--addr` and `--port` default to the
 environment variables `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT` (if set), which also select the
@@ -209,7 +212,8 @@ on the tunnel server `<server>` (default: `pipenet.dev`), optionally
 under the requested tunnel name `<name>`, and logs the assigned public
 URL. All endpoints except `/mcp` and `/api`, which without `--token` accept local
 requests only, are reachable through it. A failed tunnel is
-re-established automatically.
+re-established automatically, and the re-opening of its dropped connections is throttled
+(spaced by a gap growing up to 10 seconds), to not flood the service.
 
 With `--token` (default: environment variable `SKETCHBOOK_TOKEN`), the
 endpoints `/mcp` and `/api` accept remote requests, but require the token as
@@ -254,7 +258,8 @@ project directory bound to it by the header `Sketchbook-Project`:
 
 -   `GET /api/{shelf}`: list the books of a shelf.
 -   `POST /api/{shelf}/{book}`: open a book (creating it if missing or empty), reporting the
-    explicit id of its shelf in the response header `Sketchbook-Shelf`.
+    explicit id of its shelf in the response header `Sketchbook-Shelf`, and the base URL of
+    an established tunnel in the response header `Sketchbook-Tunnel`.
 -   `GET /api/{shelf}/{book}`: list the pages as `[ { page, alias? } ]`.
 -   `GET /api/{shelf}/{book}/index.json`: read the index `index.json` of a book.
 -   `GET /api/{shelf}/{book}/{page}.{excalidraw,png}`: read a page.
@@ -275,7 +280,8 @@ Tools:
 
 -   `sketchbook_open(uri?)`:
     Open a book (default: `sk://temp/default`), and return its canonical sketchbook URI,
-    its rich client URL, the path of its `index.json`, which lists its page PNG files,
+    its rich client URL (plus, while the service has an established tunnel, the one through
+    it as `tunnel`), the path of its `index.json`, which lists its page PNG files,
     and its explicit shelf id and book name.
 
 The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP

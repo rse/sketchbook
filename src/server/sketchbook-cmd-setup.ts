@@ -16,8 +16,8 @@ import chalk                          from "chalk"
 import { Option }                     from "commander"
 import type { Command }               from "commander"
 
-import { SketchbookCmdService,
-    serviceAddress }                  from "./sketchbook-cmd-service.js"
+import { SketchbookCmdService, serviceAddress,
+    SERVICE_STATE_TEXT }              from "./sketchbook-cmd-service.js"
 import { writeStdout, writeStderr }   from "./sketchbook-util-cli.js"
 import { log, errorMessage }          from "./sketchbook-util-log.js"
 import { Version }                    from "./sketchbook-util-version.js"
@@ -407,8 +407,7 @@ export class SketchbookCmdSetup {
             .map((plugin) => [ "PLUGIN", chalk.bold(PLUGIN), plugin.scope, plugin.status ])
         const service = serviceAddress()
         const state   = await SketchbookCmdService.status(service)
-        rows.push([ "SERVICE", chalk.bold(`${service.addr}:${service.port}`), "(n/a)",
-            state === true ? "running" : state === false ? "occupied by foreign service" : "not running" ])
+        rows.push([ "SERVICE", chalk.bold(`${service.addr}:${service.port}`), "(n/a)", SERVICE_STATE_TEXT[state] ])
         return renderTable([ "KIND", "ID", "SCOPE", "STATUS" ], rows)
     }
 }

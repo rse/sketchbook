@@ -18,13 +18,15 @@ import { errorMessage }                  from "./sketchbook-util-log.js"
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
 
 /*  the context of the REST endpoints: the shared SketchBook instance, the default project
-    directory, the session determination, the public base URL of the service, and the
-    notification of a connected (true) or disconnected (false) WebSocket peer  */
+    directory, the session determination, the public base URL of the service, its tunnel base
+    URL (while established), and the notification of a connected (true) or disconnected
+    (false) WebSocket peer  */
 export interface RestContext {
     sketchbook: SketchBook
     projectDir: string | null
     sessionOf:  SessionOf
     publicUrl:  () => string
+    tunnelUrl:  () => string | null
     peer:       (connected: boolean) => void
 }
 
@@ -89,14 +91,17 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     })
 
     /*  open a book, creating it with its initial page if it is missing or empty,
-        reporting the explicit id of its shelf in the header "Sketchbook-Shelf"  */
+        reporting the explicit id of its shelf in the header "Sketchbook-Shelf"
+        and the tunnel base URL (while established) in the header "Sketchbook-Tunnel"  */
     server.route({
         method:  "POST",
         path:    "/api/{shelf}/{book}",
         handler: api(async (request, h) => {
-            const ref  = await refOf(request)
-            const book = await sketchbook.open(ref)
-            return h.response(book.pages.map(pageOf)).header("Sketchbook-Shelf", ref.shelf)
+            const ref      = await refOf(request)
+            const book     = await sketchbook.open(ref)
+            const response = h.response(book.pages.map(pageOf)).header("Sketchbook-Shelf", ref.shelf)
+            const tunnel   = ctx.tunnelUrl()
+            return tunnel !== null ? response.header("Sketchbook-Tunnel", tunnel) : response
         })
     })
 
