@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-0.9.0 (2026-12-09)
+0.9.0 (2026-12-12)
 ------------------
 
 -   IMPROVEMENT [code, docs]: Stylus Stylesheet of Rich Client
