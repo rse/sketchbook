@@ -58,18 +58,40 @@ Procedure
 
 4.  For the remainder of the session, never trust an earlier rendering in your context, as the
     user keeps sketching and your agent tool does not reliably report changes of these files.
-    Instead, *synchronize* the book whenever `index.json` was reported as changed, the user
+    Instead, *re-synchronize* the book whenever `index.json` was reported as changed, the user
     refers to a page like `sk:#N` (or `sk:#<alias>`), or the user refers to the book as a whole:
 
     -   Read the `index.json` file again with the `Read` tool and compare its entries,
         identified by their page PNG files, against the *previous state*.
+        Report the re-reading to the user by displaying the following output <template/>:
 
-    -   Drop every page PNG file which is no longer listed from your context: disregard
+        <template>
+        **SketchBook**: URI ▶ <uri/> (*re-synchronized*)
+        </template>
+
+    -   Drop every page <n/>'s PNG file which is no longer listed from your context: disregard
         its earlier rendering from now on.
+        Report this with the following output template:
 
-    -   Read every page PNG file which is newly listed with the `Read` tool.
+        <template>
+        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *removed*
+        </template>
 
-    -   Read every page PNG file whose `hash` differs from the previous state again with
+    -   Read every page <n/>'s PNG file which is newly listed with the `Read` tool.
+        Report this with the following output template:
+
+        <template>
+        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *added*
+        </template>
+
+    -   Read every page <n/>' PNG file whose `hash` differs from the previous state again with
         the `Read` tool, as its earlier rendering in your context is outdated.
+        Report this with the following output template:
+
+        <template>
+        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *updated*
+        </template>
 
     -   Remember the just read index as the new *previous state*.
+
+    Do not output anything else related to this SketchBook processing.
