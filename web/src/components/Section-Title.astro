@@ -55,11 +55,11 @@ const badges = [
         aria-hidden="true"
     ></div>
 
-    <div class="mx-auto flex min-h-[88vh] max-w-4xl flex-col items-center justify-center px-6 pt-[6rem] pb-20 text-center">
+    <div class="mx-auto flex min-h-[88vh] max-w-4xl flex-col items-center justify-center px-6 pt-[6rem] pb-0 text-center">
         <div class="hero-stagger flex flex-col items-center">
-            {/*  SketchBook logo and annotation (shifted up without affecting the layout,
-                 as the entrance animation of the hero children takes over their transform)  */}
-            <div class="relative -top-10">
+            {/*  SketchBook logo and annotation (with room above it for the annotation,
+                 as the latter is positioned absolutely and hence takes no space itself)  */}
+            <div class="relative mt-16">
                 <span
                     class="pointer-events-none absolute text-left bottom-full -left-8 mb-6 w-56 -rotate-2 leading-[1.10] text-accent"
                     style="font-family: 'TypoPRO Kalam', cursive; font-size: 22px; letter-spacing: -0.03em;">
