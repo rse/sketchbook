@@ -65,7 +65,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     server.registerTool("sketchbook_open", {
         title:       "SketchBook Open",
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
-            "and return its rich client URL, the absolute paths of its \"index.txt\" (page count) " +
+            "and return its rich client URL, the absolute paths of its \"index.json\" (pages with hashes) " +
             "and of all its page PNG files, plus the rendering of every page as an image.",
         inputSchema: {
             url: z.string().optional().describe("sketchbook URL \"sk:[//<shelf>][/<book>]\", where <shelf> is " +
@@ -78,7 +78,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             const book = await sketchbook.open(ref)
             const info = {
                 url:   clientUrl(client.url, { ...ref, page: undefined, alias: undefined }, client.token),
-                index: path.join(book.dir, "index.txt"),
+                index: path.join(book.dir, "index.json"),
                 pages: book.pages.map((p) => p.png)
             }
             const images = await Promise.all(book.pages.map((p) => image({ ...ref, page: p.page, alias: undefined })))

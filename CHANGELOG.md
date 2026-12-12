@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code, docs, othr]: Book Index `index.json` with Page Hashes
+    Replaces `index.txt` by `index.json` (pages, aliases, SHA-1 hashes of PNG files), against which
+    the skill `/sketchbook` re-reads added and changed pages, as Claude Code does not report them.
+
 -   IMPROVEMENT [code, docs]: Stylus Stylesheet of Rich Client
     Converts `sketchbook-ui.css` to the nested Stylus stylesheet `sketchbook-ui.styl`.
 

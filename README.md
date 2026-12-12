@@ -70,7 +70,9 @@ resolves into the explicit shelf ids of the rich client URLs.
 
 A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its rendering `<n>.png`
 (or `<n>-<alias>.excalidraw` plus `<n>-<alias>.png` with an alias), and the book directory
-holds `index.txt` with the bare total number of pages, so its change signals new pages.
+holds the index `index.json` of all pages, in the form
+`{ "index": [ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`,
+whose SHA-1 hashes of the renderings let agents detect added, removed, and changed pages.
 
 The rich client shows a panel with the shelf and name of the book on top, preview tiles of
 the pages (to remove them, to rename them in place, and to move them by dragging and dropping
@@ -243,7 +245,7 @@ Tools:
 
 -   `sketchbook_open(url?)`:
     Open a book (default: `sk:`, i.e., the book `default` of shelf `temp`), and return
-    its rich client URL, the paths of its `index.txt` and page PNG files, plus every page
+    its rich client URL, the paths of its `index.json` and page PNG files, plus every page
     rendering as an image.
 -   `sketchbook_list(url?)`:
     List the pages of a book.

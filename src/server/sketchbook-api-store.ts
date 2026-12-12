@@ -96,7 +96,7 @@ const renameExisting = async (src: string, dst: string): Promise<void> => {
 }
 
 /*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
-    holding its pages as "<n>[-<alias>].{excalidraw,png}" plus its page count in "index.txt"  */
+    holding its pages as "<n>[-<alias>].{excalidraw,png}" plus their index in "index.json"  */
 export class SketchBookStore extends EventEmitter {
     private dirs:     StoreDirs
     private locks    = new Map<string, Promise<void>>()
@@ -244,9 +244,21 @@ export class SketchBookStore extends EventEmitter {
         return page
     }
 
-    /*  rewrite the page count of a book  */
-    private async index (dir: string, count: number): Promise<void> {
-        await writeAtomic(path.join(dir, "index.txt"), `${count}\n`)
+    /*  rewrite the index of a book: its pages with their aliases and the SHA-1 hashes of their
+        renderings (null for a page without its rendering), replacing the legacy "index.txt"  */
+    private async index (dir: string): Promise<void> {
+        const pages = await this.scan(dir) ?? []
+        const index = await Promise.all(pages.map(async (p) => {
+            const png = await fs.promises.readFile(path.join(dir, `${baseName(p)}.png`)).catch((err: NodeJS.ErrnoException) => {
+                if (err.code === "ENOENT")
+                    return null
+                throw err
+            })
+            const hash = png !== null ? crypto.createHash("sha1").update(png).digest("hex") : null
+            return { page: p.page, alias: p.alias ?? null, hash }
+        }))
+        await writeAtomic(path.join(dir, "index.json"), `${JSON.stringify({ index }, null, 4)}\n`)
+        await fs.promises.rm(path.join(dir, "index.txt"), { force: true })
     }
 
     /*  emit a change of a book  */
@@ -271,7 +283,8 @@ export class SketchBookStore extends EventEmitter {
         return pages
     }
 
-    /*  open a book, creating it with an initial empty page if it is missing or empty  */
+    /*  open a book, creating it with an initial empty page if it is missing or empty
+        (and creating the index of a book which still lacks it)  */
     async openBook (ref: SketchbookRef): Promise<{ dir: string, pages: (Page & { png: string })[] }> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
@@ -280,10 +293,12 @@ export class SketchBookStore extends EventEmitter {
                 await fs.promises.mkdir(dir, { recursive: true })
                 await writeAtomic(path.join(dir, "1.excalidraw"), EMPTY_SCENE)
                 await writeAtomic(path.join(dir, "1.png"), BLANK_PNG)
-                await this.index(dir, 1)
+                await this.index(dir)
                 pages = [ { page: 1 } ]
                 this.changed(ref, dir, 1, "create")
             }
+            else if (!fs.existsSync(path.join(dir, "index.json")))
+                await this.index(dir)
             return { dir, pages: pages.map((p) => ({ ...p, png: path.join(dir, `${baseName(p)}.png`) })) }
         })
     }
@@ -349,8 +364,7 @@ export class SketchBookStore extends EventEmitter {
             }
             await writeAtomic(path.join(dir, `${baseName(page)}.excalidraw`), excalidraw)
             await writeAtomic(path.join(dir, `${baseName(page)}.png`), png)
-            if (create)
-                await this.index(dir, pages.length + 1)
+            await this.index(dir)
             this.changed(ref, dir, page.page, create ? "create" : "update")
             return page
         })
@@ -368,7 +382,7 @@ export class SketchBookStore extends EventEmitter {
                 await fs.promises.rm(path.join(dir, `${baseName(page)}.${ext}`), { force: true })
             const rest = pages.filter((p) => p !== page)
             await this.relayout(dir, rest.map((p) => ({ from: p, alias: p.alias })))
-            await this.index(dir, rest.length)
+            await this.index(dir)
             this.changed(ref, dir, page.page, "delete")
         })
     }
@@ -385,6 +399,7 @@ export class SketchBookStore extends EventEmitter {
                 throw new SketchBookError("conflict", `alias "${alias}" already used by another page`)
             const result = await this.relayout(dir, pages.map((p) =>
                 ({ from: p, alias: p === page ? alias ?? undefined : p.alias })))
+            await this.index(dir)
             this.changed(ref, dir, page.page, "rename")
             return result[pages.indexOf(page)]
         })
@@ -401,6 +416,7 @@ export class SketchBookStore extends EventEmitter {
             const order = pages.filter((p) => p !== page)
             order.splice(to - 1, 0, page)
             const result = await this.relayout(dir, order.map((p) => ({ from: p, alias: p.alias })))
+            await this.index(dir)
             this.changed(ref, dir, to, "move")
             return result[to - 1]
         })

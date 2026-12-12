@@ -8,7 +8,7 @@ API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
 based entirely on the API. Its subject are Excalidraw *sketchbooks*: books
 of pages, addressed by URLs `sk:[//<shelf>][/<book>][#<page>|#<alias>]`
 (rich client: `#/<shelf>/<book>/<page-or-alias>/<token>`),
-stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.txt`,
+stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.json`,
 sketched by humans in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`,
 change events on the WebSocket `/api/events`), and seen by agents through the MCP tools
 `sketchbook_open`, `sketchbook_list` and the plugin skill `/sketchbook` (which reads the PNG files).
