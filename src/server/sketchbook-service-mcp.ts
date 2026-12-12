@@ -61,18 +61,20 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         mimeType: "image/png"
     })
 
-    /*  provide the tool to open a sketchbook and render all its pages  */
+    /*  provide the tool to open a sketchbook (optionally with the renderings of all its pages)  */
     server.registerTool("sketchbook_open", {
         title:       "SketchBook Open",
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
-            "and return its rich client URL, the absolute paths of its \"index.json\" (pages with hashes) " +
-            "and of all its page PNG files, plus the rendering of every page as an image.",
+            "and return its rich client URL and the absolute paths of its \"index.json\" (pages with hashes) " +
+            "and of all its page PNG files, optionally plus the rendering of every page as an image.",
         inputSchema: {
             url: z.string().optional().describe("sketchbook URL \"sk:[//<shelf>][/<book>]\", where <shelf> is " +
                 "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
-                "(default: \"sk:\", i.e., book \"default\" of shelf \"temp\")")
+                "(default: \"sk:\", i.e., book \"default\" of shelf \"temp\")"),
+            images: z.boolean().optional().describe("whether to additionally return the rendering of every page " +
+                "as an image, for clients without access to the page PNG files, e.g., remote ones (default: false)")
         }
-    }, async ({ url }) => {
+    }, async ({ url, images }) => {
         try {
             const ref  = await resolve(url)
             const book = await sketchbook.open(ref)
@@ -81,8 +83,11 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
                 index: path.join(book.dir, "index.json"),
                 pages: book.pages.map((p) => p.png)
             }
-            const images = await Promise.all(book.pages.map((p) => image({ ...ref, page: p.page, alias: undefined })))
-            return { content: [ { type: "text" as const, text: JSON.stringify(info, null, 4) }, ...images ] }
+            const text = { type: "text" as const, text: JSON.stringify(info, null, 4) }
+            if (!images)
+                return { content: [ text ] }
+            const renderings = await Promise.all(book.pages.map((p) => image({ ...ref, page: p.page, alias: undefined })))
+            return { content: [ text, ...renderings ] }
         }
         catch (err: unknown) {
             return errorResult(err)

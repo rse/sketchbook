@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code, docs, othr]: Page Renderings of `sketchbook_open` only on Request
+    Returns the page renderings only with the new option `images` (for remote clients), as the
+    skill `/sketchbook` reads the page PNG files anyway and otherwise sees every page twice.
+
 -   IMPROVEMENT [code, docs, othr]: Book Index `index.json` with Page Hashes
     Replaces `index.txt` by `index.json` (pages, aliases, SHA-1 hashes of PNG files), against which
     the skill `/sketchbook` re-reads added and changed pages, as Claude Code does not report them.

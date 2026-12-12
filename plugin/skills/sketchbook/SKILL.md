@@ -34,7 +34,7 @@ Procedure
     any argument if `$ARGUMENTS` is empty (i.e., the book `default` of shelf `temp`). It opens the
     book (creating it with an empty first page if missing) and returns a JSON text with the rich
     client `url`, the absolute path `index` of the book's `index.json`, and the absolute paths
-    `pages` of all page PNG files, followed by the rendering of every page.
+    `pages` of all page PNG files.
 
 2.  Show the rich client `url` to the user as a clickable link, so they can sketch in the browser.
 

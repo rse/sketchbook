@@ -243,10 +243,10 @@ Errors are reported as `400` (invalid name), `404` (missing, or unknown project 
 
 Tools:
 
--   `sketchbook_open(url?)`:
+-   `sketchbook_open(url?, images?)`:
     Open a book (default: `sk:`, i.e., the book `default` of shelf `temp`), and return
-    its rich client URL, the paths of its `index.json` and page PNG files, plus every page
-    rendering as an image.
+    its rich client URL and the paths of its `index.json` and page PNG files, with `images`
+    (for clients without access to these files) plus every page rendering as an image.
 -   `sketchbook_list(url?)`:
     List the pages of a book.
 -   `sketchbook_version()`:
@@ -262,7 +262,7 @@ $ sketchbook setup install [--tool claude|copilot|codex]
 
 For the PowerPoint Claude Plugin, whose connectors run in the cloud, run the service with a
 tunnel and a token, and add its public URL with path `/mcp` as a *remote MCP connector* with
-the header `Authorization: Bearer <token>`:
+the header `Authorization: Bearer <token>` (its agent then sees the pages through `images`):
 
 ```bash
 $ sketchbook service start --tunnel --token <token>
