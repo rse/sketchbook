@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   FEATURE [code, docs]: Local Mirror of Books on Remote Services
+    Lets `sketchbook mcp --service <url>` mirror `index.json` and page PNGs of opened books locally
+    (kept current via `/api/events`), so `/sketchbook` sees pages of a remote service, too.
+
 -   IMPROVEMENT [code, docs, othr]: Sketchbook URIs instead of URLs
     Renames the parameter `url` of `sketchbook_open` and the argument of `sketchbook open` to `uri`,
     and calls the `sk:` references sketchbook URIs throughout the skill and the documentation.

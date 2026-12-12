@@ -65,7 +65,8 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     server.registerTool("sketchbook_open", {
         title:       "SketchBook Open",
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
-            "and return its rich client URL and the absolute path of its \"index.json\" (pages with hashes).",
+            "and return its rich client URL, the absolute path of its \"index.json\" (pages with hashes), " +
+            "and its explicit shelf id and book name.",
         inputSchema: {
             uri: z.string().optional().describe("sketchbook URI \"sk:[//<shelf>][/<book>]\", where <shelf> is " +
                 "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
@@ -77,7 +78,9 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             const book = await sketchbook.open(ref)
             const info = {
                 url:   clientUrl(client.url, { ...ref, page: undefined, alias: undefined }, client.token),
-                index: path.join(book.dir, "index.json")
+                index: path.join(book.dir, "index.json"),
+                shelf: ref.shelf,
+                book:  ref.book
             }
             return { content: [ { type: "text" as const, text: JSON.stringify(info, null, 4) } ] }
         }

@@ -68,6 +68,11 @@ export class SketchBook {
         return this.use().readPage(ref, format)
     }
 
+    /*  read the index of a book (as JSON text "index.json")  */
+    index (ref: SketchbookRef): Promise<Buffer> {
+        return this.use().readIndex(ref)
+    }
+
     /*  create or update a page  */
     write (ref: SketchbookRef, excalidraw: string, png: Buffer): Promise<Page> {
         return this.use().writePage(ref, excalidraw, png)

@@ -6,8 +6,11 @@
 
 import { StdioServerTransport }          from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
-import { ErrorCode, isJSONRPCRequest }   from "@modelcontextprotocol/sdk/types.js"
-import type { JSONRPCMessage }           from "@modelcontextprotocol/sdk/types.js"
+import { ErrorCode, isJSONRPCRequest,
+    isJSONRPCResultResponse,
+    isJSONRPCErrorResponse }             from "@modelcontextprotocol/sdk/types.js"
+import type { JSONRPCMessage,
+    CallToolResult, RequestId }          from "@modelcontextprotocol/sdk/types.js"
 
 import type { Command }                  from "commander"
 
@@ -19,6 +22,7 @@ import { sessionId }                     from "./sketchbook-service-session.js"
 import { parseInteger, parseService,
     tokenOption }                        from "./sketchbook-util-cli.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
+import { SketchbookMirror }              from "./sketchbook-util-mirror.js"
 import { TUNNEL_SERVER }                 from "./sketchbook-util-pipenet.js"
 
 /*  the options of the bridge: the service ("local" or the base URL of a remote one),
@@ -55,20 +59,48 @@ export class SketchbookCmdMcp {
     /*  bridge MCP over stdio to the MCP tools of the service over Streamable HTTP,
         where a local service is started on the fly (and re-started once it is gone)
         and a remote service is reached below its base URL, all within a unique session
-        (bound to the project directory of the working directory for a local service)  */
+        (bound to the project directory of the working directory for a local service),
+        where the books opened on a remote service are mirrored locally for the agent  */
     static async serve (opts: McpOptions): Promise<void> {
         const server = new StdioServerTransport()
         const local  = opts.service === "local"
         const url    = local ? serviceUrl(opts, "/mcp") : new URL(opts.service)
         if (!local)
             url.pathname = `${url.pathname.replace(/\/+$/, "")}/mcp`
-        const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
+        const session = sessionId()
+        const headers: Record<string, string> = { "Sketchbook-Session": session }
         const project = local ? projectDirOf(process.cwd()) : null
         if (project !== null)
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
         const init = { requestInit: { headers } }
+
+        /*  the local mirror of the books of a remote service, as the agent cannot read the
+            "index.json" and page renderings of a book on the file system of the service  */
+        const mirror = local ? null : new SketchbookMirror(new URL(opts.service.replace(/\/*$/, "/")), headers, session)
+        const opens  = new Set<RequestId>()
+
+        /*  relay a message of the service to stdio, letting the result of "sketchbook_open"
+            point to the mirrored "index.json" of the book (or fail if it cannot be mirrored)  */
+        const relay = async (msg: JSONRPCMessage): Promise<JSONRPCMessage> => {
+            const id = isJSONRPCResultResponse(msg) || isJSONRPCErrorResponse(msg) ? msg.id : undefined
+            if (mirror === null || id === undefined || !opens.delete(id) || !isJSONRPCResultResponse(msg))
+                return msg
+            const result = msg.result as CallToolResult
+            const text   = result.content[0]?.type === "text" ? result.content[0].text : null
+            if (result.isError || text === null)
+                return msg
+            try {
+                const info = JSON.parse(text) as { shelf: string, book: string, index: string }
+                info.index = await mirror.open(info.shelf, info.book)
+                return { ...msg, result: { ...result, content: [ { type: "text", text: JSON.stringify(info, null, 4) } ] } }
+            }
+            catch (err: unknown) {
+                const error = `ERROR: failed to mirror book locally: ${errorMessage(err)}`
+                return { ...msg, result: { isError: true, content: [ { type: "text", text: error } ] } }
+            }
+        }
 
         /*  the connection to the service, established on demand and dropped on failure
             (typed through the initializer, as it is only assigned inside closures)  */
@@ -80,7 +112,8 @@ export class SketchbookCmdMcp {
                         await SketchbookCmdService.start(opts)
                     const transport = new StreamableHTTPClientTransport(url, init)
                     transport.onmessage = (msg: JSONRPCMessage) => {
-                        server.send(msg).catch((err: unknown) => { log.write("error", `mcp: stdout send: ${errorMessage(err)}`) })
+                        relay(msg).then((out) => server.send(out))
+                            .catch((err: unknown) => { log.write("error", `mcp: stdout send: ${errorMessage(err)}`) })
                     }
                     transport.onerror = (err: Error) => { log.write("error", `mcp: http: ${errorMessage(err)}`) }
                     await transport.start()
@@ -115,9 +148,13 @@ export class SketchbookCmdMcp {
         /*  wire the stdio side, answering a failed request with an error,
             as an unanswered request lets the agent tool hang  */
         server.onmessage = (msg: JSONRPCMessage) => {
+            if (mirror !== null && isJSONRPCRequest(msg) && msg.method === "tools/call"
+                && msg.params?.name === "sketchbook_open")
+                opens.add(msg.id)
             forward(msg).catch((err: unknown) => {
                 log.write("error", `mcp: ${errorMessage(err)}`)
                 if (isJSONRPCRequest(msg)) {
+                    opens.delete(msg.id)
                     const error = { code: ErrorCode.InternalError, message: `sketchbook service unavailable: ${errorMessage(err)}` }
                     server.send({ jsonrpc: "2.0", id: msg.id, error }).catch(() => {})
                 }
@@ -129,13 +166,13 @@ export class SketchbookCmdMcp {
         await server.start()
         connect().catch(() => {})
 
-        /*  await the stdio side to be closed, then shut down the bridge  */
+        /*  await the stdio side to be closed, then shut down the bridge (removing the mirror)  */
         await new Promise<void>((resolve) => {
             process.stdin.once("end",   resolve)
             process.stdin.once("close", resolve)
         })
         const transport = client !== null ? await client.catch(() => null) : null
-        await Promise.allSettled([ server.close(), transport?.close() ])
+        await Promise.allSettled([ server.close(), transport?.close(), mirror?.close() ])
     }
 }
 

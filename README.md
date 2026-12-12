@@ -211,6 +211,10 @@ the base URL `http[s]://<server>[:<port>][/<path>]`, i.e., to its
 `<path>/mcp` endpoint. With `--token` (default: environment variable
 `SKETCHBOOK_TOKEN`), it authenticates against the service, and passes
 the token on to a locally started service. Each bridge is a session of its own.
+For a remote service, it mirrors the `index.json` and page PNG files of every
+opened book into `<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
+current through `/api/events`, lets `sketchbook_open` return the mirrored
+`index.json`, and removes the mirror on exit.
 
 ### HTTP
 
@@ -227,6 +231,7 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   `POST /api/{shelf}/{book}`: open a book (creating it if missing or empty), reporting the
     explicit id of its shelf in the response header `Sketchbook-Shelf`.
 -   `GET /api/{shelf}/{book}`: list the pages as `[ { page, alias? } ]`.
+-   `GET /api/{shelf}/{book}/index.json`: read the index `index.json` of a book.
 -   `GET /api/{shelf}/{book}/{page}.{excalidraw,png}`: read a page.
 -   `PUT /api/{shelf}/{book}/{page}` with `{ excalidraw, png }` (PNG in Base64): create or
     update a page (a number one beyond the last page or an unknown alias appends a page).
@@ -245,7 +250,8 @@ Tools:
 
 -   `sketchbook_open(uri?)`:
     Open a book (default: `sk:`, i.e., the book `default` of shelf `temp`), and return
-    its rich client URL and the path of its `index.json`, which lists its page PNG files.
+    its rich client URL, the path of its `index.json`, which lists its page PNG files,
+    and its explicit shelf id and book name.
 
 The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP
 service and provides the skill `/sketchbook [<sketchbook-uri>]`, which opens a book, shows its

@@ -75,7 +75,7 @@ const projectShelf = (dir: string): string => {
 }
 
 /*  write a file atomically, through a temporary file and a rename  */
-const writeAtomic = async (file: string, data: string | Buffer): Promise<void> => {
+export const writeAtomic = async (file: string, data: string | Buffer): Promise<void> => {
     const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${crypto.randomBytes(6).toString("hex")}`)
     try {
         await fs.promises.writeFile(tmp, data)
@@ -327,6 +327,17 @@ export class SketchBookStore extends EventEmitter {
         return this.locked(dir, async () => {
             const page = this.find(ref, await this.scanExisting(ref, dir))
             return fs.promises.readFile(path.join(dir, `${baseName(page)}.${format}`))
+        })
+    }
+
+    /*  read the index of a book (creating it for a book which still lacks it)  */
+    async readIndex (ref: SketchbookRef): Promise<Buffer> {
+        const dir = this.bookDir(ref)
+        return this.locked(dir, async () => {
+            await this.scanExisting(ref, dir)
+            if (!fs.existsSync(path.join(dir, "index.json")))
+                await this.index(dir)
+            return fs.promises.readFile(path.join(dir, "index.json"))
         })
     }
 

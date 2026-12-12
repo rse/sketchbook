@@ -107,6 +107,15 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         handler: api(async (request) => sketchbook.pages(await refOf(request)))
     })
 
+    /*  read the index of a book (with the hashes of the page renderings), as stored
+        (taking precedence over the page route below, as a literal path segment)  */
+    server.route({
+        method:  "GET",
+        path:    "/api/{shelf}/{book}/index.json",
+        handler: api(async (request, h) =>
+            h.response(await sketchbook.index(await refOf(request))).type("application/json"))
+    })
+
     /*  read the scene or the rendering of a page  */
     server.route({
         method:  "GET",

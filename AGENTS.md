@@ -36,7 +36,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 
 -   `src/server/`: the TypeScript sources of the Node.js side
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook`
-        (methods `version()`, `open()`, `books()`, `pages()`, `read()`,
+        (methods `version()`, `open()`, `books()`, `pages()`, `read()`, `index()`,
         `write()`, `remove()`, `rename()`, `move()`, `watch()`) and the
         `version` constant, taken from `Version.current()`
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore`
@@ -57,7 +57,11 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         `/api` of a local (started on demand) or remote service
     -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the
         `mcp` command (`SketchbookCmdMcp.serve()`), which starts the service
-        detached on demand
+        detached on demand, and for a remote service lets `sketchbook_open` return
+        the `index.json` of a local mirror of the book
+    -   `src/server/sketchbook-util-mirror.ts`: the local mirror `SketchbookMirror`
+        of the books of a remote service (`index.json` and page PNGs, copied
+        verbatim through `/api`, kept current through `/api/events` via `ws`)
     -   `src/server/sketchbook-cmd-service.ts`: the Hapi-based HTTP backing service
         (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access
         guard of `/mcp` and `/api` (local `Host` only or token), the endpoints
