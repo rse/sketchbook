@@ -234,16 +234,17 @@ const renderTable = (header: string[], rows: string[][]): string => {
 }
 
 /*  the CLI options of the setup commands, where the default tool is taken from
-    "SKETCHBOOK_TOOL" and the default development mode from "SKETCHBOOK_SETUP_DEV"  */
-const envDev   = process.env.SKETCHBOOK_SETUP_DEV ?? ""
-const devDflt  = envDev !== "" && envDev !== "0" && envDev.toLowerCase() !== "false"
+    "SKETCHBOOK_TOOL" and the default development mode from "SKETCHBOOK_SETUP_DEV"
+    (read on registration, as the environment file is loaded only before it)  */
 const toolOpt  = (): Option =>
     new Option("-t, --tool <tool>", "target agent tool").choices(SETUP_TOOLS).default("claude").env("SKETCHBOOK_TOOL")
 const scopeOpt = (auto: boolean): Option =>
     new Option("-s, --scope <scope>", `target scope (Claude only${auto ? ", default: auto-detected" : ""})`)
         .choices(SETUP_SCOPES)
-const devOpt   = (description: string): Option =>
-    new Option("-d, --dev", description).default(devDflt)
+const devOpt   = (description: string): Option => {
+    const env = process.env.SKETCHBOOK_SETUP_DEV ?? ""
+    return new Option("-d, --dev", description).default(env !== "" && env !== "0" && env.toLowerCase() !== "false")
+}
 const scopeOf  = async (opts: { tool: SetupTool, scope?: SetupScope }): Promise<SetupScope> =>
     opts.scope ?? await detectPluginScope(opts.tool)
 
@@ -267,7 +268,9 @@ export class SketchbookCmdSetup {
             .addOption(toolOpt())
             .addOption(scopeOpt(true))
             .option("-f, --force", "always perform the update, even if already at the latest version", false)
+            .option("--no-force", "perform the update only if not already at the latest version")
             .addOption(devOpt("re-build the working copy of the package instead of updating from the NPM registry"))
+            .option("--no-dev", "update from the NPM registry")
             .action(async (opts: { tool: SetupTool, scope?: SetupScope, force: boolean, dev: boolean }) => {
                 await SketchbookCmdSetup.update(opts.tool, await scopeOf(opts), opts.force, opts.dev)
             })
@@ -278,6 +281,7 @@ export class SketchbookCmdSetup {
             .addOption(toolOpt())
             .addOption(scopeOpt(true))
             .addOption(devOpt("keep the SketchBook CLI, as it is a working copy"))
+            .option("--no-dev", "also uninstall the SketchBook CLI")
             .action(async (opts: { tool: SetupTool, scope?: SetupScope, dev: boolean }) => {
                 await SketchbookCmdSetup.uninstall(opts.tool, await scopeOf(opts), opts.dev)
             })

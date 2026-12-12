@@ -106,37 +106,38 @@ Commands:
 
 ```bash
 $ sketchbook open [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [--no-open] [<sketchbook-uri>]
+    [-a|--addr <addr>] [-p|--port <port>] [--[no-]open] [<sketchbook-uri>]
 
-$ sketchbook version [-c|--check]
+$ sketchbook version [-c|--[no-]check]
 
 $ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>]
-    [-T|--tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
 
-$ sketchbook service start [-f|--foreground]
+$ sketchbook service start [-f|--[no-]foreground]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
-    [-T|--tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
-    [-L|--letsencrypt] [-D|--letsencrypt-domain <domain>]
+    [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
 
 $ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
 
 $ sketchbook service restart
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
-    [-T|--tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
-    [-L|--letsencrypt] [-D|--letsencrypt-domain <domain>]
+    [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
 
 $ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
 
 $ sketchbook setup install [-t|--tool <tool>] [-s|--scope <scope>]
 
-$ sketchbook setup update [-t|--tool <tool>] [-s|--scope <scope>] [-f|--force] [-d|--dev]
+$ sketchbook setup update [-t|--tool <tool>] [-s|--scope <scope>]
+    [-f|--[no-]force] [-d|--[no-]dev]
 
-$ sketchbook setup uninstall [-t|--tool <tool>] [-s|--scope <scope>] [-d|--dev]
+$ sketchbook setup uninstall [-t|--tool <tool>] [-s|--scope <scope>] [-d|--[no-]dev]
 
 $ sketchbook setup enable|disable [-t|--tool <tool>] [-s|--scope <scope>]
 
@@ -184,6 +185,17 @@ reports whether the service on `<addr>:<port>` is running, with exit code `0` if
 In the commands `open`, `mcp`, and `service`, the options `--addr` and `--port` default to the
 environment variables `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT` (if set), which also select the
 service stopped and reported by the `setup` commands (e.g. `export SKETCHBOOK_ADDR=10.1.0.14`).
+
+Every command `sketchbook <xxx> [<yyy>]` takes default options from the environment variable
+`SKETCHBOOK_<XXX>[_<YYY>]_FLAGS` (e.g. `SKETCHBOOK_SERVICE_START_FLAGS="--tunnel"`), split
+like a shell (quotes and `$VAR` expansion) and placed in front of the given options, so these
+override them (also through `--no-<option>`). They may contain options only, and also apply
+to a service started on the fly by `open` or `mcp`, except for the options these pass.
+
+All commands first load the variables `SKETCHBOOK_*` (and only them) from the environment file
+`~/.sketchbook/.env` (if existing), without overriding already set ones. Through
+[dotenvx](https://dotenvx.com), its values can also be encrypted (`dotenvx encrypt -f
+~/.sketchbook/.env`), with the decryption key in `~/.sketchbook/.env.keys`.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 temporary shelves (default: a unique temporary directory, removed when the service stops), of

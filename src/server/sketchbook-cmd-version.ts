@@ -16,6 +16,7 @@ export class SketchbookCmdVersion {
     static register (command: Command): void {
         command
             .option("-c, --check", "check the NPM registry directly for a newer version", false)
+            .option("--no-check", "use the cached result of the background check for a newer version")
             .action(async (opts: { check: boolean }) => {
                 await writeStdout(`${await SketchbookCmdVersion.version(opts.check)}\n`)
             })

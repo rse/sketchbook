@@ -47,6 +47,7 @@ export class SketchbookCmdMcp {
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
             .option("-T, --tunnel", "expose a started service through a pipenet tunnel", false)
+            .option("--no-tunnel", "do not expose a started service through a pipenet tunnel")
             .option("-S, --tunnel-server <server>", "pipenet tunnel server of a started service", TUNNEL_SERVER)
             .option("-N, --tunnel-name <name>", "requested pipenet tunnel name of a started service")
             .action(async (opts: McpOptions) => {

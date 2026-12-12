@@ -27,6 +27,7 @@ import { sessionResolver }               from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import { parseInteger, collect,
     tokenOption, writeStdout }           from "./sketchbook-util-cli.js"
+import { flagsVar }                      from "./sketchbook-util-env.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { PipenetTunnel, TUNNEL_SERVER }  from "./sketchbook-util-pipenet.js"
 
@@ -82,6 +83,11 @@ const IDLE_TIMEOUT = 30 * 60
 /*  the environment variable marking the detached "sketchbook service start" to serve itself  */
 const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
 
+/*  the environment variable with the default options of "service start", which "service start"
+    and "service restart" drop before starting the service detached, as their options are already
+    complete, while the service started on the fly by "open" or "mcp" still applies them  */
+const START_FLAGS = flagsVar([ "service", "start" ])
+
 /*  the URL of an endpoint of the service, reached through a loopback
     address when the service listens on all interfaces  */
 export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint: string): URL => {
@@ -99,12 +105,14 @@ const serviceOptions = (command: Command): Command => command
     .addOption(portOption("TCP port to listen on"))
     .option("-t, --timeout <seconds>", "stop after <seconds> of inactivity (0: never)", parseInteger(0, 2 ** 31), 0)
     .option("-T, --tunnel", "expose the service through a pipenet tunnel", false)
+    .option("--no-tunnel", "do not expose the service through a pipenet tunnel")
     .option("-S, --tunnel-server <server>", "pipenet tunnel server", TUNNEL_SERVER)
     .option("-N, --tunnel-name <name>", "requested pipenet tunnel name")
     .addOption(tokenOption("authentication token required on the MCP and API endpoints"))
     .option("-C, --tls-cert <file>", "TLS certificate file (PEM) for serving HTTPS")
     .option("-K, --tls-key <file>", "TLS private key file (PEM) for serving HTTPS")
     .option("-L, --letsencrypt", "serve HTTPS with a Let's Encrypt certificate for the (public) IP address", false)
+    .option("--no-letsencrypt", "do not serve HTTPS with a Let's Encrypt certificate")
     .option("-D, --letsencrypt-domain <domain>", "additional DNS name of the Let's Encrypt certificate (repeatable)", collect)
     .option("--temp-dir <dir>", "base directory of the shelves \"T-<session>\", removed on stop (default: unique temporary directory)")
     .option("--user-dir <dir>", "directory of the shelf \"user\" (default: \"$HOME/.sketchbook/\")")
@@ -119,13 +127,15 @@ export class SketchbookCmdService {
             detached service is this command again, marked through the environment  */
         serviceOptions(command.command("start")
             .description("start the SketchBook backing service over HTTP (or run it in the foreground)")
-            .option("-f, --foreground", "run the service in the foreground, logging to the terminal", false))
+            .option("-f, --foreground", "run the service in the foreground, logging to the terminal", false)
+            .option("--no-foreground", "start the service detached, logging into its log file"))
             .action(async (opts: ServiceOptions & { foreground: boolean }) => {
                 if (opts.foreground || process.env[SERVE_ENV] === "1") {
                     Reflect.deleteProperty(process.env, SERVE_ENV)
                     await SketchbookCmdService.serve(opts)
                 }
                 else {
+                    Reflect.deleteProperty(process.env, START_FLAGS)
                     const started = await SketchbookCmdService.start(opts)
                     await writeStdout(`service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n`)
                 }
@@ -146,6 +156,7 @@ export class SketchbookCmdService {
         serviceOptions(command.command("restart")
             .description("restart the SketchBook backing service over HTTP (detached)"))
             .action(async (opts: ServiceOptions) => {
+                Reflect.deleteProperty(process.env, START_FLAGS)
                 const stopped = await SketchbookCmdService.restart(opts)
                 await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n`)
             })

@@ -29,6 +29,8 @@ and `SKETCHBOOK_PORT`, in all commands). With `--tunnel`/`-T`
 itself externally through a pipenet tunnel (default server `pipenet.dev`).
 With `--service`/`-s <url>`, `sketchbook mcp` bridges to a remote service
 instead, and `--token`/`-k` (or `SKETCHBOOK_TOKEN`) authenticates on `/mcp`.
+Every command takes default options from `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`,
+and all `SKETCHBOOK_*` variables can be set in `~/.sketchbook/.env` (dotenvx).
 The service serves HTTPS with `--tls-cert`/`-C` and `--tls-key`/`-K`,
 or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 `--letsencrypt-domain`/`-D`) on a public IP address.
@@ -101,6 +103,10 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/server/sketchbook-util-cli.ts`: the shared CLI helpers: the option
         value parsers, the token option (env `SKETCHBOOK_TOKEN`), and the flushing
         writers of stdout and stderr
+    -   `src/server/sketchbook-util-env.ts`: the loading of the `SKETCHBOOK_*` variables
+        of the environment file `~/.sketchbook/.env` (`loadEnvFile()`, via `@dotenvx/dotenvx`),
+        and the injection of the default options of a command `sketchbook <xxx> [<yyy>]` from
+        `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS` (`injectEnvFlags()`, split via `shell-quote`)
     -   `src/server/sketchbook-util-log.ts`: the logger class `Log` (levels
         `error`, `warning`, `info`, `debug`, on stderr or into a file) and the
         shared instance `log`, used by all modules for consistent logging,

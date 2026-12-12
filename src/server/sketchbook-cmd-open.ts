@@ -40,6 +40,7 @@ export class SketchbookCmdOpen {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .option("--open", "open the rich client in the default browser (default)", true)
             .option("--no-open", "do not open the rich client in the default browser")
             .action(async (uri: string | undefined, opts: OpenOptions) => {
                 await SketchbookCmdOpen.open(uri, opts, (canonical, link) =>

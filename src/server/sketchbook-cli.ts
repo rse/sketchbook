@@ -13,6 +13,8 @@ import { SketchbookCmdService }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdSetup }          from "./sketchbook-cmd-setup.js"
 import { SketchbookCmdVersion }        from "./sketchbook-cmd-version.js"
 import { writeStdout, writeStderr }    from "./sketchbook-util-cli.js"
+import { loadEnvFile, injectEnvFlags,
+    flagsVar, ENV_FILE }               from "./sketchbook-util-env.js"
 import { log, errorMessage }           from "./sketchbook-util-log.js"
 import { Version }                     from "./sketchbook-util-version.js"
 
@@ -36,22 +38,39 @@ program.name("sketchbook")
     .exitOverride()
     .enablePositionalOptions()
 
-/*  register the top-level commands, where each command module
-    registers the arguments, options, actions, and sub-commands of its command  */
-SketchbookCmdOpen.register(program.command("open")
-    .description("open a book in the rich client"))
-SketchbookCmdMcp.register(program.command("mcp")
-    .description("serve the SketchBook commands as MCP tools over stdio (via the service)"))
-SketchbookCmdService.register(program.command("service")
-    .description("manage the SketchBook backing service"))
-SketchbookCmdSetup.register(program.command("setup")
-    .description("install, update, or uninstall the SketchBook CLI and plugin"))
-SketchbookCmdVersion.register(program.command("version")
-    .description("print the version of SketchBook"))
-
 /*  run the command line program  */
 try {
-    await program.parseAsync()
+    /*  load the environment file before the registration of the commands,
+        as they take their option defaults from the environment  */
+    loadEnvFile()
+
+    /*  register the top-level commands, where each command module
+        registers the arguments, options, actions, and sub-commands of its command  */
+    SketchbookCmdOpen.register(program.command("open")
+        .description("open a book in the rich client"))
+    SketchbookCmdMcp.register(program.command("mcp")
+        .description("serve the SketchBook commands as MCP tools over stdio (via the service)"))
+    SketchbookCmdService.register(program.command("service")
+        .description("manage the SketchBook backing service"))
+    SketchbookCmdSetup.register(program.command("setup")
+        .description("install, update, or uninstall the SketchBook CLI and plugin"))
+    SketchbookCmdVersion.register(program.command("version")
+        .description("print the version of SketchBook"))
+
+    /*  document the environment file and the environment variables with
+        the default options of the commands (the ones without sub-commands)  */
+    program.addHelpText("after", `\nEnvironment file: ${ENV_FILE} (variables "SKETCHBOOK_*" only)\n`)
+    const document = (command: Command, names: string[]): void => {
+        if (command.commands.length === 0)
+            command.addHelpText("after", `\nDefault options: environment variable "${flagsVar(names)}"\n`)
+        for (const sub of command.commands)
+            document(sub, [ ...names, sub.name() ])
+    }
+    for (const sub of program.commands)
+        document(sub, [ sub.name() ])
+
+    /*  parse the command line, with the default options of the invoked command  */
+    await program.parseAsync(injectEnvFlags(program, process.argv))
 }
 catch (err) {
     /*  Commander requested the termination (help, version, or a usage

@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   FEATURE [code, docs]: Default Options via Environment and Environment File
+    Lets every command take default options from `SKETCHBOOK_<CMD>[_<SUBCMD>]_FLAGS`, adds `--no-*`
+    negations, and loads `SKETCHBOOK_*` variables from (dotenvx) `~/.sketchbook/.env`.
+
 -   FEATURE [code, docs]: Service Address via Environment
     Lets `--addr` and `--port` of `open`, `mcp`, and `service` default to `SKETCHBOOK_ADDR` and
     `SKETCHBOOK_PORT`, which `setup` also honors for stopping and reporting the service.
