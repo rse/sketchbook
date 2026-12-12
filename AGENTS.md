@@ -6,12 +6,12 @@ Ralf S. Engelschall* for *easy sketching your concepts* -- through an
 API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
 `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are
 based entirely on the API. Its subject are Excalidraw *sketchbooks*: books
-of pages, addressed by URLs `sk:[//<shelf>][/<book>][#<page>|#<alias>]`
+of pages, addressed by URIs `sk:[//<shelf>][/<book>][#<page>|#<alias>]`
 (rich client: `#/<shelf>/<book>/<page-or-alias>/<token>`),
 stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.json`,
 sketched by humans in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`,
-change events on the WebSocket `/api/events`), and seen by agents through the MCP tools
-`sketchbook_open`, `sketchbook_list` and the plugin skill `/sketchbook` (which reads the PNG files).
+change events on the WebSocket `/api/events`), and seen by agents through the MCP tool
+`sketchbook_open` and the plugin skill `/sketchbook` (which reads `index.json` and the PNG files).
 A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`),
 or a project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in
 `~/.sketchbook/projects.json`), where the keywords `temp` and `project` resolve to the ones of
@@ -43,7 +43,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         behind the API facade (shelf resolution, registry of the project shelves,
         per-book mutex, atomic writes, containment checks, `change` events)
     -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef`
-        of the API and the sketchbook URL and page designation parsers
+        of the API and the sketchbook URI and page designation parsers
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
         over the API) with the program and the registration of its top-level
         commands `open` (opening a book in the browser), `version`, `mcp`,
@@ -70,8 +70,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         of books and pages, thin wrapper over the API) and the WebSocket `/api/events`
         (change events of a book), registered by `registerRest()`
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless
-        Streamable HTTP), registered by `registerMcp()`, with the tools
-        `sketchbook_{open,list,version}` (thin wrapper over the API, plus the disabled
+        Streamable HTTP), registered by `registerMcp()`, with the tool
+        `sketchbook_open` (thin wrapper over the API, plus the disabled
         `sketchbook_read`, FIXME: to be removed)
     -   `src/server/sketchbook-service-session.ts`: the session ids (header
         `Sketchbook-Session`, fixed session `REMOTE`), the session determination of a

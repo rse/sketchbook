@@ -1,10 +1,10 @@
 ---
 name: sketchbook
 description: >-
-    Open a SketchBook book of Excalidraw pages for sketching concepts together with the user,
-    and keep the renderings of all its pages in the context. Use when the user calls
-    "/sketchbook", wants to "sketch" or "draw" an aspect, or refers to a "sk:#N" page.
-argument-hint: "[<sketchbook-url>]"
+    Open a SketchBook book of Excalidraw pages for sketching concepts together with the user, and
+    keep the renderings of all its pages in the context. Use when the user calls "/sketchbook",
+    wants to "sketch" or "draw" an aspect, or refers to an URI starting with "sk:".
+argument-hint: "[<sketchbook-uri>]"
 ---
 
 SketchBook
@@ -14,7 +14,7 @@ The user sketches in the *rich client* (an Excalidraw editor in the browser), an
 the sketches: every page of the opened book is a rendered PNG file in its book directory.
 You never draw yourself: the SketchBook MCP tools are *read-only* towards the page content.
 
-A *sketchbook URL* has the syntax `sk:[//<shelf>][/<book>][#<page>|#<alias>]`, where
+A *sketchbook URI* has the syntax `sk:[//<shelf>][/<book>][#<page>|#<alias>]`, where
 the shelf is `temp` (the default: non-persistent, private to this session), `project`
 (persistent, shared by all sessions of this project), `user` (persistent, shared by all
 projects), or an explicit shelf id `T-<id>` or `P-<id>` (as in the rich client URLs), an
@@ -30,17 +30,30 @@ It is rewritten on every change of a page, so it always reflects the current sta
 Procedure
 ---------
 
-1.  Call the MCP tool `sketchbook_open` with the argument `url` set to `$ARGUMENTS`, or without
-    any argument if `$ARGUMENTS` is empty (i.e., the book `default` of shelf `temp`). It opens the
-    book (creating it with an empty first page if missing) and returns a JSON text with the rich
-    client `url`, the absolute path `index` of the book's `index.json`, and the absolute paths
-    `pages` of all page PNG files.
+1.  Set <uri>$ARGUMENTS</uri>.
+    If <uri/> is empty, set <uri>sk://temp/default</uri>.
+    Show the URI to the user by displaying the following output <template/>:
 
-2.  Show the rich client `url` to the user as a clickable link, so they can sketch in the browser.
+    <template>
+    **SketchBook**: URI ▶ <uri/>
+    </template>
 
-3.  Read the `index.json` file and every page PNG file with the `Read` tool, so that the
-    index and the renderings of all pages are in your context, and remember the index as
-    the *previous state*.
+2.  Call the MCP tool `sketchbook_open(uri: "<uri/>")`.
+    It opens the book (creating it with an empty first page if missing) and returns a JSON text with
+    the rich client `url` and the absolute path `index` of the book's `index.json`.
+    Set <url/> to the `url` field of the returned JSON text.
+    Set <index/> to the `index` field of the returned JSON text.
+    Show the URL to the user as a clickable link by displaying the following output <template/>,
+    so they can sketch the page contents in the browser:
+
+    <template>
+    **SketchBook**: URL ▶ <url/>
+    </template>
+
+3.  Read the `index.json` file <index/> with the `Read` tool, and then read every page PNG file it lists
+    (`<N>.png` or `<N>-<alias>.png` in the directory of `index.json`) with the `Read` tool, so that
+    the index and the renderings of all pages are in your context, and remember the index as the
+    *previous state*.
 
 4.  For the remainder of the session, never trust an earlier rendering in your context, as the
     user keeps sketching and your agent tool does not reliably report changes of these files.
@@ -48,7 +61,7 @@ Procedure
     refers to a page like `sk:#N` (or `sk:#<alias>`), or the user refers to the book as a whole:
 
     -   Read the `index.json` file again with the `Read` tool and compare its entries,
-        identified by their page PNG files, against the previous state.
+        identified by their page PNG files, against the *previous state*.
 
     -   Drop every page PNG file which is no longer listed from your context: disregard
         its earlier rendering from now on.
@@ -58,4 +71,4 @@ Procedure
     -   Read every page PNG file whose `hash` differs from the previous state again with
         the `Read` tool, as its earlier rendering in your context is outdated.
 
-    -   Remember the just read index as the new previous state.
+    -   Remember the just read index as the new *previous state*.

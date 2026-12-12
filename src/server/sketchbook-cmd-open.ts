@@ -33,26 +33,26 @@ export class SketchbookCmdOpen {
         bound to the project directory of the working directory)  */
     static register (command: Command): void {
         command
-            .argument("[url]", "sketchbook URL \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+            .argument("[uri]", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
                 "where <shelf> is \"temp\", \"project\", \"user\", or an explicit id \"T-<id>\" or \"P-<id>\"")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
             .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
             .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
             .option("--no-open", "do not open the rich client in the default browser")
-            .action(async (url: string | undefined, opts: OpenOptions) => {
-                await SketchbookCmdOpen.open(url, opts, (link) => writeStdout(`${link}\n`))
+            .action(async (uri: string | undefined, opts: OpenOptions) => {
+                await SketchbookCmdOpen.open(uri, opts, (link) => writeStdout(`${link}\n`))
             })
     }
 
     /*  open a book in the rich client (within a fresh session, bound to the project directory
         of the working directory), where the service resolves a shelf keyword into the explicit
         shelf id of the link, reporting its link before opening it in the default browser  */
-    static async open (url: string | undefined, opts: OpenOptions,
+    static async open (uri: string | undefined, opts: OpenOptions,
         report: (link: string) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
-        const ref     = parseSketchbookUrl(url ?? "sk:", project !== null ? "project" : "user")
+        const ref     = parseSketchbookUrl(uri ?? "sk:", project !== null ? "project" : "user")
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
         const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")

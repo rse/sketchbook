@@ -5,9 +5,13 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
--   IMPROVEMENT [code, docs, othr]: Page Renderings of `sketchbook_open` only on Request
-    Returns the page renderings only with the new option `images` (for remote clients), as the
-    skill `/sketchbook` reads the page PNG files anyway and otherwise sees every page twice.
+-   IMPROVEMENT [code, docs, othr]: Sketchbook URIs instead of URLs
+    Renames the parameter `url` of `sketchbook_open` and the argument of `sketchbook open` to `uri`,
+    and calls the `sk:` references sketchbook URIs throughout the skill and the documentation.
+
+-   IMPROVEMENT [code, docs, othr]: Reduced MCP Tools
+    Removes `sketchbook_list` and `sketchbook_version`, and lets `sketchbook_open` return just the
+    rich client URL and the path of `index.json`, from which `/sketchbook` reads all page PNG files.
 
 -   IMPROVEMENT [code, docs, othr]: Book Index `index.json` with Page Hashes
     Replaces `index.txt` by `index.json` (pages, aliases, SHA-1 hashes of PNG files), against which
@@ -16,7 +20,7 @@ ChangeLog
 -   IMPROVEMENT [code, docs]: Stylus Stylesheet of Rich Client
     Converts `sketchbook-ui.css` to the nested Stylus stylesheet `sketchbook-ui.styl`.
 
--   IMPROVEMENT [code, docs]: **BREAKING**: Detached Service Start
+-   IMPROVEMENT [code, docs]: Detached Service Start
     Lets `sketchbook service start` start the service detached (like `ase service start`),
     awaiting its readiness over IPC, and adds `--foreground`/`-f` to run it in the foreground.
 
@@ -24,7 +28,7 @@ ChangeLog
     Adds `sketchbook setup {install,update,uninstall,enable,disable,status}` for the plugin of
     Claude Code, Copilot CLI, and Codex CLI (now bundled in the package) and the CLI itself.
 
--   FEATURE [code, docs]: **BREAKING**: Service Commands `start`, `stop`, and `status`
+-   FEATURE [code, docs]: Service Commands `start`, `stop`, and `status`
     Moves `sketchbook service` to `sketchbook service start` and adds `sketchbook service stop`
     (via the PID file `~/.sketchbook/service-<port>.pid`) and `sketchbook service status`.
 

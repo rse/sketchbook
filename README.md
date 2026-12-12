@@ -45,7 +45,7 @@ CLI with commands `sketchbook <xxx>`, and an MCP service with tools
 Sketchbooks
 -----------
 
-A book is addressed by a *sketchbook URL* of the syntax
+A book is addressed by a *sketchbook URI* of the syntax
 `sk:[//<shelf>][/<book>][#<page>|#<alias>]`. An omitted `<book>` is the singleton
 book `default`, an all-digit fragment is a 1-based page number `<page>` (default: `1`),
 otherwise an `<alias>`. Book names and aliases match `^[a-z][a-z0-9_-]{0,63}$`, and aliases
@@ -63,7 +63,7 @@ A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/
 -   `user`: the *user* shelf, persistent in `~/.sketchbook/`.
 
 Session and project ids are 8 upper-case letters and digits. Besides these explicit shelf ids,
-a sketchbook URL accepts the keywords `temp` (the temporary shelf of the own session, the default
+a sketchbook URI accepts the keywords `temp` (the temporary shelf of the own session, the default
 in Claude Code), `project` (the project shelf of the own working copy, the default of the CLI
 inside a Git working copy), and `user` (the default of the CLI otherwise), which the service
 resolves into the explicit shelf ids of the rich client URLs.
@@ -99,7 +99,7 @@ Commands:
 
 ```bash
 $ sketchbook open [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [--no-open] [<sketchbook-url>]
+    [-a|--addr <addr>] [-p|--port <port>] [--no-open] [<sketchbook-uri>]
 
 $ sketchbook version [-c|--check]
 
@@ -148,7 +148,7 @@ re-builds the working copy and re-installs the plugin, and `setup uninstall` kee
 `setup enable` and `setup disable` toggle the installed plugin, and `setup status` reports the
 plugin registrations and the state of the service.
 
-The `open` command opens the book `<sketchbook-url>` (default shelf:
+The `open` command opens the book `<sketchbook-uri>` (default shelf:
 `project` inside a Git working copy, else `user`) in the rich client: it reaches the service
 like the `mcp` command (starting it on the fly), prints the rich client URL, and opens it in
 the default browser unless `--no-open` is given.
@@ -243,17 +243,12 @@ Errors are reported as `400` (invalid name), `404` (missing, or unknown project 
 
 Tools:
 
--   `sketchbook_open(url?, images?)`:
+-   `sketchbook_open(uri?)`:
     Open a book (default: `sk:`, i.e., the book `default` of shelf `temp`), and return
-    its rich client URL and the paths of its `index.json` and page PNG files, with `images`
-    (for clients without access to these files) plus every page rendering as an image.
--   `sketchbook_list(url?)`:
-    List the pages of a book.
--   `sketchbook_version()`:
-    Determine the version of **SketchBook**.
+    its rich client URL and the path of its `index.json`, which lists its page PNG files.
 
 The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP
-service and provides the skill `/sketchbook [<sketchbook-url>]`, which opens a book, shows its
+service and provides the skill `/sketchbook [<sketchbook-uri>]`, which opens a book, shows its
 rich client URL, and keeps the renderings of all its pages in the context of the agent:
 
 ```bash
