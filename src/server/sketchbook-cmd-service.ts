@@ -16,6 +16,7 @@ import Hapi                              from "@hapi/hapi"
 import Inert                             from "@hapi/inert"
 import HAPIWebSocket                     from "hapi-plugin-websocket"
 import tmp                               from "tmp"
+import { Option }                        from "commander"
 import type { Command }                  from "commander"
 
 import { SketchBook }                    from "./sketchbook-api.js"
@@ -59,6 +60,22 @@ export interface ServiceOptions {
 /*  the options of a local service to reach or start on the fly  */
 export type ServiceRef = Pick<ServiceOptions, "addr" | "port" | "tunnel" | "tunnelServer" | "tunnelName" | "token">
 
+/*  create the CLI options of the IP address and TCP port of the service, falling
+    back to the environment variables "SKETCHBOOK_ADDR" and "SKETCHBOOK_PORT"  */
+export const addrOption = (description: string): Option =>
+    new Option("-a, --addr <addr>", description).env("SKETCHBOOK_ADDR").default(SERVICE_ADDR)
+export const portOption = (description: string): Option =>
+    new Option("-p, --port <port>", description).env("SKETCHBOOK_PORT")
+        .argParser(parseInteger(1, 65535)).default(SERVICE_PORT)
+
+/*  the IP address and TCP port of the service without CLI options, taken from
+    the environment variables "SKETCHBOOK_ADDR" and "SKETCHBOOK_PORT" (if set)  */
+export const serviceAddress = (): Pick<ServiceOptions, "addr" | "port"> => ({
+    addr: process.env.SKETCHBOOK_ADDR ?? SERVICE_ADDR,
+    port: process.env.SKETCHBOOK_PORT !== undefined ?
+        parseInteger(1, 65535)(process.env.SKETCHBOOK_PORT) : SERVICE_PORT
+})
+
 /*  the inactivity in seconds after which an on-the-fly started service stops itself  */
 const IDLE_TIMEOUT = 30 * 60
 
@@ -78,8 +95,8 @@ const serviceFile = (port: number, kind: "log" | "pid"): string =>
 
 /*  add the CLI options of the backing service to a command starting it  */
 const serviceOptions = (command: Command): Command => command
-    .option("-a, --addr <addr>", "IP address to listen on", SERVICE_ADDR)
-    .option("-p, --port <port>", "TCP port to listen on", parseInteger(1, 65535), SERVICE_PORT)
+    .addOption(addrOption("IP address to listen on"))
+    .addOption(portOption("TCP port to listen on"))
     .option("-t, --timeout <seconds>", "stop after <seconds> of inactivity (0: never)", parseInteger(0, 2 ** 31), 0)
     .option("-T, --tunnel", "expose the service through a pipenet tunnel", false)
     .option("-S, --tunnel-server <server>", "pipenet tunnel server", TUNNEL_SERVER)
@@ -117,8 +134,8 @@ export class SketchbookCmdService {
         /*  the stop command stops a running backing service  */
         command.command("stop")
             .description("stop the running SketchBook backing service")
-            .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
-            .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+            .addOption(addrOption("IP address of the service"))
+            .addOption(portOption("TCP port of the service"))
             .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
                 const stopped = await SketchbookCmdService.stop(opts)
                 await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
@@ -137,8 +154,8 @@ export class SketchbookCmdService {
             (with exit code 0 if it is running, else 1)  */
         command.command("status")
             .description("report the status of the SketchBook backing service")
-            .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
-            .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+            .addOption(addrOption("IP address of the service"))
+            .addOption(portOption("TCP port of the service"))
             .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
                 const state  = await SketchbookCmdService.status(opts)
                 const status = state === true ? "running" : state === false ? "occupied by foreign service" : "not running"

@@ -17,7 +17,7 @@ import { Option }                     from "commander"
 import type { Command }               from "commander"
 
 import { SketchbookCmdService,
-    SERVICE_ADDR, SERVICE_PORT }      from "./sketchbook-cmd-service.js"
+    serviceAddress }                  from "./sketchbook-cmd-service.js"
 import { writeStdout, writeStderr }   from "./sketchbook-util-cli.js"
 import { log, errorMessage }          from "./sketchbook-util-log.js"
 import { Version }                    from "./sketchbook-util-version.js"
@@ -131,7 +131,7 @@ const runNpmGlobal = async (args: string[]): Promise<void> => {
 /*  best-effort stop of the backing service, as it would otherwise keep running the old code  */
 const stopServiceQuietly = async (operation: string): Promise<void> => {
     log.write("info", `setup: ${operation}: stopping potentially running service`)
-    await SketchbookCmdService.stop({ addr: SERVICE_ADDR, port: SERVICE_PORT })
+    await Promise.resolve().then(() => SketchbookCmdService.stop(serviceAddress()))
         .catch((err: unknown) => { log.write("warning", `setup: ${operation}: service not stopped: ${errorMessage(err)}`) })
 }
 
@@ -401,8 +401,9 @@ export class SketchbookCmdSetup {
         const plugins = await pluginStatus(tool)
         const rows    = (plugins.length > 0 ? plugins : [ { scope: "(n/a)", status: "not installed" } ])
             .map((plugin) => [ "PLUGIN", chalk.bold(PLUGIN), plugin.scope, plugin.status ])
-        const state = await SketchbookCmdService.status({ addr: SERVICE_ADDR, port: SERVICE_PORT })
-        rows.push([ "SERVICE", chalk.bold(`${SERVICE_ADDR}:${SERVICE_PORT}`), "(n/a)",
+        const service = serviceAddress()
+        const state   = await SketchbookCmdService.status(service)
+        rows.push([ "SERVICE", chalk.bold(`${service.addr}:${service.port}`), "(n/a)",
             state === true ? "running" : state === false ? "occupied by foreign service" : "not running" ])
         return renderTable([ "KIND", "ID", "SCOPE", "STATUS" ], rows)
     }

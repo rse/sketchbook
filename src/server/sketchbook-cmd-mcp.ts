@@ -15,12 +15,11 @@ import type { JSONRPCMessage,
 import type { Command }                  from "commander"
 
 import { SketchbookCmdService, serviceUrl,
-    SERVICE_ADDR, SERVICE_PORT }         from "./sketchbook-cmd-service.js"
+    addrOption, portOption }             from "./sketchbook-cmd-service.js"
 import type { ServiceRef }               from "./sketchbook-cmd-service.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { sessionId }                     from "./sketchbook-service-session.js"
-import { parseInteger, parseService,
-    tokenOption }                        from "./sketchbook-util-cli.js"
+import { parseService, tokenOption }     from "./sketchbook-util-cli.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { SketchbookMirror }              from "./sketchbook-util-mirror.js"
 import { TUNNEL_SERVER }                 from "./sketchbook-util-pipenet.js"
@@ -45,8 +44,8 @@ export class SketchbookCmdMcp {
         command
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
-            .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
-            .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+            .addOption(addrOption("IP address of the service"))
+            .addOption(portOption("TCP port of the service"))
             .option("-T, --tunnel", "expose a started service through a pipenet tunnel", false)
             .option("-S, --tunnel-server <server>", "pipenet tunnel server of a started service", TUNNEL_SERVER)
             .option("-N, --tunnel-name <name>", "requested pipenet tunnel name of a started service")

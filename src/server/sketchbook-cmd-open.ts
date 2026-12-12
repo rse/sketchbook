@@ -9,12 +9,11 @@ import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
 import { SketchbookCmdService, serviceUrl,
-    SERVICE_ADDR, SERVICE_PORT }                        from "./sketchbook-cmd-service.js"
+    addrOption, portOption }                            from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUrl, formatSketchbookUri }      from "./sketchbook-api-url.js"
 import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
-import { parseInteger, parseService, tokenOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
 import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
 
 /*  the options of opening a book: the service ("local" or the base URL of a remote one),
@@ -39,8 +38,8 @@ export class SketchbookCmdOpen {
                 "where <shelf> is \"temp\", \"project\", \"user\", or an explicit id \"T-<id>\" or \"P-<id>\"")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
-            .option("-a, --addr <addr>", "IP address of the service", SERVICE_ADDR)
-            .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
+            .addOption(addrOption("IP address of the service"))
+            .addOption(portOption("TCP port of the service"))
             .option("--no-open", "do not open the rich client in the default browser")
             .action(async (uri: string | undefined, opts: OpenOptions) => {
                 await SketchbookCmdOpen.open(uri, opts, (canonical, link) =>

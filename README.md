@@ -181,6 +181,10 @@ stops a running service and starts it detached again, with the given options of 
 start` (as the options of the running service are not known). The `service status` command
 reports whether the service on `<addr>:<port>` is running, with exit code `0` if it is, else `1`.
 
+In the commands `open`, `mcp`, and `service`, the options `--addr` and `--port` default to the
+environment variables `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT` (if set), which also select the
+service stopped and reported by the `setup` commands (e.g. `export SKETCHBOOK_ADDR=10.1.0.14`).
+
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 temporary shelves (default: a unique temporary directory, removed when the service stops), of
 the user shelf (default: `~/.sketchbook/`), and of the shelf `project`. Without

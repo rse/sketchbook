@@ -23,7 +23,8 @@ serves the web, i.e., the rich client, and is
 controlled by `sketchbook service {stop,restart,status}` through its PID file
 `~/.sketchbook/service-<port>.pid`), and `sketchbook
 mcp` bridges them to stdio, starting the service detached on the fly
-and passing through `--addr`/`-a` and `--port`/`-p`. With `--tunnel`/`-T`
+and passing through `--addr`/`-a` and `--port`/`-p` (or `SKETCHBOOK_ADDR`
+and `SKETCHBOOK_PORT`, in all commands). With `--tunnel`/`-T`
 (and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`), the service exposes
 itself externally through a pipenet tunnel (default server `pipenet.dev`).
 With `--service`/`-s <url>`, `sketchbook mcp` bridges to a remote service
@@ -70,7 +71,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         registration of the `/api` and `/mcp` endpoints, the idle timeout, and the
         optional pipenet tunnel, plus its lifecycle control
         `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
-        file, probing) of the `service` sub-commands
+        file, probing) of the `service` sub-commands, and the shared address and port
+        options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API
         of books and pages, thin wrapper over the API) and the WebSocket `/api/events`
         (change events of a book), registered by `registerRest()`
