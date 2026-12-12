@@ -13,8 +13,8 @@ import { SketchBookError }         from "./sketchbook-api-store.js"
 import type { SketchbookRef }      from "./sketchbook-api-url.js"
 
 /*  the syntax of session ids, and the fixed session of requests without one  */
-export const SESSION        = /^[a-z0-9]{16}$/
-export const REMOTE_SESSION = "remote"
+const SESSION        = /^[a-z0-9]{16}$/
+const REMOTE_SESSION = "remote"
 
 /*  the determination of the session of a request (optionally given explicitly)
     and the project directory bound to the session (if any)  */

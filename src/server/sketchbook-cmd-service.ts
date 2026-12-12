@@ -194,8 +194,10 @@ export class SketchbookCmdService {
 
         /*  accept only local "Host" headers on the MCP and API endpoints, to defeat DNS rebinding
             attacks from browser pages (the bridge connects through a loopback address)  */
+        const defaultPort  = opts.port === (tls !== undefined ? 443 : 80)
         const allowedHosts = new Set([ "localhost", "127.0.0.1", "[::1]",
-            opts.addr.includes(":") ? `[${opts.addr}]` : opts.addr, ...domains ].map((host) => `${host}:${opts.port}`))
+            opts.addr.includes(":") ? `[${opts.addr}]` : opts.addr, ...domains ]
+            .flatMap((host) => defaultPort ? [ host, `${host}:${opts.port}` ] : [ `${host}:${opts.port}` ]))
         const isLocal = (request: Hapi.Request): boolean =>
             allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
 
@@ -430,11 +432,11 @@ export class SketchbookCmdService {
 
         /*  await the service, up to 5 seconds (2 minutes for issuing a Let's Encrypt
             certificate) or a final probe after the exit of the child  */
-        let reason = "failed to start within timeout"
+        let reason     = "failed to start within timeout"
         const deadline = Date.now() + (opts.letsencrypt ? 120 * 1000 : 5000)
         while (Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 100))
-            const gone  = exited
+            const gone = exited
             if (ready) {
                 release()
                 return true

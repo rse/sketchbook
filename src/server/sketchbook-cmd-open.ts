@@ -54,7 +54,7 @@ export class SketchbookCmdOpen {
         const ref     = { ...parseSketchbookUrl(url ?? "sketchbook:", project !== null ? "project" : "user"), session }
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
-        const base    = local ? serviceUrl(opts, "/").href : `${opts.service.replace(/\/+$/, "")}/`
+        const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
         const headers: Record<string, string> = { "Sketchbook-Session": session }
         if (project !== null)
             headers["Sketchbook-Project"] = project

@@ -33,6 +33,9 @@ export interface RestContext {
 /*  reduce a page to its position and optional alias  */
 const pageOf = ({ page, alias }: Page): Page => alias !== undefined ? { page, alias } : { page }
 
+/*  check whether a value is a valid scope  */
+const isScope = (scope: unknown): scope is Scope => typeof scope === "string" && SCOPES.includes(scope)
+
 /*  wrap an API handler, mapping the store errors onto HTTP status codes  */
 const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promise<Hapi.Lifecycle.ReturnValue>) =>
     async (request: Hapi.Request, h: Hapi.ResponseToolkit): Promise<Hapi.Lifecycle.ReturnValue> => {
@@ -55,9 +58,9 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     const refOf = (request: Hapi.Request, page?: string): SketchbookRef => {
         const { session, project } = sessionOf(request)
         const scope = request.params.scope as string
-        if (!SCOPES.includes(scope))
+        if (!isScope(scope))
             throw new SketchBookError("invalid", `invalid scope "${scope}"`)
-        const ref: SketchbookRef = { scope: scope as Scope, book: (request.params.book as string | undefined) ?? "", session, project }
+        const ref: SketchbookRef = { scope, book: (request.params.book as string | undefined) ?? "", session, project }
         try {
             return page !== undefined ? { ...ref, ...parsePage(page) } : ref
         }
@@ -183,12 +186,14 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         },
         handler: api(async (request, h) => {
             const { initially, ws, ctx: wsCtx } = request.websocket()
-            if (!initially) {
+
+            /*  subscribe only while still connected, as the disconnect may have happened meanwhile  */
+            if (!initially && ws.readyState === ws.OPEN) {
                 const sub = (request.payload ?? {}) as { scope?: unknown, session?: unknown, book?: unknown }
-                if (typeof sub.scope !== "string" || !SCOPES.includes(sub.scope) || typeof sub.book !== "string")
+                if (!isScope(sub.scope) || typeof sub.book !== "string")
                     throw new SketchBookError("invalid", "expected { scope, session, book }")
                 const { session, project } = sessionOf(request, sub.session)
-                const ref     = { scope: sub.scope as Scope, book: sub.book, session, project }
+                const ref     = { scope: sub.scope, book: sub.book, session, project }
                 const unwatch = wsCtx.unwatch as (() => void) | undefined
                 unwatch?.()
                 wsCtx.unwatch = sketchbook.watch(ref, ({ scope, book, page, op }) => {

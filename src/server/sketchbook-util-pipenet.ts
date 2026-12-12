@@ -27,6 +27,7 @@ export interface PipenetOptions {
     as it is just the loopback)  */
 export class PipenetTunnel {
     private tunnel: Tunnel | null = null
+    private timer?: ReturnType<typeof setTimeout>
     private closed = false
     private delay  = 1000
     private host:   string
@@ -46,6 +47,7 @@ export class PipenetTunnel {
     /*  close the tunnel for good  */
     close (): void {
         this.closed = true
+        clearTimeout(this.timer)
         this.tunnel?.close()
         this.tunnel = null
     }
@@ -55,7 +57,7 @@ export class PipenetTunnel {
         if (this.closed)
             return
         log.write("warning", `tunnel: ${reason}, re-establishing in ${this.delay / 1000}s`)
-        setTimeout(() => { this.establish() }, this.delay)
+        this.timer = setTimeout(() => { this.establish() }, this.delay)
         this.delay = Math.min(this.delay * 2, 60 * 1000)
     }
 

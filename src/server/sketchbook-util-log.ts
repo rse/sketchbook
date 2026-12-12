@@ -23,10 +23,11 @@ export type LogLevel = typeof levels[number]["name"]
     (as e.g. I/O failures carry the underlying error only in the cause)  */
 export const errorMessage = (err: unknown): string => {
     let msg = err instanceof Error ? err.message : String(err)
-    for (let cause = err instanceof Error ? err.cause : undefined;
-        cause instanceof Error;
-        cause = cause.cause)
-        msg += `: ${cause.message}`
+    let cause = err instanceof Error ? err.cause : undefined
+    while (cause instanceof Error) {
+        msg  += `: ${cause.message}`
+        cause = cause.cause
+    }
     return msg
 }
 
@@ -89,10 +90,10 @@ export class Log {
     }
 
     /*  render the tag of a log level, styled for a terminal if <styled>  */
-    private tag (level: LogLevel, styled: boolean): string {
-        const tag = `[${level.toUpperCase()}]`
-        const def = levels.find((l) => l.name === level)
-        return styled && def !== undefined ? def.style(tag) : tag
+    private tag (idx: number, styled: boolean): string {
+        const { name, style } = levels[idx]
+        const tag = `[${name.toUpperCase()}]`
+        return styled ? style(tag) : tag
     }
 
     /*  write a message on a log level, if enabled by the current log level  */
@@ -101,7 +102,7 @@ export class Log {
         if (idx === -1 || idx > this.logLevelIdx)
             return
         const line = `${this._program}: [${timestamp()}]: ` +
-            `${this.tag(level, this._logFile === "-" && process.stderr.isTTY)}: ${msg}\n`
+            `${this.tag(idx, this._logFile === "-" && process.stderr.isTTY)}: ${msg}\n`
         if (this._logFile === "-")
             process.stderr.write(line)
         else if (this.stream !== null)

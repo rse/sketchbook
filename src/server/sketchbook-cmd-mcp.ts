@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ErrorCode, isJSONRPCRequest }   from "@modelcontextprotocol/sdk/types.js"
 import type { JSONRPCMessage }           from "@modelcontextprotocol/sdk/types.js"
 
-import type { Command }                from "commander"
+import type { Command }                  from "commander"
 
 import { SketchbookCmdService, serviceUrl,
     SERVICE_ADDR, SERVICE_PORT }         from "./sketchbook-cmd-service.js"
@@ -75,7 +75,7 @@ export class SketchbookCmdMcp {
         let client = null as Promise<StreamableHTTPClientTransport> | null
         const connect = (): Promise<StreamableHTTPClientTransport> => {
             if (client === null) {
-                const next: Promise<StreamableHTTPClientTransport> = (async () => {
+                const next = (async () => {
                     if (local)
                         await SketchbookCmdService.start(opts)
                     const transport = new StreamableHTTPClientTransport(url, init)

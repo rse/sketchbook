@@ -54,16 +54,14 @@ export const acme = async (addr: string, domains: string[]): Promise<Certificate
     const names     = [ addr, ...domains ]
     const cacheFile = path.join(CACHE_DIR, `${addr.replaceAll(":", "_")}.json`)
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 })
-    if (fs.existsSync(cacheFile)) {
-        try {
-            const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { names: string[], cert: string, key: string }
-            const certificate = certificateOf(cached.cert, cached.key)
-            if (cached.names.join(",") === names.join(",") && Date.now() < certificate.renewAt.getTime())
-                return certificate
-        }
-        catch (_err: unknown) {
-            /*  ignore a corrupt cache file, as it is replaced by a freshly issued certificate  */
-        }
+    try {
+        const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { names: string[], cert: string, key: string }
+        const certificate = certificateOf(cached.cert, cached.key)
+        if (cached.names.join(",") === names.join(",") && Date.now() < certificate.renewAt.getTime())
+            return certificate
+    }
+    catch (_err: unknown) {
+        /*  ignore a missing or corrupt cache file, as it is replaced by a freshly issued certificate  */
     }
 
     /*  register (or re-use) the ACME account of the cached account key  */

@@ -79,7 +79,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             const images = await Promise.all(book.pages.map((p) => image({ ...ref, page: p.page, alias: undefined })))
             return { content: [ { type: "text" as const, text: JSON.stringify(info, null, 4) }, ...images ] }
         }
-        catch (err) {
+        catch (err: unknown) {
             return errorResult(err)
         }
     })
@@ -97,7 +97,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             const pages = await sketchbook.pages(resolve(url))
             return { content: [ { type: "text" as const, text: JSON.stringify(pages, null, 4) } ] }
         }
-        catch (err) {
+        catch (err: unknown) {
             return errorResult(err)
         }
     })
@@ -116,7 +116,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
                 const scene = (await sketchbook.read(ref, "excalidraw")).toString("utf8")
                 return { content: [ await image(ref), { type: "text" as const, text: scene } ] }
             }
-            catch (err) {
+            catch (err: unknown) {
                 return errorResult(err)
             }
         })

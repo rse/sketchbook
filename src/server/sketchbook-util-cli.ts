@@ -16,7 +16,7 @@ export const parseInteger = (min: number, max: number) => (value: string): numbe
 
 /*  parse a service option value: "local" or an HTTP(S) base URL  */
 export const parseService = (value: string): string => {
-    if (value !== "local" && !(URL.canParse(value) && /^https?:$/.test(new URL(value).protocol)))
+    if (value !== "local" && !/^https?:$/.test(URL.parse(value)?.protocol ?? ""))
         throw new InvalidArgumentError("expected \"local\" or \"http[s]://<server>[:<port>][/<path>]\"")
     return value
 }

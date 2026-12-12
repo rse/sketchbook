@@ -19,6 +19,9 @@ import type { SketchbookRef }         from "./sketchbook-api-url.js"
 const BLANK_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC", "base64")
 
+/*  the signature of a PNG file  */
+const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
+
 /*  the error of a store operation, classified for its callers  */
 export class SketchBookError extends Error {
     constructor (readonly kind: "invalid" | "missing" | "conflict", message: string) {
@@ -67,6 +70,14 @@ const writeAtomic = async (file: string, data: string | Buffer): Promise<void> =
         await fs.promises.rm(tmp, { force: true })
         throw err
     }
+}
+
+/*  rename a file, tolerating a missing one (e.g. a page without its rendering)  */
+const renameExisting = async (src: string, dst: string): Promise<void> => {
+    await fs.promises.rename(src, dst).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== "ENOENT")
+            throw err
+    })
 }
 
 /*  the store of the books: each book is the directory "<scope-dir>/books/<book>/",
@@ -184,10 +195,10 @@ export class SketchBookStore extends EventEmitter {
             .filter((move) => move.src !== move.dst)
         for (const move of moves)
             for (const ext of EXTS)
-                await fs.promises.rename(path.join(dir, `${move.src}.${ext}`), path.join(dir, `.relayout-${move.src}.${ext}`))
+                await renameExisting(path.join(dir, `${move.src}.${ext}`), path.join(dir, `.relayout-${move.src}.${ext}`))
         for (const move of moves)
             for (const ext of EXTS)
-                await fs.promises.rename(path.join(dir, `.relayout-${move.src}.${ext}`), path.join(dir, `${move.dst}.${ext}`))
+                await renameExisting(path.join(dir, `.relayout-${move.src}.${ext}`), path.join(dir, `${move.dst}.${ext}`))
         return pages
     }
 
@@ -247,7 +258,7 @@ export class SketchBookStore extends EventEmitter {
         }
         if ((scene as { type?: unknown } | null)?.type !== "excalidraw")
             throw new SketchBookError("invalid", "invalid Excalidraw JSON")
-        if (!png.subarray(0, 8).equals(BLANK_PNG.subarray(0, 8)))
+        if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
             throw new SketchBookError("invalid", "invalid PNG")
         if (ref.page === undefined && ref.alias === undefined)
             throw new SketchBookError("invalid", "page or alias required")
@@ -256,9 +267,7 @@ export class SketchBookStore extends EventEmitter {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const pages = await this.scan(dir) ?? []
-            let page = ref.page !== undefined ?
-                pages.find((p) => p.page === ref.page) :
-                pages.find((p) => p.alias === ref.alias)
+            let page = pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
             const create = page === undefined
             if (page === undefined) {
                 if (ref.page !== undefined && ref.page === pages.length + 1)
@@ -278,14 +287,14 @@ export class SketchBookStore extends EventEmitter {
         })
     }
 
-    /*  delete a page, renumbering all pages after it (where the last page is kept)  */
+    /*  delete a page, renumbering all pages after it (where the only page of a book is kept)  */
     async deletePage (ref: SketchbookRef): Promise<void> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const pages = await this.scanExisting(ref, dir)
             const page  = this.find(ref, pages)
             if (pages.length === 1)
-                throw new SketchBookError("conflict", "the last page of a book cannot be deleted")
+                throw new SketchBookError("conflict", "the only page of a book cannot be deleted")
             for (const ext of EXTS)
                 await fs.promises.rm(path.join(dir, `${baseName(page)}.${ext}`), { force: true })
             const rest = pages.filter((p) => p !== page)

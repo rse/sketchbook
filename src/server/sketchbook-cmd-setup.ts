@@ -142,7 +142,7 @@ const scopeArgs = (tool: SetupTool, scope: SetupScope): string[] =>
 /*  detect the scope of an existing plugin installation (Claude Code only), by probing
     the settings files from the strongest scope on for the plugin under "enabledPlugins"
     (enabled or disabled), falling back to scope "user"  */
-export const detectPluginScope = async (tool: SetupTool): Promise<SetupScope> => {
+const detectPluginScope = async (tool: SetupTool): Promise<SetupScope> => {
     if (tool !== "claude")
         return "user"
     const files: Record<SetupScope, string> = {
@@ -398,12 +398,9 @@ export class SketchbookCmdSetup {
     /*  report the plugin registrations in an agent tool and the state of the backing service  */
     static async status (tool: SetupTool): Promise<string> {
         await ensureTool(toolSpecs[tool].cli)
-        const rows    = [] as string[][]
         const plugins = await pluginStatus(tool)
-        if (plugins.length === 0)
-            rows.push([ "PLUGIN", chalk.bold(PLUGIN), "(n/a)", "not installed" ])
-        for (const plugin of plugins)
-            rows.push([ "PLUGIN", chalk.bold(PLUGIN), plugin.scope, plugin.status ])
+        const rows    = (plugins.length > 0 ? plugins : [ { scope: "(n/a)", status: "not installed" } ])
+            .map((plugin) => [ "PLUGIN", chalk.bold(PLUGIN), plugin.scope, plugin.status ])
         const state = await SketchbookCmdService.status({ addr: SERVICE_ADDR, port: SERVICE_PORT })
         rows.push([ "SERVICE", chalk.bold(`${SERVICE_ADDR}:${SERVICE_PORT}`), "(n/a)",
             state === true ? "running" : state === false ? "occupied by foreign service" : "not running" ])
