@@ -65,14 +65,14 @@ const color = (ramp: Ramp, step: number): string =>
     ramps[ramp][step - 1]
 
 /*  the Excalidraw palette of 4 grey colors, the accent color, and the signal color,
-    at the steps of the grey ramp and the step of the accent and signal ramps  */
-const palette = (greys: readonly [ number, number, number, number ], step: number): Record<string, string> => ({
+    at the steps of the grey ramp and the steps of the accent and signal ramps  */
+const palette = (greys: readonly [ number, number, number, number ], accent: number, signal: number): Record<string, string> => ({
     grey1:  color("grey", greys[0]),
     grey2:  color("grey", greys[1]),
     grey3:  color("grey", greys[2]),
     grey4:  color("grey", greys[3]),
-    accent: color("accent", step),
-    signal: color("signal", step)
+    accent: color("accent", accent),
+    signal: color("signal", signal)
 })
 
 /*  provide the ramps as the Excalidraw palettes: dark colors for the strokes and light colors
@@ -80,8 +80,8 @@ const palette = (greys: readonly [ number, number, number, number ], step: numbe
     renders its dark theme by inverting the colors of the canvas, which maps them onto the dark
     theme on its own (and keeps the PNG renderings of both alike)  */
 export const applyPalette = (): void => {
-    const stroke     = palette([ 12, 20, 28, 30 ], 16)
-    const background = palette([ 32, 30, 28, 12 ], 28)
+    const stroke     = palette([ 12, 20, 28, 30 ], 16, 20)
+    const background = palette([ 32, 30, 28, 12 ], 28, 28)
     window.SKETCHBOOK_PALETTE = {
         elementStroke: {
             palette: stroke,

@@ -24,15 +24,36 @@ import type { Theme }                            from "./sketchbook-theme"
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 2000
 
+/*  the maximum width or height in pixels of the local preview of the current page in its tile  */
+const PREVIEW_SIZE = 400
+
+/*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
+const QR_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
+        <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
+    </svg>
+)
+const SUN_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z" />
+    </svg>
+)
+const MOON_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+)
+
 /*  the custom type of a dragged page tile  */
 const DRAG_TYPE = "application/x-sketchbook-page"
 
 /*  the export of a scene into a PNG (typed here, as its declaration does not resolve)  */
 const exportPng = exportToBlob as (opts: {
-    elements: readonly NonDeletedExcalidrawElement[]
-    appState: Partial<AppState>
-    files:    BinaryFiles
-    mimeType: string
+    elements:          readonly NonDeletedExcalidrawElement[]
+    appState:          Partial<AppState>
+    files:             BinaryFiles
+    mimeType:          string
+    maxWidthOrHeight?: number
 }) => Promise<Blob>
 
 /*  render a blank white PNG, as Excalidraw cannot export an empty scene  */
@@ -75,7 +96,8 @@ export const App = () => {
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
         a local edit is pending, the number of creations, deletions, and moves of pages caused
-        by this client (which it already followed itself), and the queue of the change events  */
+        by this client (which it already followed itself), the queue of the change events, and
+        whether a local preview is rendering or, after that, has to be rendered again  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -85,6 +107,8 @@ export const App = () => {
     const dirty      = useRef(false)
     const local      = useRef(0)
     const queue      = useRef(Promise.resolve())
+    const previewing = useRef(false)
+    const repreview  = useRef(false)
 
     /*  run an action, reporting its failure  */
     const run = (action: () => Promise<void>): void => {
@@ -93,8 +117,11 @@ export const App = () => {
         })
     }
 
-    /*  refresh the tiles of some or all pages  */
+    /*  refresh the tiles of some or all pages, except the one of the current page
+        while a local edit is pending, as its local preview is newer then  */
     const refreshTiles = async (list: Page[]): Promise<void> => {
+        if (dirty.current)
+            list = list.filter((p) => p.page !== currentRef.current)
         const urls = await Promise.all(list.map(async (p) => [ p.page, URL.createObjectURL(await api.png(p.page)) ] as const))
         setTiles((old) => {
             /*  keep only the tiles of existing pages, releasing those of pages gone meanwhile  */
@@ -161,13 +188,56 @@ export const App = () => {
         }
     }
 
-    /*  track the changes of the canvas, saving after the inactivity delay  */
-    const onChange = (elements: readonly ExcalidrawElement[]): void => {
+    /*  render the current canvas locally into the tile of the current page, coalescing the
+        changes during a rendering into one subsequent rendering  */
+    const preview = async (): Promise<void> => {
+        const editor = excalidraw.current
+        if (editor === null)
+            return
+        if (previewing.current) {
+            repreview.current = true
+            return
+        }
+        previewing.current = true
+        try {
+            const page     = currentRef.current
+            const elements = editor.getSceneElements()
+            const appState = editor.getAppState()
+            const files    = editor.getFiles()
+            const png      = elements.length > 0 ?
+                await exportPng({ elements, appState: { ...appState, exportBackground: true },
+                    files, mimeType: "image/png", maxWidthOrHeight: PREVIEW_SIZE }) :
+                await blankPng()
+            const url = URL.createObjectURL(png)
+            setTiles((old) => {
+                if (old[page] !== undefined)
+                    URL.revokeObjectURL(old[page])
+                return { ...old, [page]: url }
+            })
+        }
+        finally {
+            previewing.current = false
+            if (repreview.current) {
+                repreview.current = false
+                run(preview)
+            }
+        }
+    }
+
+    /*  track the changes of the canvas, previewing them instantly, saving after the inactivity
+        delay, and keep the disabled library (which Excalidraw opens through its sidebar) and the
+        disabled Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed  */
+    const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
+        if (appState.openSidebar?.name === "default" && appState.openSidebar.tab !== "search")
+            excalidraw.current?.updateScene({ appState: { openSidebar: null } })
+        if (appState.openDialog?.name === "ttd")
+            excalidraw.current?.updateScene({ appState: { openDialog: null } })
         const v = hashElementsVersion(elements)
         if (v === version.current)
             return
         version.current = v
         dirty.current   = true
+        run(preview)
         if (timer.current !== null)
             window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => { run(save) }, AUTOSAVE_DELAY)
@@ -305,7 +375,8 @@ export const App = () => {
             await refreshTiles(list)
             const info = await api.info()
             setInfo(info)
-            setQr(await QRCode.toDataURL(routeUrl(info.publicUrl, route), { margin: 1 }))
+            setQr(await QRCode.toDataURL(routeUrl(info.publicUrl, route),
+                { margin: 1, color: { dark: "#000000ff", light: "#00000000" } }))
         })
         const enqueue = (change: Change | null): void => {
             queue.current = queue.current.then(() => onEvent(change)).catch((err: unknown) => {
@@ -333,45 +404,40 @@ export const App = () => {
         }
     }, [])
 
-    /*  render the panel and the canvas  */
+    /*  close the overlay of the QR-Code also by the Escape key  */
+    useEffect(() => {
+        if (!showQr)
+            return
+        const onKey = (ev: KeyboardEvent): void => {
+            if (ev.key === "Escape")
+                setShowQr(false)
+        }
+        window.addEventListener("keydown", onKey, true)
+        return () => { window.removeEventListener("keydown", onKey, true) }
+    }, [ showQr ])
+
+    /*  switch the theme also by the shortcut of Excalidraw (Alt+Shift+D, by the physical key,
+        as Alt alters the character on macOS), which it disables itself with the theme given  */
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent): void => {
+            const target = ev.target as HTMLElement | null
+            if (target !== null && (target.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(target.tagName)))
+                return
+            if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && ev.code === "KeyD") {
+                ev.preventDefault()
+                toggleTheme()
+            }
+        }
+        window.addEventListener("keydown", onKey, true)
+        return () => { window.removeEventListener("keydown", onKey, true) }
+    }, [ theme ])
+
+    /*  render the panel, the canvas, and the overlay of the QR-Code  */
     return (
         <div className="app">
             <div className="panel">
                 <div className="info">
-                    <div className="title">
-                        <div className="book">{route.book}</div>
-                        {qr !== "" && (
-                            <button
-                                className={showQr ? "toggle active" : "toggle"}
-                                title={showQr ? "hide QR-Code" : "show QR-Code"}
-                                onClick={() => { setShowQr((old) => !old) }}
-                            >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
-                                    <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
-                                </svg>
-                            </button>
-                        )}
-                        <button
-                            className="toggle"
-                            title={theme === "dark" ? "switch to light theme" : "switch to dark theme"}
-                            onClick={toggleTheme}
-                        >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                {theme === "dark" ? (
-                                    <path d="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z" />
-                                ) : (
-                                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-                                )}
-                            </svg>
-                        </button>
-                    </div>
-                    {showQr && qr !== "" && <img className="qr" src={qr} alt="QR-Code of the book" />}
-                    {showQr && info?.loopback === true && (
-                        <div className="warning">
-                            WARNING: service listens on a loopback address only,
-                            so the QR-Code is unreachable from other devices
-                        </div>
-                    )}
+                    <div className="book">{route.book}</div>
                     {error !== "" && <div className="error">ERROR: {error}</div>}
                 </div>
                 <div className="tiles">
@@ -441,12 +507,33 @@ export const App = () => {
                         key={scene.key}
                         initialData={scene.data}
                         theme={theme}
+                        aiEnabled={false}
                         onChange={onChange}
                         excalidrawAPI={(editor) => { excalidraw.current = editor }}
+                        renderTopRightUI={() => (
+                            <div className="toggles">
+                                {qr !== "" && (
+                                    <button
+                                        className={showQr ? "dropdown-menu-button active" : "dropdown-menu-button"}
+                                        title={showQr ? "hide QR-Code" : "show QR-Code"}
+                                        onClick={() => { setShowQr((old) => !old) }}
+                                    >
+                                        {QR_ICON}
+                                    </button>
+                                )}
+                                <button
+                                    className="dropdown-menu-button"
+                                    title={theme === "dark" ? "switch to light theme" : "switch to dark theme"}
+                                    onClick={toggleTheme}
+                                >
+                                    {theme === "dark" ? SUN_ICON : MOON_ICON}
+                                </button>
+                            </div>
+                        )}
                     >
-                        {/*  the default main menu, but without the group of the Excalidraw links,
-                            without the canvas background selection, and without the theme
-                            toggle (as the theme is switched in the panel)  */}
+                        {/*  the default main menu, but without the group of the Excalidraw links and
+                            without the canvas background selection and the theme toggle (as the
+                            theme is switched at the top right of the canvas)  */}
                         <MainMenu>
                             <MainMenu.DefaultItems.LoadScene />
                             <MainMenu.DefaultItems.SaveToActiveFile />
@@ -459,6 +546,19 @@ export const App = () => {
                     </Excalidraw>
                 )}
             </div>
+            {showQr && qr !== "" && (
+                <div className="overlay" title="close QR-Code" onClick={() => { setShowQr(false) }}>
+                    <div className="qr-card">
+                        <img className="qr" src={qr} alt="QR-Code of the book" />
+                        {info?.loopback === true && (
+                            <div className="warning">
+                                WARNING: service listens on a loopback address only,
+                                so the QR-Code is unreachable from other devices
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

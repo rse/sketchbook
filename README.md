@@ -62,11 +62,12 @@ A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its ren
 (or `<n>-<alias>.excalidraw` plus `<n>-<alias>.png` with an alias), and the book directory
 holds `index.txt` with the bare total number of pages, so its change signals new pages.
 
-The rich client shows a panel with the book name on top (with an icon toggling a QR-Code of
-the book URL), preview tiles of the pages (to remove them, to rename them in place, and to
-move them by dragging and dropping a tile onto another one), and an add tab (for a new page),
-next to the Excalidraw canvas of the current page. It saves the page automatically after 2
-seconds of inactivity, and all clients of a book stay in sync (last writer wins).
+The rich client shows a panel with the book name on top, preview tiles of the pages (to
+remove them, to rename them in place, and to move them by dragging and dropping a tile onto
+another one), and an add tab (for a new page), next to the Excalidraw canvas of the current
+page, whose top right corner holds the icons toggling the light/dark theme and an overlay
+with a QR-Code of the book URL. It saves the page automatically after 2 seconds of
+inactivity, and all clients of a book stay in sync (last writer wins).
 
 Installation
 ------------
