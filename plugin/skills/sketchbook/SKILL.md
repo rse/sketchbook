@@ -11,28 +11,29 @@ description: >-
 SketchBook
 ==========
 
-The user sketches in the *rich client* (an Excalidraw editor in the browser), and you *see*
-the sketches: every page of the opened book is a rendered PNG file in its book directory.
-You never draw yourself: the SketchBook MCP tools are *read-only* towards the page content.
+The user sketches in the *rich client* (an Excalidraw editor in the browser),
+and you *see* the sketches: every page of the opened book is a rendered PNG file
+in its book directory. You never draw yourself: the SketchBook MCP tools are
+*read-only* towards the page content.
 
-A *sketchbook URI* has the syntax `sk:[//<shelf>][/<book>][#<page>|#<alias>]`, where
-the shelf is `temp` (the default: non-persistent, private to this session), `project`
-(persistent, shared by all sessions of this project), `user` (persistent, shared by all
-projects), or an explicit shelf id `T-<id>` or `P-<id>` (as in the rich client URLs), an
-omitted book is the singleton book `default`, and an all-digit fragment is a page number,
-otherwise a page alias.
+A *sketchbook URI* has the syntax `sk:[//<shelf>][/<book>][#<page>|#<alias>]`,
+where the shelf is `temp` (the default: non-persistent, private to this
+session), `project` (persistent, shared by all sessions of this project),
+`user` (persistent, shared by all projects), or an explicit shelf id `T-<id>`
+or `P-<id>` (as in the rich client URLs), an omitted book is the singleton book
+`default`, and an all-digit fragment is a page number, otherwise a page alias.
 
-The *index* `index.json` of a book lists all its pages in the form
-`{ "index": [ { "page": <N>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`,
-where the page PNG file is `<N>.png` (or `<N>-<alias>.png` with an alias) in the book
-directory (the directory of `index.json`), and `hash` is the SHA-1 hash of this file.
-It is rewritten on every change of a page, so it always reflects the current state.
+The *index* `index.json` of a book lists all its pages in the form `{ "index":
+[ { "page": <N>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`, where
+the page PNG file is `<N>.png` (or `<N>-<alias>.png` with an alias) in the book
+directory (the directory of `index.json`), and `hash` is the SHA-1 hash of this
+file. It is rewritten on every change of a page, so it always reflects the
+current state.
 
 Procedure
 ---------
 
-1.  Set <uri>$ARGUMENTS</uri>.
-    If <uri/> is empty, set <uri>sk://temp/default</uri>.
+1.  Set <uri>$ARGUMENTS</uri>. If <uri/> is empty, set <uri>sk://temp/default</uri>.
     Show the URI to the user by displaying the following output <template/>:
 
     <template>
@@ -40,56 +41,59 @@ Procedure
     </template>
 
 2.  Call the MCP tool `sketchbook_open(uri: "<uri/>")`.
-    It opens the book (creating it with an empty first page if missing) and returns a JSON text with
-    the rich client `url` and the absolute path `index` of the book's `index.json`.
-    Set <url/> to the `url` field of the returned JSON text.
-    Set <index/> to the `index` field of the returned JSON text.
-    Show the URL to the user as a clickable link by displaying the following output <template/>,
-    so they can sketch the page contents in the browser:
+
+    It opens the book (creating it with an empty first page if missing) and
+    returns a JSON text with the rich client `url` and the absolute path `index`
+    of the book's `index.json`. Set <url/> to the `url` field of the returned
+    JSON text. Set <index/> to the `index` field of the returned JSON text.
+
+    Show the URL to the user as a clickable link by displaying the following
+    output <template/>, so they can sketch the page contents in the browser:
 
     <template>
     **SketchBook**: URL ▶ <url/>
     </template>
 
-3.  Read the `index.json` file <index/> with the `Read` tool, and then read every page PNG file it lists
-    (`<N>.png` or `<N>-<alias>.png` in the directory of `index.json`) with the `Read` tool, so that
-    the index and the renderings of all pages are in your context, and remember the index as the
-    *previous state*.
+3.  Read the `index.json` file <index/> with the `Read` tool, and then read every
+    page PNG file it lists (`<N>.png` or `<N>-<alias>.png` in the directory of
+    `index.json`) with the `Read` tool, so that the index and the renderings of all
+    pages are in your context, and remember the index as the *previous state*.
 
-4.  For the remainder of the session, never trust an earlier rendering in your context, as the
-    user keeps sketching and your agent tool does not reliably report changes of these files.
-    Instead, *re-synchronize* the book whenever `index.json` was reported as changed, the user
-    refers to a page like `sk:#N` (or `sk:#<alias>`), or the user refers to the book as a whole:
+4.  For the remainder of the session, never trust an earlier rendering in your
+    context, as the user keeps sketching and your agent tool does not reliably
+    report changes of these files. Instead, *re-synchronize* the book whenever
+    `index.json` was reported as changed, the user refers to a page like `sk:#N` (or
+    `sk:#<alias>`), or the user refers to the book as a whole:
 
-    -   Read the `index.json` file again with the `Read` tool and compare its entries,
-        identified by their page PNG files, against the *previous state*.
+    -   Read the `index.json` file again with the `Read` tool and compare its
+        entries, identified by their page PNG files, against the *previous state*.
         Report the re-reading to the user by displaying the following output <template/>:
 
         <template>
         **SketchBook**: URI ▶ <uri/> (*re-synchronized*)
         </template>
 
-    -   Drop every page <n/>'s PNG file which is no longer listed from your context: disregard
-        its earlier rendering from now on.
-        Report this with the following output template:
-
-        <template>
-        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *removed*
-        </template>
-
-    -   Read every page <n/>'s PNG file which is newly listed with the `Read` tool.
-        Report this with the following output template:
+    -   Read every page <n/>'s PNG file which is newly listed with the `Read`
+        tool. Report this with the following output template:
 
         <template>
         **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *added*
         </template>
 
-    -   Read every page <n/>' PNG file whose `hash` differs from the previous state again with
-        the `Read` tool, as its earlier rendering in your context is outdated.
-        Report this with the following output template:
+    -   Read every page <n/>' PNG file whose `hash` differs from the previous
+        state again with the `Read` tool, as its earlier rendering in your context
+        is outdated. Report this with the following output template:
 
         <template>
         **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *updated*
+        </template>
+
+    -   Drop every page <n/>'s PNG file which is no longer listed from your
+        context: disregard its earlier rendering from now on. Report this with the
+        following output template:
+
+        <template>
+        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *removed*
         </template>
 
     -   Remember the just read index as the new *previous state*.
