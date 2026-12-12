@@ -1,10 +1,11 @@
 ---
 name: sketchbook
+argument-hint: "[sk:[//<shelf>][/<book>][#<page>|#<alias>]]"
 description: >-
-    Open a SketchBook book of Excalidraw pages for sketching concepts together with the user, and
-    keep the renderings of all its pages in the context. Use when the user calls "/sketchbook",
-    wants to "sketch" or "draw" an aspect, or refers to an URI starting with "sk:".
-argument-hint: "[<sketchbook-uri>]"
+    Open a SketchBook book of Excalidraw pages for sketching concepts together
+    with the user, and keep the renderings of all its pages in the context. Use
+    when the user calls "/sketchbook", wants to "sketch", "handdraw", "draw", or
+    "paint" an aspect, or refers to an URI starting with "sk:".
 ---
 
 SketchBook
