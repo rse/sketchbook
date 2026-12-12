@@ -5,13 +5,13 @@
         "email":           "rse@engelschall.com"
     },
     "metadata": {
-        "description":     "Sketch Book (SketchBook)"
+        "description":     "SketchBook - Easy Concept Sketching"
     },
     "plugins": [
         {
             "name":        "sketchbook",
             "source":      "./plugin/",
-            "description": "Sketch Book (SketchBook)"
+            "description": "SketchBook - Easy Concept Sketching"
         }
     ]
 }

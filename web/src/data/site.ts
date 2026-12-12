@@ -1,5 +1,5 @@
 /*
-**  Sketch Book (SketchBook)
+**  SketchBook - Easy Concept Sketching
 **  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
@@ -10,7 +10,7 @@
     can be overridden there through the `SITE_URL` environment variable.  */
 export const site = {
     name:        "SketchBook",
-    title:       "Sketch Book (SketchBook)",
+    title:       "SketchBook - Easy Concept Sketching",
     tagline:     "Easy Sketching Your Concepts",
     description: "The opinionated tooling of Dr. Ralf S. Engelschall for easy sketching your concepts.",
     url:         "https://sketchbook.tools",

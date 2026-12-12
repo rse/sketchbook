@@ -1,7 +1,7 @@
 
 ## About
 
-**Sketch Book (SketchBook)** is the opinionated tooling of *Dr.
+**SketchBook - Easy Concept Sketching** is the opinionated tooling of *Dr.
 Ralf S. Engelschall* for *easy sketching your concepts* -- through an
 API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
 `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are

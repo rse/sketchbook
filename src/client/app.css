@@ -1,5 +1,5 @@
 /*
-**  Sketch Book (SketchBook)
+**  SketchBook - Easy Concept Sketching
 **  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */

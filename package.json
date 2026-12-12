@@ -2,7 +2,7 @@
     "name":                                "@rse/sketchbook",
     "version":                             "0.9.0",
     "publishConfig":                       { "access": "public" },
-    "description":                         "Easy Sketching Your Concepts (API, CLI and MCP service)",
+    "description":                         "Easy Concept Sketching (API, CLI and MCP)",
     "license":                             "Apache-2.0",
     "author": {
         "name":                            "Dr. Ralf S. Engelschall",
