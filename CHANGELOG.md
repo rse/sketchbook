@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code]: Prefixed Service Command Output
+    Prefixes the status outputs of `sketchbook service {start,stop,restart,status}` with
+    `sketchbook: `, consistent with the log and error outputs.
+
 -   FEATURE [code, docs]: Default Options via Environment and Environment File
     Lets every command take default options from `SKETCHBOOK_<CMD>[_<SUBCMD>]_FLAGS`, adds `--no-*`
     negations, and loads `SKETCHBOOK_*` variables from (dotenvx) `~/.sketchbook/.env`.

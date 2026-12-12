@@ -84,8 +84,9 @@ const IDLE_TIMEOUT = 30 * 60
 const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
 
 /*  the environment variable with the default options of "service start", which "service start"
-    and "service restart" drop before starting the service detached, as their options are already
-    complete, while the service started on the fly by "open" or "mcp" still applies them  */
+    and "service restart" empty before starting the service detached (instead of removing it, which
+    would let it be reloaded from the environment file), as their options are already complete,
+    while the service started on the fly by "open" or "mcp" still applies them  */
 const START_FLAGS = flagsVar([ "service", "start" ])
 
 /*  the URL of an endpoint of the service, reached through a loopback
@@ -135,9 +136,9 @@ export class SketchbookCmdService {
                     await SketchbookCmdService.serve(opts)
                 }
                 else {
-                    Reflect.deleteProperty(process.env, START_FLAGS)
+                    process.env[START_FLAGS] = ""
                     const started = await SketchbookCmdService.start(opts)
-                    await writeStdout(`service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n`)
+                    await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n`)
                 }
             })
 
@@ -148,7 +149,7 @@ export class SketchbookCmdService {
             .addOption(portOption("TCP port of the service"))
             .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
                 const stopped = await SketchbookCmdService.stop(opts)
-                await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
+                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
             })
 
         /*  the restart command stops a running backing service and starts it detached again,
@@ -156,9 +157,9 @@ export class SketchbookCmdService {
         serviceOptions(command.command("restart")
             .description("restart the SketchBook backing service over HTTP (detached)"))
             .action(async (opts: ServiceOptions) => {
-                Reflect.deleteProperty(process.env, START_FLAGS)
+                process.env[START_FLAGS] = ""
                 const stopped = await SketchbookCmdService.restart(opts)
-                await writeStdout(`service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n`)
+                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n`)
             })
 
         /*  the status command reports whether the backing service is running
@@ -170,7 +171,7 @@ export class SketchbookCmdService {
             .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
                 const state  = await SketchbookCmdService.status(opts)
                 const status = state === true ? "running" : state === false ? "occupied by foreign service" : "not running"
-                await writeStdout(`service on ${opts.addr}:${opts.port}: ${status}\n`)
+                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${status}\n`)
                 if (state !== true)
                     process.exit(1)
             })
