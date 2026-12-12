@@ -93,6 +93,8 @@ export class PipenetTunnel {
     private closed = false
     private delay  = 1000
     private host:   string
+    private settle!: () => void
+    private first  = new Promise<void>((resolve) => { this.settle = resolve })
 
     /*  create the tunnel and start establishing it  */
     constructor (private opts: PipenetOptions) {
@@ -106,6 +108,15 @@ export class PipenetTunnel {
         return this.tunnel?.url ?? null
     }
 
+    /*  await the first establishment of the tunnel, up to a timeout
+        in milliseconds, returning whether it is established  */
+    async established (timeout: number): Promise<boolean> {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([ this.first, new Promise((resolve) => { timer = setTimeout(resolve, timeout) }) ])
+        clearTimeout(timer)
+        return this.tunnel !== null
+    }
+
     /*  close the tunnel for good  */
     close (): void {
         this.closed = true
@@ -113,6 +124,7 @@ export class PipenetTunnel {
         clearInterval(this.watchdog)
         this.tunnel?.close()
         this.tunnel = null
+        this.settle()
     }
 
     /*  drop the established tunnel (if still current) and establish a fresh one  */
@@ -159,6 +171,7 @@ export class PipenetTunnel {
             }
             this.tunnel = established
             this.delay  = 1000
+            this.settle()
 
             /*  drop the tunnel once it has no connection for 5 seconds, as pipenet loses them
                 silently (e.g., on failed re-openings) and the tunnel server then forgets it  */

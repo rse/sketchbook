@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   BUGFIX [code]: Tunnel URL on First Open of Started Service
+    Establishes the tunnel (up to 3 seconds) before the service listens, so the first `open` or
+    `sketchbook_open` of a service started on the fly already reports its tunnel URL.
+
 -   BUGFIX [code]: No Lost Tunnel Connections on Idle Service
     Re-opens tunnel connections dropped on idle timeouts, caps them at 10, and re-establishes the
     tunnel without any connection, as an idle service otherwise ended up with a 404 tunnel URL.

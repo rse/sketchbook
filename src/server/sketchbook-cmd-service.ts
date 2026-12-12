@@ -359,6 +359,16 @@ export class SketchbookCmdService {
         for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
             process.on(signal, () => { stop(`received ${signal}`).catch(() => {}) })
 
+        /*  expose the service through a self-re-establishing pipenet tunnel (where "/mcp" and "/api"
+            stay local due to their "Host" check without a token), awaiting its establishment (up to
+            3 seconds) before listening, so the first requests on the fly already learn its URL  */
+        if (opts.tunnel) {
+            tunnel = new PipenetTunnel({ server: opts.tunnelServer, name: opts.tunnelName, port: opts.port,
+                localHost: opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr,
+                localHttps: tls !== undefined })
+            await tunnel.established(3000)
+        }
+
         /*  start the service and record its process in its PID file (for "sketchbook service stop")  */
         await server.start()
         fs.mkdirSync(path.dirname(pidFile), { recursive: true })
@@ -388,13 +398,6 @@ export class SketchbookCmdService {
             }
             renew(certificate.renewAt)
         }
-
-        /*  expose the service through a self-re-establishing pipenet tunnel
-            (where "/mcp" and "/api" stay local due to their "Host" check without a token)  */
-        if (opts.tunnel)
-            tunnel = new PipenetTunnel({ server: opts.tunnelServer, name: opts.tunnelName, port: opts.port,
-                localHost: opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr,
-                localHttps: tls !== undefined })
 
         /*  stop the service after the idle timeout  */
         if (opts.timeout > 0) {
