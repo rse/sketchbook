@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Faster Autosave
+    Lets the rich client save the current page after 1 second of inactivity instead of 2 seconds,
+    so agents see the changes of a page sooner.
+
 -   BUGFIX [othr]: Re-Read Partially Reported Watch File
     Lets `/sketchbook` re-read `index.watch.json` if its reported change shows only an excerpt,
     as removed pages of a larger index are otherwise undetectable.

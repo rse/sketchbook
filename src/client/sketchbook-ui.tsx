@@ -24,7 +24,7 @@ import { applyTheme, initialTheme }              from "./sketchbook-theme"
 import type { Theme }                            from "./sketchbook-theme"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
-const AUTOSAVE_DELAY = 2000
+const AUTOSAVE_DELAY = 1000
 
 /*  the maximum width or height in pixels of the local preview of the current page in its tile  */
 const PREVIEW_SIZE = 400

@@ -86,7 +86,7 @@ the pages (to remove them, to rename them in place, and to move them by dragging
 a tile onto another one), an add tab (for a new page), and the logo at the bottom, next to the
 Excalidraw canvas of the current page, whose top right corner holds the icons toggling the
 light/dark theme and an overlay with a QR-Code of the book URL. It saves the page
-automatically after 2 seconds of inactivity, and all clients of a book stay in sync (last
+automatically after 1 second of inactivity, and all clients of a book stay in sync (last
 writer wins).
 
 Installation
