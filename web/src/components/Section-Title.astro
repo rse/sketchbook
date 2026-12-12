@@ -68,15 +68,8 @@ const badges = [
                 <LogoSketchBook class="mb-4 h-auto w-48 sm:w-64"/>
             </div>
 
-            {/* title */}
-            <h1 class="hero-title max-w-full text-4xl font-bold break-words sm:text-6xl md:text-7xl">
-                <span class="bg-gradient-to-b from-brand-600 to-brand-900 bg-clip-text text-transparent">
-                    Sketch
-                </span>{" "}
-                <span class="bg-gradient-to-b from-brand-300 to-brand-600 bg-clip-text text-transparent">
-                    Book
-                </span>
-            </h1>
+            {/* title (only for screen readers and search engines, as the logo shows it visually) */}
+            <h1 class="sr-only">SketchBook</h1>
 
             {/* quotes — swipeable carousel, auto-rotating, with pagination */}
             <Swiper
@@ -144,8 +137,6 @@ const badges = [
 </section>
 
 <style is:global>
-    .hero-title { letter-spacing: -0.05em; }
-
     /*  hero entrance animations:
         the hero children stagger in on load;
         the scroll-down chevron bounces.  */
