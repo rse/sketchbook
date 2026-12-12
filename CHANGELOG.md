@@ -5,6 +5,9 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [othr]: React 19
+    Upgrades the rich client from React 18.3 to React 19.3, supported by Excalidraw 0.18.
+
 -   BUGFIX [infr]: No Permissions Policy Violation of Unload Listener
     Patches the `unload` listener of Excalidraw into a `pagehide` listener during the Vite build,
     as Chrome forbids `unload` and reported a violation on each mount of the canvas.
