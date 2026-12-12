@@ -25,10 +25,12 @@ export interface Certificate {
     renewAt: Date
 }
 
-/*  the non-public IP address ranges: wildcard, loopback, private, and link-local  */
+/*  the non-public IP address ranges: wildcard, loopback, private, shared, link-local, multicast, and reserved  */
 const nonPublic = new net.BlockList()
-for (const subnet of [ "0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
-    "192.168.0.0/16", "::/128", "::1/128", "fc00::/7", "fe80::/10" ]) {
+for (const subnet of [
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+    "192.168.0.0/16", "224.0.0.0/4", "240.0.0.0/4", "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8"
+]) {
     const [ network, prefix ] = subnet.split("/")
     nonPublic.addSubnet(network, Number(prefix), network.includes(":") ? "ipv6" : "ipv4")
 }
@@ -53,10 +55,15 @@ export const acme = async (addr: string, domains: string[]): Promise<Certificate
     const cacheFile = path.join(CACHE_DIR, `${addr.replaceAll(":", "_")}.json`)
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 })
     if (fs.existsSync(cacheFile)) {
-        const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { names: string[], cert: string, key: string }
-        const certificate = certificateOf(cached.cert, cached.key)
-        if (cached.names.join(",") === names.join(",") && Date.now() < certificate.renewAt.getTime())
-            return certificate
+        try {
+            const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { names: string[], cert: string, key: string }
+            const certificate = certificateOf(cached.cert, cached.key)
+            if (cached.names.join(",") === names.join(",") && Date.now() < certificate.renewAt.getTime())
+                return certificate
+        }
+        catch (_err: unknown) {
+            /*  ignore a corrupt cache file, as it is replaced by a freshly issued certificate  */
+        }
     }
 
     /*  register (or re-use) the ACME account of the cached account key  */

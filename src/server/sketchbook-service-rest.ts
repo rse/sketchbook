@@ -7,12 +7,14 @@
 import type Hapi                         from "@hapi/hapi"
 
 import { SCOPES }                        from "../common/sketchbook-common.js"
-import type { Scope, Page, Change }      from "../common/sketchbook-common.js"
+import type { Scope, Page, Change,
+    Info }                               from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage }                     from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
+import { errorMessage }                  from "./sketchbook-util-log.js"
 
 /*  the HTTP status codes of the store errors  */
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
@@ -60,7 +62,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             return page !== undefined ? { ...ref, ...parsePage(page) } : ref
         }
         catch (err: unknown) {
-            throw new SketchBookError("invalid", err instanceof Error ? err.message : String(err))
+            throw new SketchBookError("invalid", errorMessage(err))
         }
     }
 
@@ -73,7 +75,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             const url  = ctx.publicUrl()
             const host = new URL(url).hostname
             return { projectDir: project ?? ctx.projectDir, publicUrl: url,
-                loopback: /^127\./.test(host) || host === "[::1]" || host === "localhost" }
+                loopback: /^127\./.test(host) || host === "[::1]" || host === "localhost" } satisfies Info
         })
     })
 
@@ -147,14 +149,14 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 || (body.page !== undefined && typeof body.page !== "number")
                 || (body.alias === undefined && body.page === undefined))
                 throw new SketchBookError("invalid", "expected { alias?: <string> | null, page?: <number> }")
-            let ref    = refOf(request, request.params.page as string)
-            let result = null as Page | null
+            let ref                 = refOf(request, request.params.page as string)
+            let result: Page | null = null
             if (body.alias !== undefined) {
-                result = await sketchbook.rename(ref, body.alias as string | null)
+                result = await sketchbook.rename(ref, body.alias)
                 ref    = { ...ref, page: result.page, alias: undefined }
             }
             if (body.page !== undefined)
-                result = await sketchbook.move(ref, body.page as number)
+                result = await sketchbook.move(ref, body.page)
             return result !== null ? pageOf(result) : null
         })
     })

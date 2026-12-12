@@ -50,13 +50,13 @@ export class SketchbookCmdOpen {
         report: (link: string) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
         const session = sessionId()
-        const project = projectDirOf(process.cwd())
+        const project = local ? projectDirOf(process.cwd()) : null
         const ref     = { ...parseSketchbookUrl(url ?? "sketchbook:", project !== null ? "project" : "user"), session }
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
         const base    = local ? serviceUrl(opts, "/").href : `${opts.service.replace(/\/+$/, "")}/`
         const headers: Record<string, string> = { "Sketchbook-Session": session }
-        if (local && project !== null)
+        if (project !== null)
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`

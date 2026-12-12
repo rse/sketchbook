@@ -19,10 +19,6 @@ const levels = [
 /*  name of a supported log level  */
 export type LogLevel = typeof levels[number]["name"]
 
-/*  check whether an arbitrary string is a valid log level  */
-export const isLogLevel = (level: string): level is LogLevel =>
-    levels.some((l) => l.name === level)
-
 /*  render an error with its cause chain into a message
     (as e.g. I/O failures carry the underlying error only in the cause)  */
 export const errorMessage = (err: unknown): string => {
@@ -112,12 +108,13 @@ export class Log {
             this.stream.write(line)
     }
 
-    /*  close the log file stream, flushing all pending writes  */
+    /*  close the log file stream, flushing all pending writes, and fall back to stderr  */
     async close (): Promise<void> {
         if (this.stream === null)
             return
-        const stream = this.stream
-        this.stream  = null
+        const stream  = this.stream
+        this.stream   = null
+        this._logFile = "-"
         await new Promise<void>((resolve) => {
             stream.end(() => { resolve() })
         })

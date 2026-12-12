@@ -18,8 +18,8 @@ import type { Command }               from "commander"
 
 import { SketchbookCmdService,
     SERVICE_ADDR, SERVICE_PORT }      from "./sketchbook-cmd-service.js"
-import { writeStdout }                from "./sketchbook-util-cli.js"
-import { log }                        from "./sketchbook-util-log.js"
+import { writeStdout, writeStderr }   from "./sketchbook-util-cli.js"
+import { log, errorMessage }          from "./sketchbook-util-log.js"
 import { Version }                    from "./sketchbook-util-version.js"
 
 /*  the supported agent tools and their plugin installation scopes (Claude Code only)  */
@@ -87,9 +87,9 @@ const run = async (cmd: string, args: string[],
                 return
             }
             if (e.stdout)
-                process.stdout.write(e.stdout.replace(/\n?$/, "\n"))
+                await writeStdout(e.stdout.replace(/\n?$/, "\n"))
             if (e.stderr)
-                process.stderr.write(e.stderr.replace(/\n?$/, "\n"))
+                await writeStderr(e.stderr.replace(/\n?$/, "\n"))
             throw new Error(`command "${cmdline}" failed (exit code ${e.exitCode ?? -1})`, { cause: err })
         }
     }
@@ -132,7 +132,7 @@ const runNpmGlobal = async (args: string[]): Promise<void> => {
 const stopServiceQuietly = async (operation: string): Promise<void> => {
     log.write("info", `setup: ${operation}: stopping potentially running service`)
     await SketchbookCmdService.stop({ addr: SERVICE_ADDR, port: SERVICE_PORT })
-        .catch((err: unknown) => { log.write("warning", `setup: ${operation}: service not stopped: ${err instanceof Error ? err.message : String(err)}`) })
+        .catch((err: unknown) => { log.write("warning", `setup: ${operation}: service not stopped: ${errorMessage(err)}`) })
 }
 
 /*  the arguments selecting a non-default scope (Claude Code only)  */

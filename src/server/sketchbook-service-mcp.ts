@@ -57,6 +57,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         mimeType: "image/png"
     })
 
+    /*  provide the tool to open a sketchbook and render all its pages  */
     server.registerTool("sketchbook_open", {
         title:       "SketchBook Open",
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
@@ -83,6 +84,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     })
 
+    /*  provide the tool to list the pages of a sketchbook  */
     server.registerTool("sketchbook_list", {
         title:       "SketchBook List",
         description: "List the pages of a sketchbook as their positions and optional aliases.",
@@ -120,18 +122,14 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         })
     }
 
+    /*  provide the tool to determine the version  */
     server.registerTool("sketchbook_version", {
         title:       "SketchBook Version",
         description: "Determine the version of SketchBook.",
         inputSchema: {}
-    }, async () => {
-        try {
-            return { content: [ { type: "text", text: sketchbook.version() } ] }
-        }
-        catch (err) {
-            return errorResult(err)
-        }
-    })
+    }, async () => ({
+        content: [ { type: "text" as const, text: sketchbook.version() } ]
+    }))
 
     return server
 }
@@ -140,17 +138,20 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     with a fresh MCP server per request, within the session of the request (where invalid
     sessions are rejected)  */
 export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
+    /*  handle an MCP request within its session, through a fresh transport and MCP server  */
     const handler = async (request: Hapi.Request, h: Hapi.ResponseToolkit, body?: unknown) => {
         let context: { session: string, project?: string }
         try {
             context = ctx.sessionOf(request)
         }
         catch (err: unknown) {
-            return h.response({ error: err instanceof Error ? err.message : String(err) }).code(400)
+            return h.response({ error: errorMessage(err) }).code(400)
         }
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         const mcp       = buildMcpServer(ctx.sketchbook, context.session, context.project,
             { url: ctx.baseUrl(request), token: ctx.token })
+
+        /*  release the transport and the MCP server with the connection (errors are irrelevant, as it is gone)  */
         request.raw.res.on("close", () => {
             transport.close().catch(() => {})
             mcp.close().catch(() => {})
@@ -161,13 +162,15 @@ export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
         }
         catch (err: unknown) {
             log.write("error", `service: mcp: ${errorMessage(err)}`)
-            if (!request.raw.res.headersSent) {
+            if (!request.raw.res.headersSent)
                 request.raw.res.statusCode = 500
+            if (!request.raw.res.writableEnded)
                 request.raw.res.end()
-            }
         }
         return h.abandon
     }
+
+    /*  route the MCP requests (POST with a JSON payload, GET and DELETE without one)  */
     server.route({
         method:  "POST",
         path:    "/mcp",

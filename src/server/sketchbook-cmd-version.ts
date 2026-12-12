@@ -12,7 +12,7 @@ import { Version }      from "./sketchbook-util-version.js"
 
 /*  the version command of SketchBook  */
 export class SketchbookCmdVersion {
-    /*  register the CLI command "version", printing the version of SketchBook (noticing a newer one)  */
+    /*  register the CLI command "version", printing the version of SketchBook (warning about a newer one)  */
     static register (command: Command): void {
         command
             .option("-c, --check", "check the NPM registry directly for a newer version", false)
@@ -21,7 +21,7 @@ export class SketchbookCmdVersion {
             })
     }
 
-    /*  determine the current version of SketchBook, noticing a newer one in the NPM
+    /*  determine the current version of SketchBook, warning about a newer one in the NPM
         registry (from the cached background check or, if requested, a direct check)  */
     static async version (direct = false): Promise<string> {
         const current = Version.current()

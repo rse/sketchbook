@@ -16,15 +16,13 @@ import { NAME }                       from "./sketchbook-api-url.js"
 import type { SketchbookRef }         from "./sketchbook-api-url.js"
 
 /*  the rendering of an empty page (a white 1x1 PNG)  */
-export const BLANK_PNG = Buffer.from(
+const BLANK_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC", "base64")
 
 /*  the error of a store operation, classified for its callers  */
 export class SketchBookError extends Error {
-    kind: "invalid" | "missing" | "conflict"
-    constructor (kind: "invalid" | "missing" | "conflict", message: string) {
+    constructor (readonly kind: "invalid" | "missing" | "conflict", message: string) {
         super(message)
-        this.kind = kind
     }
 }
 
@@ -43,7 +41,7 @@ export interface StoreChange extends Change {
 
 /*  the files of a page, the page file pattern, and the base name of a page  */
 const EXTS      = [ "excalidraw", "png" ] as const
-const PAGE_FILE = /^(\d+)(?:-([a-z][a-z0-9_-]{0,63}))?\.excalidraw$/
+const PAGE_FILE = /^([1-9]\d*)(?:-([a-z][a-z0-9_-]{0,63}))?\.excalidraw$/
 const baseName  = (p: Page): string => p.alias !== undefined ? `${p.page}-${p.alias}` : String(p.page)
 
 /*  determine the default project directory "<git-root>/.sketchbook/" of a directory (null outside Git)  */
@@ -61,8 +59,14 @@ export const projectDirOf = (cwd: string): string | null => {
 /*  write a file atomically, through a temporary file and a rename  */
 const writeAtomic = async (file: string, data: string | Buffer): Promise<void> => {
     const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${crypto.randomBytes(6).toString("hex")}`)
-    await fs.promises.writeFile(tmp, data)
-    await fs.promises.rename(tmp, file)
+    try {
+        await fs.promises.writeFile(tmp, data)
+        await fs.promises.rename(tmp, file)
+    }
+    catch (err: unknown) {
+        await fs.promises.rm(tmp, { force: true })
+        throw err
+    }
 }
 
 /*  the store of the books: each book is the directory "<scope-dir>/books/<book>/",
@@ -73,6 +77,7 @@ export class SketchBookStore extends EventEmitter {
 
     constructor (dirs: StoreDirs) {
         super()
+        this.setMaxListeners(0)
         this.dirs = dirs
     }
 
@@ -109,7 +114,7 @@ export class SketchBookStore extends EventEmitter {
         return dir
     }
 
-    /*  serialize all mutations of a book through a promise chain per book directory  */
+    /*  serialize all accesses of a book through a promise chain per book directory  */
     private async locked<T> (dir: string, fn: () => Promise<T>): Promise<T> {
         const run  = (this.locks.get(dir) ?? Promise.resolve()).then(fn)
         const done = run.then(() => {}, () => {})
@@ -218,14 +223,16 @@ export class SketchBookStore extends EventEmitter {
     /*  list the pages of a book  */
     async listPages (ref: SketchbookRef): Promise<Page[]> {
         const dir = this.bookDir(ref)
-        return this.scanExisting(ref, dir)
+        return this.locked(dir, () => this.scanExisting(ref, dir))
     }
 
     /*  read the scene or the rendering of a page  */
     async readPage (ref: SketchbookRef, format: "excalidraw" | "png"): Promise<Buffer> {
-        const dir  = this.bookDir(ref)
-        const page = this.find(ref, await this.scanExisting(ref, dir))
-        return fs.promises.readFile(path.join(dir, `${baseName(page)}.${format}`))
+        const dir = this.bookDir(ref)
+        return this.locked(dir, async () => {
+            const page = this.find(ref, await this.scanExisting(ref, dir))
+            return fs.promises.readFile(path.join(dir, `${baseName(page)}.${format}`))
+        })
     }
 
     /*  create or update a page, where a page number one beyond the last page
@@ -242,6 +249,10 @@ export class SketchBookStore extends EventEmitter {
             throw new SketchBookError("invalid", "invalid Excalidraw JSON")
         if (!png.subarray(0, 8).equals(BLANK_PNG.subarray(0, 8)))
             throw new SketchBookError("invalid", "invalid PNG")
+        if (ref.page === undefined && ref.alias === undefined)
+            throw new SketchBookError("invalid", "page or alias required")
+        if (ref.alias !== undefined && !NAME.test(ref.alias))
+            throw new SketchBookError("invalid", `invalid page alias "${ref.alias}"`)
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const pages = await this.scan(dir) ?? []

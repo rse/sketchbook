@@ -13,6 +13,7 @@ import type { Command }                from "commander"
 
 import { SketchbookCmdService, serviceUrl,
     SERVICE_ADDR, SERVICE_PORT }         from "./sketchbook-cmd-service.js"
+import type { ServiceRef }               from "./sketchbook-cmd-service.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { sessionId }                     from "./sketchbook-service-session.js"
 import { parseInteger, parseService,
@@ -21,17 +22,8 @@ import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { TUNNEL_SERVER }                 from "./sketchbook-util-pipenet.js"
 
 /*  the options of the bridge: the service ("local" or the base URL of a remote one),
-    the IP address and TCP port of the local service, the pipenet tunnel options
-    passed through to a started local service, and the optional token of the service  */
-export interface McpOptions {
-    service:      string
-    addr:         string
-    port:         number
-    tunnel:       boolean
-    tunnelServer: string
-    tunnelName?:  string
-    token?:       string
-}
+    plus the options of a local service to reach or start on the fly (incl. the token)  */
+export type McpOptions = ServiceRef & { service: string }
 
 /*  determine whether an error is caused by a refused connection  */
 const isConnRefused = (err: unknown): boolean => {
@@ -76,7 +68,7 @@ export class SketchbookCmdMcp {
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
-        const init   = { requestInit: { headers } }
+        const init = { requestInit: { headers } }
 
         /*  the connection to the service, established on demand and dropped on failure
             (typed through the initializer, as it is only assigned inside closures)  */

@@ -26,7 +26,7 @@ import { sessionResolver }               from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import { parseInteger, collect,
     tokenOption, writeStdout }           from "./sketchbook-util-cli.js"
-import { log }                           from "./sketchbook-util-log.js"
+import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { PipenetTunnel, TUNNEL_SERVER }  from "./sketchbook-util-pipenet.js"
 
 /*  the default IP address and TCP port the service listens on  */
@@ -63,7 +63,7 @@ export type ServiceRef = Pick<ServiceOptions, "addr" | "port" | "tunnel" | "tunn
 const IDLE_TIMEOUT = 30 * 60
 
 /*  the environment variable marking the detached "sketchbook service start" to serve itself  */
-export const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
+const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
 
 /*  the URL of an endpoint of the service, reached through a loopback
     address when the service listens on all interfaces  */
@@ -158,7 +158,7 @@ export class SketchbookCmdService {
         if (opts.letsencrypt && opts.tlsCert !== undefined)
             throw new Error("Let's Encrypt excludes TLS certificate and key")
         if (opts.letsencrypt && opts.port === 80)
-            throw new Error("Let's Encrypt requires port 80 for its HTTP-01 challenge")
+            throw new Error("Let's Encrypt excludes port 80, as its HTTP-01 challenge needs it")
         if (!opts.letsencrypt && opts.letsencryptDomain !== undefined)
             throw new Error("Let's Encrypt domains require Let's Encrypt")
         const domains     = opts.letsencryptDomain ?? []
@@ -244,24 +244,25 @@ export class SketchbookCmdService {
             const url = tunnel?.url()
             if (url)
                 return url.replace(/\/*$/, "/")
+            if (!wildcard)
+                return hostUrl(opts.addr)
             const external = Object.values(os.networkInterfaces()).flat()
                 .find((iface) => iface?.family === "IPv4" && !iface.internal)?.address
-            return wildcard && external !== undefined ? hostUrl(external) : wildcard ? localUrl : hostUrl(opts.addr)
+            return external !== undefined ? hostUrl(external) : localUrl
         }
 
         /*  determine the session of a request, taking the project directory of a session from
             local requests to a token-less service without an explicitly given project directory  */
         const sessionOf = sessionResolver((request) =>
-            opts.projectDir === undefined && tokenDigest === null && isLocal(request))
+            opts.projectDir === undefined && tokenDigest === null && isLocal(request)
+            && [ "127.0.0.1", "::1", "::ffff:127.0.0.1" ].includes(request.info.remoteAddress))
 
         /*  answer the probe of the service lifecycle management, identifying the service
             (outside "/api", as it has to answer without any token)  */
         server.route({
             method:  "GET",
             path:    "/probe",
-            handler: (_request, h) => {
-                return h.response({ service: "sketchbook", version: sketchbook.version() }).code(200)
-            }
+            handler: () => ({ service: "sketchbook", version: sketchbook.version() })
         })
 
         /*  serve the REST endpoints "/api" and "/api/events" (where the WebSocket
@@ -286,7 +287,7 @@ export class SketchbookCmdService {
         })
 
         /*  stop the service once (typing the tunnel through the initializer,
-            as it is only assigned inside closures), removing its PID file
+            as it is only read inside closures), removing its PID file
             only if it was not taken over by another service meanwhile  */
         const pidFile = serviceFile(opts.port, "pid")
         let stopping  = false
@@ -297,10 +298,17 @@ export class SketchbookCmdService {
             stopping = true
             log.write("info", `service: ${reason}, stopping`)
             tunnel?.close()
-            await server.stop({ timeout: 1000 }).catch(() => {})
-            fs.rmSync(tempDir, { recursive: true, force: true })
-            if (fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim() === String(process.pid))
-                fs.rmSync(pidFile, { force: true })
+            await server.stop({ timeout: 1000 }).catch((err: unknown) => {
+                log.write("warning", `service: stop failed: ${errorMessage(err)}`)
+            })
+            try {
+                fs.rmSync(tempDir, { recursive: true, force: true })
+                if (fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim() === String(process.pid))
+                    fs.rmSync(pidFile, { force: true })
+            }
+            catch (err: unknown) {
+                log.write("warning", `service: cleanup failed: ${errorMessage(err)}`)
+            }
             process.exit(0)
         }
         for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
@@ -328,7 +336,7 @@ export class SketchbookCmdService {
                         log.write("info", `service: acme: certificate renewed, valid until ${renewed.expires.toISOString()}`)
                         renew(renewed.renewAt)
                     }).catch((err: unknown) => {
-                        log.write("warning", `service: acme: renewal failed: ${err instanceof Error ? err.message : String(err)}, retrying in 1h`)
+                        log.write("warning", `service: acme: renewal failed: ${errorMessage(err)}, retrying in 1h`)
                         renew(new Date(Date.now() + 60 * 60 * 1000))
                     })
                 }, Math.max(at.getTime() - Date.now(), 0)).unref()
@@ -410,6 +418,7 @@ export class SketchbookCmdService {
         let exited = false
         let ready  = false
         child.once("exit", () => { exited = true })
+        child.once("error", () => { exited = true })
         child.on("message", (msg: unknown) => { ready ||= msg === "ready" })
 
         /*  release the child, so it outlives this process  */
@@ -422,7 +431,8 @@ export class SketchbookCmdService {
         /*  await the service, up to 5 seconds (2 minutes for issuing a Let's Encrypt
             certificate) or a final probe after the exit of the child  */
         let reason = "failed to start within timeout"
-        for (let waited = 0; waited < (opts.letsencrypt ? 120 * 1000 : 5000); waited += 100) {
+        const deadline = Date.now() + (opts.letsencrypt ? 120 * 1000 : 5000)
+        while (Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 100))
             const gone  = exited
             if (ready) {
@@ -473,7 +483,8 @@ export class SketchbookCmdService {
         process.kill(Number(pid), "SIGTERM")
 
         /*  await the service to no longer answer, up to 5 seconds  */
-        for (let waited = 0; waited < 5000; waited += 100) {
+        const deadline = Date.now() + 5000
+        while (Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 100))
             if (await SketchbookCmdService.status(opts) === null)
                 return true

@@ -4,10 +4,10 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { pipenet }      from "pipenet"
-import type { Tunnel }  from "pipenet"
+import { pipenet }           from "pipenet"
+import type { Tunnel }       from "pipenet"
 
-import { log }          from "./sketchbook-util-log.js"
+import { log, errorMessage } from "./sketchbook-util-log.js"
 
 /*  the default pipenet tunnel server  */
 export const TUNNEL_SERVER = "pipenet.dev"
@@ -63,8 +63,25 @@ export class PipenetTunnel {
     private establish (): void {
         if (this.closed)
             return
-        pipenet({ port: this.opts.port, host: this.host, subdomain: this.opts.name, localHost: this.opts.localHost,
-            localHttps: this.opts.localHttps, allowInvalidCert: this.opts.localHttps }).then((established) => {
+        pipenet({
+            port:             this.opts.port,
+            host:             this.host,
+            subdomain:        this.opts.name,
+            localHost:        this.opts.localHost,
+            localHttps:       this.opts.localHttps,
+            allowInvalidCert: this.opts.localHttps
+        }).then((established) => {
+            /*  the tunnel reports only the loss of its connection to the tunnel server, so drop it
+                and establish a fresh one (registered first, as an unhandled "error" event would crash)  */
+            established.on("error", (err: Error) => {
+                if (this.tunnel !== established)
+                    return
+                this.tunnel = null
+                established.close()
+                this.retry(`failed: ${errorMessage(err)}`)
+            })
+
+            /*  drop the tunnel if closed meanwhile, else take it over  */
             if (this.closed) {
                 established.close()
                 return
@@ -74,18 +91,8 @@ export class PipenetTunnel {
             log.write("info", `tunnel: established at ${established.url}`)
             if (this.opts.name && !(established.url ?? "").includes(`//${this.opts.name}.`))
                 log.write("warning", `tunnel: requested name "${this.opts.name}" not granted`)
-
-            /*  the tunnel reports only the loss of its connection to the
-                tunnel server, so drop it and establish a fresh one  */
-            established.on("error", (err: Error) => {
-                if (this.tunnel !== established)
-                    return
-                this.tunnel = null
-                established.close()
-                this.retry(`failed: ${err.message}`)
-            })
         }).catch((err: unknown) => {
-            this.retry(`failed: ${err instanceof Error ? err.message : String(err)}`)
+            this.retry(`failed: ${errorMessage(err)}`)
         })
     }
 }

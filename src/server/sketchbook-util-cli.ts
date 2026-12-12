@@ -41,6 +41,8 @@ const writeStream = (stream: NodeJS.WriteStream, data: Buffer | string): Promise
                 resolve()
         })
     })
+
+/*  write to stdout or stderr, awaiting the flush  */
 export const writeStdout = (data: Buffer | string): Promise<void> => writeStream(process.stdout, data)
 export const writeStderr = (data: Buffer | string): Promise<void> => writeStream(process.stderr, data)
 
