@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   BUGFIX [code]: No Stalled Requests through Tunnel under Load
+    Backs off the re-opening of tunnel connections only for unused ones, as the tunnel server drops
+    used ones right after their request, which stalled parallel requests for up to 70 seconds.
+
 -   IMPROVEMENT [othr]: ES2024 Language Level
     Raises the TypeScript target and lib of server and client from ES2022/ES2023 to ES2024,
     matching the ESLint `ecmaVersion` and the Node.js >=22.13 baseline.

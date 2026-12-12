@@ -30,18 +30,32 @@ tunnelProto._getInfo = function (this: Tunnel, body: unknown): { maxConn: number
 
 /*  throttle the (re-)opening of the connections of a pipenet tunnel, as pipenet re-opens a
     dropped one immediately (each also connecting to the local service), so a tunnel server
-    dropping them causes a storm of connections, flooding the local service: the openings are
-    spaced by a gap, doubled for every connection dropped within a second (up to 10 seconds)
-    and reset by any longer living one (FIXME: to be removed once pipenet backs off itself)  */
-interface Throttle { next: number, gap: number, opened: WeakMap<object, number>, dead: WeakSet<object> }
+    dropping them causes a storm of connections, flooding the local service: the pending openings
+    are spaced by a gap, doubled for every unused connection dropped within a second (up to 10
+    seconds) and reset by any used or longer living one, as the tunnel server drops most used
+    ones right after their request (FIXME: to be removed once pipenet backs off itself)  */
+interface Throttle {
+    pending: number, timer: ReturnType<typeof setTimeout> | null, gap: number,
+    opened: WeakMap<object, number>, dead: WeakSet<object>
+}
 const throttles   = new WeakMap<TunnelCluster, Throttle>()
 const clusterOpen = TunnelCluster.prototype.open
 const GAP_MIN     = 50
 const GAP_MAX     = 10 * 1000
+const pump = (cluster: TunnelCluster, throttle: Throttle): void => {
+    if (throttle.pending === 0) {
+        throttle.timer = null
+        return
+    }
+    throttle.pending--
+    clusterOpen.call(cluster)
+    throttle.timer = setTimeout(() => { pump(cluster, throttle) }, throttle.gap)
+    throttle.timer.unref()
+}
 TunnelCluster.prototype.open = function (this: TunnelCluster): void {
     let throttle = throttles.get(this)
     if (throttle === undefined) {
-        const state: Throttle = { next: 0, gap: GAP_MIN, opened: new WeakMap(), dead: new WeakSet() }
+        const state: Throttle = { pending: 0, timer: null, gap: GAP_MIN, opened: new WeakMap(), dead: new WeakSet() }
 
         /*  report the death of a connection exactly once, also when pipenet misses its closing
             (as on a timeout of its local connection), as else it is never re-opened
@@ -59,18 +73,17 @@ TunnelCluster.prototype.open = function (this: TunnelCluster): void {
             state.opened.set(remote, Date.now())
             remote.once("close", () => { setImmediate(() => { this.emit("dead", remote) }) })
         })
-        this.on("dead", (remote: object) => {
+        this.prependListener("dead", (remote: Socket) => {
             const opened = state.opened.get(remote)
-            state.gap = opened === undefined || Date.now() - opened < 1000 ?
+            state.gap = remote.bytesRead === 0 && (opened === undefined || Date.now() - opened < 1000) ?
                 Math.min(state.gap * 2, GAP_MAX) : GAP_MIN
         })
         throttles.set(this, state)
         throttle = state
     }
-    const now   = Date.now()
-    const delay = Math.max(0, throttle.next - now)
-    throttle.next = now + delay + throttle.gap
-    setTimeout(() => { clusterOpen.call(this) }, delay).unref()
+    throttle.pending++
+    if (throttle.timer === null)
+        pump(this, throttle)
 }
 
 /*  the options of a tunnel: the tunnel server (host name or URL), the requested
