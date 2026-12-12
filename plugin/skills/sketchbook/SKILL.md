@@ -22,6 +22,7 @@ session), `project` (persistent, shared by all sessions of this project),
 `user` (persistent, shared by all projects), or an explicit shelf id `T-<id>`
 or `P-<id>` (as in the rich client URLs), an omitted book is the singleton book
 `default`, and an all-digit fragment is a page number, otherwise a page alias.
+Its canonical form is `sk://<shelf>/<book>[#<page>|#<alias>]`.
 
 The *index* `index.json` of a book lists all its pages in the form `{ "index":
 [ { "page": <N>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`, where
@@ -34,30 +35,28 @@ Your agent tool reports changes of a file only if you have written it yourself
 before. Hence, the book directory also holds the *watch file*
 `index.watch.json`, an identical copy of `index.json`, which is rewritten
 together with it, and which you *arm* by reading it with the `Read` tool and
-then writing back its unchanged content with the `Write` tool. Never write
-`index.json` or any page file.
+then writing back its unchanged content with the `Write` tool, once only, as
+it stays armed afterwards. Never write `index.json` or any page file.
 
 Procedure
 ---------
 
-1.  Set <uri>$ARGUMENTS</uri>. If <uri/> is empty, set <uri>sk://temp/default</uri>.
-    Show the URI to the user by displaying the following output <template/>:
+1.  Set <arg>$ARGUMENTS</arg>. If <arg/> is empty, set <arg>sk://temp/default</arg>.
+
+2.  Call the MCP tool `sketchbook_open(uri: "<arg/>")`.
+
+    It accepts the short forms `<book>`, `<shelf>/<book>`, `//<shelf>`, and
+    `#<page>` (without `sk:`), opens the book (creating it with an empty first page
+    if missing), and returns a JSON text with the canonical sketchbook `uri`
+    (`sk://<shelf>/<book>[#<page>|#<alias>]`), the rich client `url`, and the
+    absolute path `index` of the book's `index.json`. Set <uri/>, <url/>, and
+    <index/> to the `uri`, `url`, and `index` fields of the returned JSON text.
+
+    Show the URI and the URL (as a clickable link) to the user by displaying the
+    following output <template/>, so they can sketch the page contents in the browser:
 
     <template>
     **SketchBook**: URI ▶ <uri/>
-    </template>
-
-2.  Call the MCP tool `sketchbook_open(uri: "<uri/>")`.
-
-    It opens the book (creating it with an empty first page if missing) and
-    returns a JSON text with the rich client `url` and the absolute path `index`
-    of the book's `index.json`. Set <url/> to the `url` field of the returned
-    JSON text. Set <index/> to the `index` field of the returned JSON text.
-
-    Show the URL to the user as a clickable link by displaying the following
-    output <template/>, so they can sketch the page contents in the browser:
-
-    <template>
     **SketchBook**: URL ▶ <url/>
     </template>
 
@@ -74,8 +73,9 @@ Procedure
     book as a whole:
 
     -   Take the current index from the reported change of `index.watch.json`. Only if
-        no change was reported since you last armed it, read `index.watch.json` again
-        with the `Read` tool. Compare its entries, identified by their page PNG files,
+        no change was reported since you last read it, or the reported change does not
+        show its whole content (from line 1 to the closing `}`), read `index.watch.json`
+        again with the `Read` tool. Compare its entries, identified by their page PNG files,
         against the *previous state*.
         Report the re-reading to the user by displaying the following output <template/>:
 
@@ -106,7 +106,7 @@ Procedure
         **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *removed*
         </template>
 
-    -   Remember the just read index as the new *previous state*, and arm the
-        watch file `index.watch.json` again.
+    -   Remember the just read index as the new *previous state*. Do not arm the
+        watch file `index.watch.json` again: arming it once in step 3 suffices.
 
     Do not output anything else related to this SketchBook processing.

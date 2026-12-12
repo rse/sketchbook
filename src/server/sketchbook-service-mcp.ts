@@ -13,7 +13,8 @@ import { z }                             from "zod"
 
 import { DEFAULT_SHELF }                 from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
-import { parseSketchbookUrl }            from "./sketchbook-api-url.js"
+import { parseSketchbookUrl,
+    formatSketchbookUri }                from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import { clientUrl }                     from "./sketchbook-service-session.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
@@ -47,11 +48,12 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     client: { url: string, token?: string }): McpServer => {
     const server = new McpServer({ name: "sketchbook", version: Version.current() })
 
-    /*  resolve a sketchbook URI (default: the singleton book of the shelf "temp"), where a shelf
-        keyword is resolved relative to the session and its project directory  */
-    const resolve = async (uri: string | undefined): Promise<SketchbookRef> => {
-        const ref = parseSketchbookUrl(uri ?? "sk:", DEFAULT_SHELF)
-        return { ...ref, shelf: await sketchbook.shelf(ref.shelf, { session, project }) }
+    /*  resolve a sketchbook URI (default: the singleton book of the shelf "temp") into its
+        canonical form and its reference, where a shelf keyword is resolved relative to the
+        session and its project directory  */
+    const resolve = async (uri: string | undefined): Promise<{ uri: string, ref: SketchbookRef }> => {
+        const ref = parseSketchbookUrl(uri ?? "", DEFAULT_SHELF)
+        return { uri: formatSketchbookUri(ref), ref: { ...ref, shelf: await sketchbook.shelf(ref.shelf, { session, project }) } }
     }
 
     /*  render a page rendering into an image content  */
@@ -65,18 +67,20 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     server.registerTool("sketchbook_open", {
         title:       "SketchBook Open",
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
-            "and return its rich client URL, the absolute path of its \"index.json\" (pages with hashes), " +
-            "and its explicit shelf id and book name.",
+            "and return its canonical sketchbook URI, its rich client URL, the absolute path of its " +
+            "\"index.json\" (pages with hashes), and its explicit shelf id and book name.",
         inputSchema: {
-            uri: z.string().optional().describe("sketchbook URI \"sk:[//<shelf>][/<book>]\", where <shelf> is " +
+            uri: z.string().optional().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", where <shelf> is " +
                 "\"temp\" (this session), \"project\" (this project), \"user\", or an explicit id \"T-<id>\" or \"P-<id>\" " +
-                "(default: \"sk:\", i.e., book \"default\" of shelf \"temp\")")
+                "(default: \"sk://temp/default\")")
         }
-    }, async ({ uri }) => {
+    }, async (args) => {
         try {
-            const ref  = await resolve(uri)
+            const { uri, ref } = await resolve(args.uri)
             const book = await sketchbook.open(ref)
             const info = {
+                uri,
                 url:   clientUrl(client.url, { ...ref, page: undefined, alias: undefined }, client.token),
                 index: path.join(book.dir, "index.json"),
                 shelf: ref.shelf,
@@ -99,7 +103,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             }
         }, async ({ uri }) => {
             try {
-                const ref   = await resolve(uri)
+                const { ref } = await resolve(uri)
                 const scene = (await sketchbook.read(ref, "excalidraw")).toString("utf8")
                 return { content: [ await image(ref), { type: "text" as const, text: scene } ] }
             }

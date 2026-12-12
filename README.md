@@ -53,6 +53,11 @@ are unique per book. Pages are *positions*: deleting or moving a page renumbers 
 it, so only aliases are stable references. A book always has at least one page, as opening a
 missing or empty book creates an empty page `1`.
 
+The canonical form of a sketchbook URI is `sk://<shelf>/<book>[#<page>|#<alias>]`. The `sk:`
+prefix is optional, and the unambiguous short forms `<book>`, `<shelf>/<book>`, `//<shelf>`, and
+`#<page>` are accepted, too: e.g., `foo` is `sk://temp/foo`, `user/foo` is `sk://user/foo`,
+`//user` is `sk://user/default`, and `#1` is `sk://temp/default#1` (with default shelf `temp`).
+
 A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/`:
 
 -   `T-<id>`: a *temporary* shelf, non-persistent, one per *session* (one `sketchbook mcp`
@@ -152,8 +157,9 @@ plugin registrations and the state of the service.
 
 The `open` command opens the book `<sketchbook-uri>` (default shelf:
 `project` inside a Git working copy, else `user`) in the rich client: it reaches the service
-like the `mcp` command (starting it on the fly), prints the rich client URL, and opens it in
-the default browser unless `--no-open` is given.
+like the `mcp` command (starting it on the fly), prints the canonical sketchbook URI
+(`SketchBook: URI ▶ <uri>`) and the rich client URL (`SketchBook: URL ▶ <url>`), and opens the
+latter in the default browser unless `--no-open` is given.
 
 The `version` command prints the version of **SketchBook** and warns about a newer one in the
 NPM registry, as known from a cached background check or, with `--check`, a direct check.
@@ -252,7 +258,7 @@ Errors are reported as `400` (invalid name), `404` (missing, or unknown project 
 Tools:
 
 -   `sketchbook_open(uri?)`:
-    Open a book (default: `sk:`, i.e., the book `default` of shelf `temp`), and return
+    Open a book (default: `sk://temp/default`), and return its canonical sketchbook URI,
     its rich client URL, the path of its `index.json`, which lists its page PNG files,
     and its explicit shelf id and book name.
 

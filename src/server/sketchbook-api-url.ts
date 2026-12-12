@@ -36,19 +36,29 @@ export const parsePage = (text: string): Pick<SketchbookRef, "page" | "alias"> =
     return { alias: text }
 }
 
-/*  parse a sketchbook URI "sk:[//<shelf>][/<book>][#<page>|#<alias>]", where the
-    shelf is left unresolved, and the page is only set if given (as the caller falls back
-    to the book or its first page)  */
+/*  parse a sketchbook URI "sk:[//<shelf>][/<book>][#<page>|#<alias>]", also in its
+    unambiguous short forms (with an optional "sk:" prefix): "//<shelf>[/<book>]", "/<book>",
+    "<shelf>/<book>", and "<book>" (or an explicit shelf id), each with an optional fragment,
+    where the shelf is left unresolved, and the page is only set if given (as the caller falls
+    back to the book or its first page)  */
 export const parseSketchbookUrl = (url: string, defaultShelf: string): SketchbookRef => {
-    const m = url.match(/^sk:(?:\/\/([^/#]*))?(?:\/([^#]*))?(?:#(.*))?$/)
+    const m = url.trim().match(/^(?:sk:)?(?:\/\/([^/#:]*)(?:\/([^/#:]*))?|\/([^/#:]*)|([^/#:]+)\/([^/#:]*)|([^/#:]*))(?:#(.*))?$/i)
     if (m === null)
         throw new Error(`invalid sketchbook URI "${url}"`)
-    const shelf = m[1] || defaultShelf
-    const book  = m[2] || DEFAULT_BOOK
+
+    /*  a single segment is a book, unless it can only be an explicit shelf id  */
+    const id    = m[6] !== undefined && !NAME.test(m[6]) && SHELF_ID.test(m[6])
+    const shelf = (id ? m[6] : m[1] ?? m[4]) || defaultShelf
+    const book  = (id ? "" : m[2] ?? m[3] ?? m[5] ?? m[6]) || DEFAULT_BOOK
     if (!isShelf(shelf))
         throw new Error(`invalid sketchbook shelf "${shelf}"`)
     if (!NAME.test(book))
         throw new Error(`invalid sketchbook book name "${book}"`)
-    return { shelf, book, ...(m[3] ? parsePage(m[3]) : {}) }
+    return { shelf, book, ...(m[7] ? parsePage(m[7]) : {}) }
 }
+
+/*  format the canonical sketchbook URI "sk://<shelf>/<book>[#<page>|#<alias>]" of a reference  */
+export const formatSketchbookUri = (ref: SketchbookRef): string =>
+    `sk://${ref.shelf}/${ref.book}` +
+    (ref.page !== undefined ? `#${ref.page}` : ref.alias !== undefined ? `#${ref.alias}` : "")
 

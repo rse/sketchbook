@@ -12,7 +12,8 @@ import type { SketchbookRef }              from "./sketchbook-api-url.js"
 import { Version }                         from "./sketchbook-util-version.js"
 
 export type { Page }                       from "../common/sketchbook-common.js"
-export { parseSketchbookUrl }              from "./sketchbook-api-url.js"
+export { parseSketchbookUrl,
+    formatSketchbookUri }                  from "./sketchbook-api-url.js"
 export type { SketchbookRef }              from "./sketchbook-api-url.js"
 export type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"

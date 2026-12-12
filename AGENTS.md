@@ -43,7 +43,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         behind the API facade (shelf resolution, registry of the project shelves,
         per-book mutex, atomic writes, containment checks, `change` events)
     -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef`
-        of the API and the sketchbook URI and page designation parsers
+        of the API, the sketchbook URI parser (also of the short forms) and formatter
+        (of the canonical form), and the page designation parser
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
         over the API) with the program and the registration of its top-level
         commands `open` (opening a book in the browser), `version`, `mcp`,

@@ -5,6 +5,18 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   BUGFIX [othr]: Re-Read Partially Reported Watch File
+    Lets `/sketchbook` re-read `index.watch.json` if its reported change shows only an excerpt,
+    as removed pages of a larger index are otherwise undetectable.
+
+-   IMPROVEMENT [othr]: Arm Watch File Only Once
+    Lets `/sketchbook` write back `index.watch.json` only once, as it stays armed afterwards, and
+    so avoids overwriting a newer index with an older one during re-synchronizations.
+
+-   IMPROVEMENT [code, docs, othr]: Canonical Sketchbook URIs
+    Accepts short forms like `foo`, `shelf/book`, `//shelf`, and `#1` in `sketchbook_open` and
+    `sketchbook open`, and reports the canonical `sk://<shelf>/<book>[#<page>]` form back.
+
 -   FEATURE [code, docs]: Local Mirror of Books on Remote Services
     Lets `sketchbook mcp --service <url>` mirror `index.json` and page PNGs of opened books locally
     (kept current via `/api/events`), so `/sketchbook` sees pages of a remote service, too.

@@ -5,12 +5,13 @@
 */
 
 import open                                             from "open"
+import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
 import { SketchbookCmdService, serviceUrl,
     SERVICE_ADDR, SERVICE_PORT }                        from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
-import { parseSketchbookUrl }                           from "./sketchbook-api-url.js"
+import { parseSketchbookUrl, formatSketchbookUri }      from "./sketchbook-api-url.js"
 import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
 import { parseInteger, parseService, tokenOption,
     writeStdout }                                       from "./sketchbook-util-cli.js"
@@ -34,6 +35,7 @@ export class SketchbookCmdOpen {
     static register (command: Command): void {
         command
             .argument("[uri]", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", " +
                 "where <shelf> is \"temp\", \"project\", \"user\", or an explicit id \"T-<id>\" or \"P-<id>\"")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
@@ -41,18 +43,20 @@ export class SketchbookCmdOpen {
             .option("-p, --port <port>", "TCP port of the service", parseInteger(1, 65535), SERVICE_PORT)
             .option("--no-open", "do not open the rich client in the default browser")
             .action(async (uri: string | undefined, opts: OpenOptions) => {
-                await SketchbookCmdOpen.open(uri, opts, (link) => writeStdout(`${link}\n`))
+                await SketchbookCmdOpen.open(uri, opts, (canonical, link) =>
+                    writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}\nSketchBook: URL ▶ ${chalk.blue(link)}\n`))
             })
     }
 
     /*  open a book in the rich client (within a fresh session, bound to the project directory
         of the working directory), where the service resolves a shelf keyword into the explicit
-        shelf id of the link, reporting its link before opening it in the default browser  */
+        shelf id of the link, reporting its canonical URI and its link before opening it in the
+        default browser  */
     static async open (uri: string | undefined, opts: OpenOptions,
-        report: (link: string) => Promise<void>): Promise<void> {
+        report: (uri: string, link: string) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
-        const ref     = parseSketchbookUrl(uri ?? "sk:", project !== null ? "project" : "user")
+        const ref     = parseSketchbookUrl(uri ?? "", project !== null ? "project" : "user")
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
         const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
@@ -68,7 +72,7 @@ export class SketchbookCmdOpen {
         }
         const shelf = response.headers.get("Sketchbook-Shelf") ?? ref.shelf
         const link  = clientUrl(base, { ...ref, shelf }, opts.token)
-        await report(link)
+        await report(formatSketchbookUri(ref), link)
         if (opts.open)
             await open(link)
     }
