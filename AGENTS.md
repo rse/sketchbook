@@ -100,10 +100,11 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         `update-notifier`, cached or direct)
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
-    -   `src/client/main.tsx`: the entry, self-hosting the Excalidraw fonts
-    -   `src/client/app.tsx`: the panel (info with toggleable QR-Code, tiles, add tab)
-        and the canvas (autosave)
-    -   `src/client/api.ts`: the hash route and the access to `/api` (relative URLs only)
+    -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
+    -   `src/client/sketchbook-ui.{tsx,css}`: the panel (info with toggleable QR-Code,
+        tiles, add tab) and the canvas (autosave)
+    -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api`
+        (relative URLs only)
 -   `src/common/sketchbook-common.ts`: the information shared by server and client
     (scopes, page, change, and info types, and the empty scene)
 -   `etc/`: the build configuration

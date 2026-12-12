@@ -17,7 +17,7 @@ import QRCode                                    from "qrcode"
 
 import { EMPTY_SCENE }                           from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
-import { Api, parseRoute, routeUrl }             from "./api"
+import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 2000
