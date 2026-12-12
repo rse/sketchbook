@@ -5,6 +5,14 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   BUGFIX [infr]: No Permissions Policy Violation of Unload Listener
+    Patches the `unload` listener of Excalidraw into a `pagehide` listener during the Vite build,
+    as Chrome forbids `unload` and reported a violation on each mount of the canvas.
+
+-   CLEANUP [infr]: No Duplicate Assistant Font in Rich Client
+    Copies only the canvas fonts of Excalidraw into `dst/client/fonts/`, as its UI font Assistant
+    is already bundled through its CSS into `dst/client/assets/`.
+
 -   BUGFIX [code]: No Stalled Requests through Tunnel under Load
     Backs off the re-opening of tunnel connections only for unused ones, as the tunnel server drops
     used ones right after their request, which stalled parallel requests for up to 70 seconds.

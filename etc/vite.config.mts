@@ -16,22 +16,30 @@ const root   = fileURLToPath(new URL("../src/client/", import.meta.url))
 const outDir = fileURLToPath(new URL("../dst/client/", import.meta.url))
 const fonts  = path.join(path.dirname(createRequire(import.meta.url).resolve("@excalidraw/excalidraw")), "fonts")
 
-/*  the color pickers of Excalidraw (as it provides no option for its palettes), with their
-    top picks and palette taken from the "SKETCHBOOK_PALETTE" of the client, if set  */
-const pickers = [
+/*  the patches of Excalidraw: the color pickers (as it provides no option for its palettes),
+    with their top picks and palette taken from the "SKETCHBOOK_PALETTE" of the client, if set,
+    and its "unload" listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide"  */
+const patches = [
     {
-        type:  "elementStroke/elementBackground",
+        type:  "elementStroke/elementBackground picker",
         count: 2,
         match: /topPicks:(\s*)([\w$]+),(\s*)palette:(\s*)([\w$]+),(\s*)type:(\s*)"(elementStroke|elementBackground)"/g,
         patch: (_m: string, ...g: string[]) =>
             `topPicks:${g[0]}(window.SKETCHBOOK_PALETTE?.${g[7]}.picks ?? ${g[1]}),${g[2]}` +
             `palette:${g[3]}(window.SKETCHBOOK_PALETTE?.${g[7]}.palette ?? ${g[4]}),${g[5]}type:${g[6]}"${g[7]}"`
+    },
+    {
+        type:  "unload listener",
+        count: 1,
+        match: /\(window,(\s*)"unload"(?:\s*\/\*\s*UNLOAD\s*\*\/)?,(\s*)this\.onUnload,/g,
+        patch: (_m: string, ...g: string[]) =>
+            `(window,${g[0]}"pagehide",${g[1]}this.onUnload,`
     }
 ]
 
 /*  bundle the rich client with relative URLs only (so it works under any path prefix),
     self-host the Excalidraw fonts next to it (instead of loading them from the CDN),
-    and let the Excalidraw color pickers take over the palettes of the client  */
+    and patch Excalidraw (see above)  */
 export default defineConfig({
     root,
     base:     "./",
@@ -39,15 +47,15 @@ export default defineConfig({
     plugins:  [
         react(),
         {
-            name: "excalidraw-palette",
+            name: "excalidraw-patches",
             transform (code, id) {
                 if (!/[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/](?:dev|prod)[\\/]index\.js$/.test(id))
                     return null
-                for (const picker of pickers) {
-                    const found = code.match(picker.match)?.length ?? 0
-                    if (found !== picker.count)
-                        this.error(`excalidraw-palette: found ${found} instead of ${picker.count} ${picker.type} picker(s)`)
-                    code = code.replace(picker.match, picker.patch)
+                for (const patch of patches) {
+                    const found = code.match(patch.match)?.length ?? 0
+                    if (found !== patch.count)
+                        this.error(`excalidraw-patches: found ${found} instead of ${patch.count} ${patch.type}(s)`)
+                    code = code.replace(patch.match, patch.patch)
                 }
                 return { code, map: null }
             }
@@ -56,7 +64,11 @@ export default defineConfig({
             name:  "excalidraw-fonts",
             apply: "build",
             closeBundle () {
-                fs.cpSync(fonts, path.join(outDir, "fonts"), { recursive: true })
+                /*  copy the canvas fonts only, as the UI font "Assistant" is bundled through the CSS  */
+                fs.cpSync(fonts, path.join(outDir, "fonts"), {
+                    recursive: true,
+                    filter:    (src) => path.basename(src) !== "Assistant"
+                })
             }
         }
     ],
