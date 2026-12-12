@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   BUGFIX [code]: No Lost Tunnel Connections on Idle Service
+    Re-opens tunnel connections dropped on idle timeouts, caps them at 10, and re-establishes the
+    tunnel without any connection, as an idle service otherwise ended up with a 404 tunnel URL.
+
 -   FEATURE [code, docs, othr]: Tunnel URL in Open Results
     Lets `sketchbook open`, `sketchbook_open`, and `/sketchbook` additionally report the rich client
     URL through the tunnel of the service, while it is established.

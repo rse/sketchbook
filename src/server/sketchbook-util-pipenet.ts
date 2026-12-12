@@ -4,21 +4,36 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { pipenet,
+import type { Socket }       from "node:net"
+
+import { pipenet, Tunnel,
     TunnelCluster }          from "pipenet"
-import type { Tunnel }       from "pipenet"
 
 import { log, errorMessage } from "./sketchbook-util-log.js"
 
 /*  the default pipenet tunnel server  */
 export const TUNNEL_SERVER = "pipenet.dev"
 
+/*  cap the number of connections of a pipenet tunnel, as the tunnel server announces more
+    (100) than it accepts (16), so the surplus ones are dropped and re-opened endlessly,
+    delaying the re-opening of the regular ones in the throttling below
+    (FIXME: to be removed once pipenet gets the actual number from the tunnel server)  */
+interface TunnelInternals { _getInfo (body: unknown): { maxConn: number } }
+const tunnelProto = Tunnel.prototype as unknown as TunnelInternals
+const tunnelInfo  = tunnelProto._getInfo
+const CONN_MAX    = 10
+tunnelProto._getInfo = function (this: Tunnel, body: unknown): { maxConn: number } {
+    const info = tunnelInfo.call(this, body)
+    info.maxConn = Math.min(info.maxConn, CONN_MAX)
+    return info
+}
+
 /*  throttle the (re-)opening of the connections of a pipenet tunnel, as pipenet re-opens a
     dropped one immediately (each also connecting to the local service), so a tunnel server
     dropping them causes a storm of connections, flooding the local service: the openings are
     spaced by a gap, doubled for every connection dropped within a second (up to 10 seconds)
     and reset by any longer living one (FIXME: to be removed once pipenet backs off itself)  */
-interface Throttle { next: number, gap: number, opened: WeakMap<object, number> }
+interface Throttle { next: number, gap: number, opened: WeakMap<object, number>, dead: WeakSet<object> }
 const throttles   = new WeakMap<TunnelCluster, Throttle>()
 const clusterOpen = TunnelCluster.prototype.open
 const GAP_MIN     = 50
@@ -26,8 +41,24 @@ const GAP_MAX     = 10 * 1000
 TunnelCluster.prototype.open = function (this: TunnelCluster): void {
     let throttle = throttles.get(this)
     if (throttle === undefined) {
-        const state: Throttle = { next: 0, gap: GAP_MIN, opened: new WeakMap() }
-        this.on("open", (remote: object) => { state.opened.set(remote, Date.now()) })
+        const state: Throttle = { next: 0, gap: GAP_MIN, opened: new WeakMap(), dead: new WeakSet() }
+
+        /*  report the death of a connection exactly once, also when pipenet misses its closing
+            (as on a timeout of its local connection), as else it is never re-opened
+            (FIXME: to be removed once pipenet reports every closing itself)  */
+        const emit = this.emit.bind(this)
+        this.emit = (event: string | symbol, ...args: unknown[]): boolean => {
+            if (event === "dead") {
+                if (state.dead.has(args[0] as object))
+                    return false
+                state.dead.add(args[0] as object)
+            }
+            return emit(event, ...args)
+        }
+        this.on("open", (remote: Socket) => {
+            state.opened.set(remote, Date.now())
+            remote.once("close", () => { setImmediate(() => { this.emit("dead", remote) }) })
+        })
         this.on("dead", (remote: object) => {
             const opened = state.opened.get(remote)
             state.gap = opened === undefined || Date.now() - opened < 1000 ?
@@ -58,6 +89,7 @@ export interface PipenetOptions {
 export class PipenetTunnel {
     private tunnel: Tunnel | null = null
     private timer?: ReturnType<typeof setTimeout>
+    private watchdog?: ReturnType<typeof setInterval>
     private closed = false
     private delay  = 1000
     private host:   string
@@ -78,8 +110,19 @@ export class PipenetTunnel {
     close (): void {
         this.closed = true
         clearTimeout(this.timer)
+        clearInterval(this.watchdog)
         this.tunnel?.close()
         this.tunnel = null
+    }
+
+    /*  drop the established tunnel (if still current) and establish a fresh one  */
+    private drop (established: Tunnel, reason: string): void {
+        if (this.tunnel !== established)
+            return
+        clearInterval(this.watchdog)
+        this.tunnel = null
+        established.close()
+        this.retry(reason)
     }
 
     /*  re-establish the tunnel after the current delay, doubling it (up to 60 seconds)  */
@@ -106,11 +149,7 @@ export class PipenetTunnel {
             /*  the tunnel reports only the loss of its connection to the tunnel server, so drop it
                 and establish a fresh one (registered first, as an unhandled "error" event would crash)  */
             established.on("error", (err: Error) => {
-                if (this.tunnel !== established)
-                    return
-                this.tunnel = null
-                established.close()
-                this.retry(`failed: ${errorMessage(err)}`)
+                this.drop(established, `failed: ${errorMessage(err)}`)
             })
 
             /*  drop the tunnel if closed meanwhile, else take it over  */
@@ -120,6 +159,21 @@ export class PipenetTunnel {
             }
             this.tunnel = established
             this.delay  = 1000
+
+            /*  drop the tunnel once it has no connection for 5 seconds, as pipenet loses them
+                silently (e.g., on failed re-openings) and the tunnel server then forgets it  */
+            let live  = 0
+            let alive = Date.now()
+            established.tunnelCluster?.on("open", () => { live++ })
+            established.tunnelCluster?.on("dead", () => { live-- })
+            clearInterval(this.watchdog)
+            this.watchdog = setInterval(() => {
+                if (live > 0)
+                    alive = Date.now()
+                else if (Date.now() - alive > 5 * 1000)
+                    this.drop(established, "lost all connections")
+            }, 1000)
+            this.watchdog.unref()
             log.write("info", `tunnel: established at ${established.url}`)
             if (this.opts.name && !(established.url ?? "").includes(`//${this.opts.name}.`))
                 log.write("warning", `tunnel: requested name "${this.opts.name}" not granted`)
