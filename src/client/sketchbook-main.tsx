@@ -4,11 +4,13 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { createRoot } from "react-dom/client"
+import { createRoot }               from "react-dom/client"
 
 import "@excalidraw/excalidraw/index.css"
 import "./sketchbook-ui.styl"
-import { App }        from "./sketchbook-ui"
+import { App }                      from "./sketchbook-ui"
+import { applyRamps, applyPalette,
+    applyTheme, initialTheme }      from "./sketchbook-theme"
 
 /*  the base URL of the Excalidraw assets (fonts)  */
 declare global {
@@ -20,6 +22,12 @@ declare global {
 /*  load the Excalidraw fonts self-hosted from below the client (instead of from the CDN),
     as an absolute URL, as Excalidraw resolves relative ones against the origin only  */
 window.EXCALIDRAW_ASSET_PATH = new URL(".", window.location.href).href
+
+/*  provide the color ramps to the stylesheet and the Excalidraw palettes,
+    and activate the initial theme before the first rendering  */
+applyRamps()
+applyPalette()
+applyTheme(initialTheme())
 
 /*  render the rich client  */
 createRoot(document.getElementById("root") as HTMLElement).render(<App />)

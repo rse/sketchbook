@@ -18,6 +18,8 @@ import QRCode                                    from "qrcode"
 import { EMPTY_SCENE }                           from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
+import { applyTheme, initialTheme }              from "./sketchbook-theme"
+import type { Theme }                            from "./sketchbook-theme"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 2000
@@ -64,6 +66,7 @@ export const App = () => {
     const [ info,    setInfo    ] = useState<Info | null>(null)
     const [ qr,      setQr      ] = useState("")
     const [ showQr,  setShowQr  ] = useState(false)
+    const [ theme,   setTheme   ] = useState<Theme>(initialTheme)
     const [ error,   setError   ] = useState("")
     const [ dragged, setDragged ] = useState<number | null>(null)
     const [ target,  setTarget  ] = useState<number | null>(null)
@@ -220,6 +223,13 @@ export const App = () => {
         setCurrent(currentRef.current)
     }
 
+    /*  switch between the light and the dark theme (of both the panel and the canvas)  */
+    const toggleTheme = (): void => {
+        const next = theme === "dark" ? "light" : "dark"
+        applyTheme(next, true)
+        setTheme(next)
+    }
+
     /*  drag a tile, carrying its page and book as custom type (also across browser tabs)  */
     const onDragStart = (ev: DragEvent, page: number): void => {
         ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ scope: route.scope, session: route.session, book: route.book, page }))
@@ -341,6 +351,19 @@ export const App = () => {
                                 </svg>
                             </button>
                         )}
+                        <button
+                            className="toggle"
+                            title={theme === "dark" ? "switch to light theme" : "switch to dark theme"}
+                            onClick={toggleTheme}
+                        >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                {theme === "dark" ? (
+                                    <path d="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z" />
+                                ) : (
+                                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+                                )}
+                            </svg>
+                        </button>
                     </div>
                     {showQr && qr !== "" && <img className="qr" src={qr} alt="QR-Code of the book" />}
                     {showQr && info?.loopback === true && (
@@ -417,11 +440,13 @@ export const App = () => {
                     <Excalidraw
                         key={scene.key}
                         initialData={scene.data}
+                        theme={theme}
                         onChange={onChange}
                         excalidrawAPI={(editor) => { excalidraw.current = editor }}
                     >
-                        {/*  the default main menu, but without the group of the Excalidraw links
-                            and without the canvas background selection  */}
+                        {/*  the default main menu, but without the group of the Excalidraw links,
+                            without the canvas background selection, and without the theme
+                            toggle (as the theme is switched in the panel)  */}
                         <MainMenu>
                             <MainMenu.DefaultItems.LoadScene />
                             <MainMenu.DefaultItems.SaveToActiveFile />
@@ -430,8 +455,6 @@ export const App = () => {
                             <MainMenu.DefaultItems.SearchMenu />
                             <MainMenu.DefaultItems.Help />
                             <MainMenu.DefaultItems.ClearCanvas />
-                            <MainMenu.Separator />
-                            <MainMenu.DefaultItems.ToggleTheme />
                         </MainMenu>
                     </Excalidraw>
                 )}

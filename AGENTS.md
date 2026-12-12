@@ -101,8 +101,12 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
-    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (info with toggleable QR-Code,
-        tiles, add tab) and the canvas (autosave)
+    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (info with toggleable QR-Code and
+        theme switch, tiles, add tab) and the canvas (autosave)
+    -   `src/client/sketchbook-theme.ts`: the light and dark theme (persisted in the browser)
+        and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its
+        complement), exposed as CSS variables `--color-<ramp>-{1..32}` and as the
+        Excalidraw stroke and background palettes (`window.SKETCHBOOK_PALETTE`)
     -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api`
         (relative URLs only)
 -   `src/common/sketchbook-common.ts`: the information shared by server and client
@@ -112,7 +116,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `etc/tsconfig.json`: the TypeScript compiler configuration of
         `src/server/` and `src/common/`
     -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, copying
-        the Excalidraw fonts into `dst/client/fonts/`
+        the Excalidraw fonts into `dst/client/fonts/` and patching the Excalidraw
+        color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`
     -   `etc/eslint.mjs`: the ESLint configuration of `src/`
     -   `etc/version.mjs`: the version bumping of `package.json`,
         `plugin/{.claude-plugin,.github/plugin,.codex-plugin}/plugin.json`,
