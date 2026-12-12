@@ -7,8 +7,9 @@
 /*  the information shared between the server and the rich client  */
 
 /*  the scopes a book lives in  */
-export type Scope = "temp" | "user" | "project"
-export const SCOPES: readonly string[] = [ "temp", "user", "project" ]
+const scopes = [ "temp", "user", "project" ] as const
+export type Scope = typeof scopes[number]
+export const SCOPES: readonly string[] = scopes
 
 /*  the name of the singleton book  */
 export const DEFAULT_BOOK = "default"

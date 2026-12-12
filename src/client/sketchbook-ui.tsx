@@ -71,8 +71,8 @@ export const App = () => {
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
-        a local edit is pending, the number of renumbering changes caused by this client (which
-        it already followed itself), and the queue of the change events  */
+        a local edit is pending, the number of creations, deletions, and moves of pages caused
+        by this client (which it already followed itself), and the queue of the change events  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -94,7 +94,14 @@ export const App = () => {
     const refreshTiles = async (list: Page[]): Promise<void> => {
         const urls = await Promise.all(list.map(async (p) => [ p.page, URL.createObjectURL(await api.png(p.page)) ] as const))
         setTiles((old) => {
-            const tiles = { ...old }
+            /*  keep only the tiles of existing pages, releasing those of pages gone meanwhile  */
+            const tiles: Record<number, string> = {}
+            for (const [ page, url ] of Object.entries(old)) {
+                if (Number(page) <= pagesRef.current.length)
+                    tiles[Number(page)] = url
+                else
+                    URL.revokeObjectURL(url)
+            }
             for (const [ page, url ] of urls) {
                 if (tiles[page] !== undefined)
                     URL.revokeObjectURL(tiles[page])
@@ -133,16 +140,16 @@ export const App = () => {
         if (editor === null || !dirty.current)
             return
         dirty.current = false
-        const page     = currentRef.current
-        const elements = editor.getSceneElements()
-        const appState = editor.getAppState()
-        const files    = editor.getFiles()
-        const json     = serializeAsJSON(elements, appState, files, "local")
-        const png      = elements.length > 0 ?
-            await exportPng({ elements, appState: { ...appState, exportBackground: true }, files, mimeType: "image/png" }) :
-            await blankPng()
-        lastJson.current = json
         try {
+            const page     = currentRef.current
+            const elements = editor.getSceneElements()
+            const appState = editor.getAppState()
+            const files    = editor.getFiles()
+            const json     = serializeAsJSON(elements, appState, files, "local")
+            const png      = elements.length > 0 ?
+                await exportPng({ elements, appState: { ...appState, exportBackground: true }, files, mimeType: "image/png" }) :
+                await blankPng()
+            lastJson.current = json
             await api.save(page, json, png)
         }
         catch (err: unknown) {
@@ -253,7 +260,7 @@ export const App = () => {
     }
 
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
-        foreign renumbering of the current page, and reload a foreign change of the current page,
+        foreign deletion before or of the current page, and reload a foreign change of the current page,
         but only if no local edit is pending (otherwise the next autosave overwrites it)  */
     const onEvent = async (change: Change | null): Promise<void> => {
         const list = await refreshPages()
@@ -266,7 +273,9 @@ export const App = () => {
             currentRef.current--
             setCurrent(currentRef.current)
         }
-        if (dirty.current)
+        else if (change?.op === "delete" && change.page === currentRef.current)
+            dirty.current = false
+        if (dirty.current || currentRef.current === 0)
             return
         const page = Math.min(currentRef.current, list.length)
         const json = await api.scene(page)

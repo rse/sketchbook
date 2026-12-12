@@ -22,11 +22,11 @@ export interface Route {
 /*  parse the route from the location hash  */
 export const parseRoute = (hash: string): Route => {
     const short  = hash.match(/^#\/([^&]*)&?(.*)$/)
-    const params = new URLSearchParams(short !== null ? short[2] : hash.replace(/^#/, ""))
+    const params = new URLSearchParams(short !== null ? `book=${short[1]}&${short[2]}` : hash.replace(/^#/, ""))
     const page   = params.get("page")
     return {
         scope:   params.get("scope") ?? "temp",
-        book:    (short !== null ? decodeURIComponent(short[1]) : params.get("book")) || DEFAULT_BOOK,
+        book:    params.get("book") || DEFAULT_BOOK,
         page:    page !== null ? Number(page) : undefined,
         alias:   params.get("alias") ?? undefined,
         session: params.get("session") ?? undefined,
@@ -34,7 +34,7 @@ export const parseRoute = (hash: string): Route => {
     }
 }
 
-/*  build the client URL of the route below a base URL  */
+/*  build the client URL of the book of the route (without page and alias) below a base URL  */
 export const routeUrl = (base: string, route: Route): string => {
     const params = new URLSearchParams({ book: route.book, scope: route.scope })
     if (route.session !== undefined)
@@ -131,6 +131,8 @@ export class Api {
         let ws     = null as WebSocket | null
         let closed = false
         const connect = (): void => {
+            if (closed)
+                return
             const url = new URL("api/events", window.location.href)
             url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
             if (this.route.token !== undefined)
