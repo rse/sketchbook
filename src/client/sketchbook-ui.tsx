@@ -17,7 +17,7 @@ import QRCode                                    from "qrcode"
 
 import { EMPTY_SCENE }                           from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
-import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
+import { Api, parseRoute, routeUrl, shelfKind }  from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-theme"
 import type { Theme }                            from "./sketchbook-theme"
 
@@ -437,7 +437,10 @@ export const App = () => {
         <div className="app">
             <div className="panel">
                 <div className="info">
-                    <div className="book">{route.book}</div>
+                    <div className="book">
+                        <div className="shelf">&lt;{shelfKind(route.shelf)}&gt;</div>
+                        {route.book}
+                    </div>
                     {error !== "" && <div className="error">ERROR: {error}</div>}
                 </div>
                 <div className="tiles">

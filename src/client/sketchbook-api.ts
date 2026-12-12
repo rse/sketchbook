@@ -35,6 +35,10 @@ export const parseRoute = (hash: string): Route => {
 export const routeUrl = (base: string, route: Route): string =>
     base + clientHash(route.shelf, route.book, "1", route.token)
 
+/*  determine the kind of a shelf ("temp", "project", or "user") from its explicit id or keyword  */
+export const shelfKind = (shelf: string): string =>
+    shelf.startsWith("T-") ? "temp" : shelf.startsWith("P-") ? "project" : shelf
+
 /*  convert a blob into Base64  */
 const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader()

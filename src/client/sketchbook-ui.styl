@@ -10,17 +10,17 @@
 light-theme()
     --c-panel:         var(--color-grey-30)
     --c-panel-border:  var(--color-grey-25)
-    --c-divider:       var(--color-grey-26)
     --c-tile:          var(--color-grey-32)
     --c-tile-border:   var(--color-grey-26)
     --c-tile-filter:   none
     --c-qr-filter:     none
     --c-text:          var(--color-grey-10)
-    --c-text-strong:   var(--color-grey-6)
     --c-text-soft:     var(--color-grey-17)
     --c-add-border:    var(--color-grey-24)
     --c-accent:        var(--color-accent-12)
     --c-accent-soft:   var(--color-accent-18)
+    --c-title:         var(--c-accent)
+    --c-title-text:    #ffffff
     --c-signal:        var(--color-signal-24)
     --c-warning:       var(--color-signal-12)
     --c-error:         #cc3333
@@ -31,17 +31,17 @@ light-theme()
 dark-theme()
     --c-panel:         var(--color-grey-9)
     --c-panel-border:  var(--color-grey-5)
-    --c-divider:       var(--color-grey-12)
     --c-tile:          var(--color-grey-7)
     --c-tile-border:   var(--color-grey-13)
     --c-tile-filter:   unquote("invert(93%) hue-rotate(180deg)")
     --c-qr-filter:     unquote("invert(100%)")
     --c-text:          var(--color-grey-27)
-    --c-text-strong:   var(--color-grey-31)
     --c-text-soft:     var(--color-grey-21)
     --c-add-border:    var(--color-grey-14)
     --c-accent:        var(--color-accent-24)
     --c-accent-soft:   var(--color-accent-20)
+    --c-title:         var(--c-accent)
+    --c-title-text:    var(--color-grey-4)
     --c-signal:        var(--color-signal-20)
     --c-warning:       var(--color-signal-28)
     --c-error:         #ff6666
@@ -222,17 +222,25 @@ html, body, #root
     color:          var(--c-accent)
     cursor:         pointer
 
-/*  the info about the book  */
+/*  the info about the book, with its name as a box aligned with the tiles below it
+    (and the same gap to them as between them)  */
 .info
     flex:           0 0 auto
-    padding:        8px
-    border-bottom:  1px solid var(--c-divider)
+    padding:        8px 8px 0 8px
     text-align:     center
     font-size:      12px
     .book
+        padding:        8px 8px
+        border-radius:  6px
+        background:     var(--c-title)
         overflow-wrap:  anywhere
+        font-size:      14.4px
         font-weight:    bold
-        color:          var(--c-text-strong)
+        color:          var(--c-title-text)
+        .shelf
+            margin-bottom:  2px
+            font-size:      10px
+            font-weight:    normal
     .error
         color:          var(--c-error)
 
