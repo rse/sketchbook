@@ -32,6 +32,9 @@ const AUTOSAVE_DELAY = 1000
 /*  the maximum width or height in pixels of the local preview of the current page in its tile  */
 const PREVIEW_SIZE = 400
 
+/*  the minimum interval in milliseconds between the starts of two local previews  */
+const PREVIEW_INTERVAL = 300
+
 /*  a QR-Code of the book: the label and the base URL of its way to the service, and its image  */
 interface QrCode {
     label: string
@@ -145,8 +148,8 @@ export const Panel = (): ReactElement => {
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
         a local edit is pending, the number of creations, deletions, and moves of pages caused
         by this client (which it already followed itself), the queues of the change events and
-        of the saves, and whether a local preview is rendering or, after that, has to be
-        rendered again  */
+        of the saves, the time of the last start and the timer of a local preview, and whether
+        it is rendering or, after that, has to be rendered again  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -157,6 +160,8 @@ export const Panel = (): ReactElement => {
     const local      = useRef(0)
     const queue      = useRef(Promise.resolve())
     const saving     = useRef(Promise.resolve())
+    const previewed  = useRef(0)
+    const deferred   = useRef<number | null>(null)
     const previewing = useRef(false)
     const repreview  = useRef(false)
 
@@ -273,14 +278,40 @@ export const Panel = (): ReactElement => {
         }
     }
 
-    /*  track the changes of the canvas, previewing them instantly and saving after the inactivity delay  */
-    const onChange = (elements: readonly ExcalidrawElement[]): void => {
+    /*  schedule a local preview, at most one per interval (it renders the canvas as of its start)  */
+    const schedulePreview = (): void => {
+        if (deferred.current !== null)
+            return
+        const wait = Math.max(0, previewed.current + PREVIEW_INTERVAL - Date.now())
+        deferred.current = window.setTimeout(() => {
+            deferred.current  = null
+            previewed.current = Date.now()
+            run(preview)
+        }, wait)
+    }
+
+    /*  track the changes of the canvas, previewing them throttled and saving after the inactivity
+        delay, but during a stroke or drag of the pointer only at its end, to keep the pointer
+        events (especially those of a pen) free of the costly renderings  */
+    const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
         const v = hashElementsVersion(elements)
         if (v === version.current)
             return
+        if (appState.cursorButton === "down" || appState.newElement !== null) {
+            dirty.current = true
+            if (timer.current !== null) {
+                window.clearTimeout(timer.current)
+                timer.current = null
+            }
+            if (deferred.current !== null) {
+                window.clearTimeout(deferred.current)
+                deferred.current = null
+            }
+            return
+        }
         version.current = v
         dirty.current   = true
-        run(preview)
+        schedulePreview()
         if (timer.current !== null)
             window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => { run(save) }, AUTOSAVE_DELAY)

@@ -4,7 +4,8 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { useEffect, useRef, useState }           from "react"
+import { useCallback, useEffect, useMemo,
+    useRef, useState }                           from "react"
 import type { ReactElement }                     from "react"
 import { Excalidraw, MainMenu, exportToBlob,
     exportToSvg }                                from "@excalidraw/excalidraw"
@@ -127,7 +128,7 @@ export const Editor = (props: {
     qrAvailable:   boolean
     qrActive:      boolean
     onApi:         (editor: ExcalidrawImperativeAPI) => void
-    onChange:      (elements: readonly ExcalidrawElement[]) => void
+    onChange:      (elements: readonly ExcalidrawElement[], appState: AppState) => void
     onExport:      (format: ExportFormat) => void
     onExportBook:  () => void
     onToggleQrs:   () => void
@@ -138,6 +139,11 @@ export const Editor = (props: {
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const exportMenu = useRef<HTMLDivElement | null>(null)
     const [ exporting, setExporting ] = useState(false)
+
+    /*  the latest props, for the callbacks passed to Excalidraw, which hence stay stable,
+        so Excalidraw is not re-rendered on each re-rendering of the editor (e.g., by a preview)  */
+    const latest = useRef(props)
+    latest.current = props
 
     /*  close the open export menu by a click outside of it or by the Escape key  */
     useEffect(() => {
@@ -164,13 +170,47 @@ export const Editor = (props: {
     /*  keep the disabled library (which Excalidraw opens through its sidebar) and the disabled
         Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed,
         and pass the changes of the canvas on  */
-    const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
+    const onChange = useCallback((elements: readonly ExcalidrawElement[], appState: AppState): void => {
         if (appState.openSidebar?.name === "default" && appState.openSidebar.tab !== "search")
             excalidraw.current?.updateScene({ appState: { openSidebar: null } })
         if (appState.openDialog?.name === "ttd")
             excalidraw.current?.updateScene({ appState: { openDialog: null } })
-        props.onChange(elements)
-    }
+        latest.current.onChange(elements, appState)
+    }, [])
+
+    /*  take over the Excalidraw API  */
+    const onApi = useCallback((editor: ExcalidrawImperativeAPI): void => {
+        excalidraw.current = editor
+        latest.current.onApi(editor)
+    }, [])
+
+    /*  the QR-Code and theme toggles at the top right of the canvas  */
+    const { qrAvailable, qrActive, theme } = props
+    const renderTopRightUI = useCallback(() => (
+        <div className="toggles">
+            {qrAvailable && (
+                <button
+                    className={`dropdown-menu-button${qrActive ? " active" : ""}`}
+                    title={qrActive ? "hide QR-Codes" : "show QR-Codes"}
+                    onClick={() => { latest.current.onToggleQrs() }}
+                >
+                    {QR_ICON}
+                </button>
+            )}
+            <button
+                className="dropdown-menu-button"
+                title={theme === "dark" ? "switch to light theme" : "switch to dark theme"}
+                onClick={() => { latest.current.onToggleTheme() }}
+            >
+                {theme === "dark" ? SUN_ICON : MOON_ICON}
+            </button>
+        </div>
+    ), [ qrAvailable, qrActive, theme ])
+
+    /*  an empty main menu (instead of the default one), whose trigger is hidden, but keeps its
+        place for the export menu toggle and the clear button below (memoized, as a new child
+        element would re-render Excalidraw)  */
+    const mainMenu = useMemo(() => <MainMenu />, [])
 
     /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
         no option to disable this tool), before it reaches Excalidraw  */
@@ -199,34 +239,10 @@ export const Editor = (props: {
                     aiEnabled={false}
                     UIOptions={UI_OPTIONS}
                     onChange={onChange}
-                    excalidrawAPI={(editor) => {
-                        excalidraw.current = editor
-                        props.onApi(editor)
-                    }}
-                    renderTopRightUI={() => (
-                        <div className="toggles">
-                            {props.qrAvailable && (
-                                <button
-                                    className={`dropdown-menu-button${props.qrActive ? " active" : ""}`}
-                                    title={props.qrActive ? "hide QR-Codes" : "show QR-Codes"}
-                                    onClick={props.onToggleQrs}
-                                >
-                                    {QR_ICON}
-                                </button>
-                            )}
-                            <button
-                                className="dropdown-menu-button"
-                                title={props.theme === "dark" ? "switch to light theme" : "switch to dark theme"}
-                                onClick={props.onToggleTheme}
-                            >
-                                {props.theme === "dark" ? SUN_ICON : MOON_ICON}
-                            </button>
-                        </div>
-                    )}
+                    excalidrawAPI={onApi}
+                    renderTopRightUI={renderTopRightUI}
                 >
-                    {/*  an empty main menu (instead of the default one), whose trigger is hidden,
-                        but keeps its place for the export menu toggle and the clear button below  */}
-                    <MainMenu />
+                    {mainMenu}
                 </Excalidraw>
             )}
 

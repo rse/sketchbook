@@ -21,6 +21,10 @@ ChangeLog
     Adds a darker and a lighter variant of the accent and signal colors to the stroke and
     background palettes of the Excalidraw color pickers.
 
+-   IMPROVEMENT [code]: Reduced Drawing Latency in Rich Client
+    Defers the tile preview and autosave of a stroke or drag to its end, throttles the preview,
+    and keeps the Excalidraw props stable, so pen input is no longer delayed by re-renderings.
+
 -   BUGFIX [code, docs]: Lost Rich Client Sessions on Service Restarts
     Signs the session cookie statelessly with the token and keeps it 30 days to survive restarts,
     and asks for a fresh QR-Code or URL on a rejected ticket or session instead of "invalid token".
