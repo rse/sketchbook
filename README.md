@@ -40,13 +40,11 @@ pencil. All books live on shelfs: temporary per agent session, persistent per pr
 per user.
 
 **SketchBook** ships with a Command-Line Interface (CLI), a TypeScript Application Programming
-Interface (API), and a Model-Context-Protocol (MCP) interface &mdash; so humans, programs, and AI
-agents all reach the same functionality.
-
-A single **SketchBook** setup plugs it into *Claude Code*, *GitHub Copilot CLI*, or *OpenAI Codex
-CLI*, where the skill command `/sketchbook` opens a sketchbook and keeps its pages in the context of
-the agent. Through a tunnel and a token, even remote agents (like the *PowerPoint* *Claude* plugin)
-can join.
+Interface (API), and a Model-Context-Protocol (MCP) interface &mdash; so humans, programs, and
+AI agents all reach the same functionality. **SketchBook** plugs into *Claude Code*, *GitHub
+Copilot CLI*, or *OpenAI Codex CLI* as a skill and MCP server based plugin, where the skill command
+`/sketchbook` opens a sketchbook and keeps its pages in the context of the agent. Through a tunnel
+and a token, even remote agents (like the *PowerPoint* *Claude* plugin) can join.
 
 Sketchbooks
 -----------
@@ -72,10 +70,8 @@ A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/
 -   generated `T-<id>`: a *temporary* shelf, non-persistent, one per *session* (one `sketchbook mcp`
     bridge, one CLI invocation, or `T-REMOTE` for requests without a session, like the remote
     MCP connector), all removed when the service stops.
-
 -   generated `P-<id>`: a *project* shelf, persistent in `<git-root>/.sketchbook/` of a working copy,
     whose stable id is derived from its directory and registered in `~/.sketchbook/projects.json`.
-
 -   fixed `user`: the *user* shelf, persistent in `~/.sketchbook/`.
 
 Session and project ids are 8 upper-case letters and digits. Besides these explicit shelf ids, a
