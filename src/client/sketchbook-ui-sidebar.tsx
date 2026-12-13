@@ -17,7 +17,7 @@ import type { Theme }                            from "./sketchbook-ui-theme"
 /*  the custom type of a dragged page tile  */
 const DRAG_TYPE = "application/x-sketchbook-page"
 
-/*  the sidebar next to the editor: the logo, the info about the book (removed by its action),
+/*  the sidebar next to the editor: the logo, the info about the book,
     the page tiles (selected by a click, renamed in place, removed, and moved by drag and drop),
     the add tab, and the footer  */
 export const Sidebar = (props: {
@@ -35,7 +35,6 @@ export const Sidebar = (props: {
     onMove:       (page: number, to: number) => Promise<void>
     onRename:     (page: number, alias: string) => Promise<void>
     onRemove:     (page: Page) => void
-    onRemoveBook: () => void
 }): ReactElement => {
     /*  the page of the dragged tile, of the drop target, and of the alias in editing  */
     const [ dragged, setDragged ] = useState<number | null>(null)
@@ -106,9 +105,6 @@ export const Sidebar = (props: {
                 <div className="book">
                     <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
                     <span className="prefix">Book:</span> {props.book}
-                    <div className="actions">
-                        <button title="remove book" onClick={props.onRemoveBook}>✕</button>
-                    </div>
                 </div>
                 {props.error !== "" && <div className="error">ERROR: {props.error}</div>}
             </div>

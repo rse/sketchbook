@@ -143,7 +143,6 @@ export const Panel = (): ReactElement => {
     const [ error,    setError    ] = useState("")
     const [ removal,  setRemoval  ] = useState<Page | null>(null)
     const [ clearing, setClearing ] = useState(false)
-    const [ removing, setRemoving ] = useState(false)
     const [ gone,     setGone     ] = useState(false)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
@@ -152,7 +151,7 @@ export const Panel = (): ReactElement => {
         by this client (which it already followed itself), the queues of the change events and
         of the saves, the time of the last start and the timer of a local preview, whether
         it is rendering or, after that, has to be rendered again, and whether the book is
-        removed (or being removed by this client)  */
+        removed  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -378,7 +377,7 @@ export const Panel = (): ReactElement => {
         show(next, await api.scene(next))
     }
 
-    /*  mark the book as removed (by this or another client), dropping a pending local edit  */
+    /*  mark the book as removed (by another client), dropping a pending local edit  */
     const vanish = (): void => {
         removed.current = true
         dirty.current   = false
@@ -387,23 +386,6 @@ export const Panel = (): ReactElement => {
             timer.current = null
         }
         setGone(true)
-    }
-
-    /*  remove the entire book (after its confirmation) and go back to the dashboard,
-        where no save may follow the removal, as it would re-create the book  */
-    const removeBook = async (): Promise<void> => {
-        setRemoving(false)
-        removed.current = true
-        await saving.current.catch(() => {})
-        try {
-            await api.removeBook()
-        }
-        catch (err: unknown) {
-            removed.current = false
-            throw err
-        }
-        dirty.current = false
-        window.location.hash = "#/"
     }
 
     /*  set or (if empty) remove the alias of a page  */
@@ -600,7 +582,6 @@ export const Panel = (): ReactElement => {
                 onMove={move}
                 onRename={rename}
                 onRemove={(page) => { setRemoval(page) }}
-                onRemoveBook={() => { setRemoving(true) }}
             />
             <Editor
                 scene={scene}
@@ -622,7 +603,7 @@ export const Panel = (): ReactElement => {
             />
             {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
-            {/*  the confirmations of the removal of a page or book and of the clearing of the canvas  */}
+            {/*  the confirmations of the removal of a page and of the clearing of the canvas  */}
             {removal !== null && (
                 <ConfirmDialog
                     theme={theme}
@@ -643,17 +624,6 @@ export const Panel = (): ReactElement => {
                     onConfirm={clear}
                 >
                     This will clear the whole canvas. Are you sure?
-                </ConfirmDialog>
-            )}
-            {removing && (
-                <ConfirmDialog
-                    theme={theme}
-                    title="Remove book"
-                    onCancel={() => { setRemoving(false) }}
-                    onConfirm={() => { run(removeBook) }}
-                >
-                    This will irreversibly remove the book &quot;{route.book}&quot; with all
-                    its {pages.length} page{pages.length !== 1 ? "s" : ""}. Are you sure?
                 </ConfirmDialog>
             )}
 

@@ -148,7 +148,6 @@ actions()
     text-align:     center
     font-size:      12px
     .book
-        position:       relative
         padding:        7px
         border:         1px solid var(--c-box-border)
         border-radius:  6px
@@ -162,18 +161,6 @@ actions()
             font-size:      14.4px
         .prefix
             font-weight:    normal
-
-        /*  the action of the book (its removal), revealed like the actions of a tile
-            on hover, but permanently on devices without a real hover  */
-        .actions
-            actions()
-            top:            4px
-        @media (hover: hover)
-            &:hover .actions
-                display:        flex
-        @media (hover: none)
-            .actions
-                display:        flex
 
     /*  the error message, as a box like the book name, in error color  */
     .error

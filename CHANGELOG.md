@@ -11,7 +11,7 @@ ChangeLog
 
 -   FEATURE [code, docs]: Removal of Books
     Removes a page or an entire book via `DELETE /api/{shelf}/{book}`, `sketchbook_remove`,
-    `sketchbook remove <uri>`, and the rich client, which then blocks autosaves and drops mirrors.
+    `sketchbook remove <uri>`, and the dashboard, which then blocks autosaves and drops mirrors.
 
 -   FEATURE [code, docs, infr]: SVG and PDF Exports of Pages and Books
     Stores an SVG rendering per page, generates vector PDFs of pages and whole books on `/api`,

@@ -179,13 +179,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
         change events, theme, page and book export as download), the floating overlay of the
-        QR-Codes (direct and tunnel URL), the confirmations of a page or book removal and of a
-        canvas clearing (an own book removal returning to the dashboard), and the notice of a book
-        removed by another client (offering its re-creation)
+        QR-Codes (direct and tunnel URL), the confirmations of a page removal and of a canvas
+        clearing, and the notice of a book removed by another client (offering its re-creation)
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo leading to the
-        dashboard, info with the book removal action, tiles with drag and drop and in-place alias
-        editing, add tab, footer)
+        dashboard, info, tiles with drag and drop and in-place alias editing, add tab, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
