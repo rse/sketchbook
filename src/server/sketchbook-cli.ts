@@ -10,6 +10,7 @@ import { Command, CommanderError }     from "commander"
 import { SketchbookCmdMcp }            from "./sketchbook-cmd-mcp.js"
 import { SketchbookCmdOpen }           from "./sketchbook-cmd-open.js"
 import { SketchbookCmdExport }         from "./sketchbook-cmd-export.js"
+import { SketchbookCmdImport }         from "./sketchbook-cmd-import.js"
 import { SketchbookCmdRemove }         from "./sketchbook-cmd-remove.js"
 import { SketchbookCmdService }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdSetup }          from "./sketchbook-cmd-setup.js"
@@ -53,6 +54,8 @@ try {
         .description("open a book in the rich client"))
     SketchbookCmdExport.register(program.command("export")
         .description("export a page as PNG, SVG, or PDF, or all pages of a book as one PDF"))
+    SketchbookCmdImport.register(program.command("import")
+        .description("import an SVG or PNG file into a page, replacing its content"))
     SketchbookCmdRemove.register(program.command("remove")
         .description("remove a page, or an entire book with all its pages"))
     SketchbookCmdMcp.register(program.command("mcp")

@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+0.9.3 (2026-12-13)
+------------------
+
+-   FEATURE [code, docs]: Import of SVG and PNG Images into Pages
+    Replaces a page by an image via `POST /api/{shelf}/{book}/{page}`, `sketchbook import`, and
+    an import button in the rich client, converting SVGs into native Excalidraw shapes.
+
 0.9.2 (2026-12-13)
 ------------------
 

@@ -17,8 +17,8 @@ A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketch
 project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
 where the keywords `temp` and `project` resolve to the ones of the caller's session and its project
 directory (header `Sketchbook-Project`, unless pinned by `--project-dir`). The CLI command `open`
-opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), and `remove`
-removes a page or a book.
+opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
+replaces a page by an imported SVG or PNG image, and `remove` removes a page or a book.
 
 The MCP tools are served over HTTP by the backing service `sketchbook service start` (which
 detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
@@ -44,10 +44,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 -   `src/server/`: the TypeScript sources of the Node.js side
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
-        `open()`, `books()`, `catalog()`, `pages()`, `read()`, `index()`, `write()`, `remove()`,
-        `rename()`, `renameBook()`, `move()`, `watch()`) and the `version` constant, taken from
-        `Version.current()`, where `read()` also generates the PDF export of a page (or, without a
-        page, of the whole book), `remove()` deletes a page (or, without a page, the whole book),
+        `open()`, `books()`, `catalog()`, `pages()`, `read()`, `index()`, `write()`, `import()`,
+        `remove()`, `rename()`, `renameBook()`, `move()`, `watch()`) and the `version` constant,
+        taken from `Version.current()`, where `read()` also generates the PDF export of a page (or,
+        without a page, of the whole book), `import()` replaces a page by an SVG or PNG image,
+        `remove()` deletes a page (or, without a page, the whole book),
         `catalog()` lists all books of all shelves, and `watch()` without a book watches all books
 
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
@@ -60,7 +61,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
-        browser), `export` (exporting a page or book), `remove` (removing a page or book),
+        browser), `export` (exporting a page or book), `import` (importing an image into a page),
+        `remove` (removing a page or book),
         `version`, `mcp`,
         `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each command module
@@ -74,6 +76,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cmd-export.ts`: the export of a page as PNG, SVG, or PDF, or of all
         pages of a book as one PDF, for the `export` command (`SketchbookCmdExport.export()`),
         fetched through `/api` of a local (started on demand) or remote service into a file
+
+    -   `src/server/sketchbook-cmd-import.ts`: the import of an SVG or PNG file into a page,
+        replacing its content, for the `import` command (`SketchbookCmdImport.import()`), posted
+        raw to `/api` of a local (started on demand) or remote service
 
     -   `src/server/sketchbook-cmd-remove.ts`: the removal of a page, or of a book with all its
         pages, for the `remove` command (`SketchbookCmdRemove.remove()`), through `/api` of a local
@@ -99,7 +105,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
 
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
-        pages, thin wrapper over the API) and the WebSocket `/api/events` (change events of a book
+        pages, thin wrapper over the API, including the raw SVG or PNG import into a page via
+        `POST /api/{shelf}/{book}/{page}`) and the WebSocket `/api/events` (change events of a book
         or of all books), registered by `registerRest()`
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
@@ -162,6 +169,12 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         embedding the fonts inlined by Excalidraw, decompressed from WOFF2 via `woff2-encoder`),
         or else raster from the PNG rendering
 
+    -   `src/server/sketchbook-util-import.ts`: the import `importPage()` of an SVG or PNG file
+        into the scene of a page: a PNG as an image element, an SVG (parsed via `@xmldom/xmldom`,
+        flattened via `svgpath`) as polylines (filled outlines closed and filled, their holes with
+        the page background) and image elements, plus the PNG and SVG renderings of the scene
+        (rendered by itself, rasterized via `@resvg/resvg-js`)
+
     -   `src/server/sketchbook-util-version.ts`: the class `Version` with `current()` (from
         `package.json`) and `latest()` (NPM registry, via `update-notifier`, cached or direct)
 
@@ -179,10 +192,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
-        change events, theme, page and book export as download), the floating overlay of the
-        QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared with the dashboard),
-        the confirmations of a page removal and of a canvas
-        clearing, and the notice of a book removed by another client (offering its re-creation)
+        change events, theme, page and book export as download, image import into the page), the
+        floating overlay of the QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared
+        with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
+        import into a non-empty page, and the notice of a book removed by another client (offering
+        its re-creation)
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and back arrow
         leading to the dashboard, info, tiles with drag and drop and in-place alias editing, add tab, footer)
@@ -190,9 +204,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
         toggled by a field in the properties panel of the freedraw tool), QR-Code, and theme
-        toggles at its top right, the export menu toggle (page and book) and the clear button at
-        its top left, the Excalidraw tweaks) and the PNG and SVG renderings `render{Png,Svg}()` of
-        a scene
+        toggles at its top right, the export menu toggle (page and book), the import button (SVG
+        or PNG file picker), and the clear button at its top left, the Excalidraw tweaks) and the
+        PNG and SVG renderings `render{Png,Svg}()` of a scene
 
     -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api` (relative URLs only)
 

@@ -131,6 +131,19 @@ reaches the service like the `open` command and writes the export into `<file>` 
 `<book>[-<page>].<format>`, or stdout for `-`), printing the canonical sketchbook URI.
 
 ```bash
+$ sketchbook import [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri> <file>
+```
+
+The `import` command replaces the content of the page `#<page>` of `<sketchbook-uri>` with the
+SVG or PNG image `<file>` (`*.svg` or `*.png`), like the import button of the rich client.
+
+A PNG becomes an image element. An SVG is converted into native Excalidraw shapes: filled outlines
+become filled polylines (holes filled with the page background), strokes become polylines, and
+embedded images become image elements. It reaches the service like the `open` command and prints
+the canonical sketchbook URI.
+
+```bash
 $ sketchbook remove [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
 ```

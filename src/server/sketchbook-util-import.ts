@@ -1,0 +1,531 @@
+/*
+**  SketchBook - Easy Concept Sketching
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import * as crypto                   from "node:crypto"
+import { DOMParser }                 from "@xmldom/xmldom"
+import type { Element }              from "@xmldom/xmldom"
+import svgpath                       from "svgpath"
+import { Resvg }                     from "@resvg/resvg-js"
+
+import { SketchBookError }           from "./sketchbook-api-store.js"
+
+/*  the formats of an import  */
+export type ImportFormat = "png" | "svg"
+
+/*  a point, and an affine transformation matrix "[ a, b, c, d, e, f ]" (as in SVG)  */
+type Point  = [ number, number ]
+type Matrix = [ number, number, number, number, number, number ]
+
+/*  a color (as "#rrggbb") with its alpha  */
+interface Color {
+    hex:   string
+    alpha: number
+}
+
+/*  the inherited presentation attributes of an SVG element  */
+interface Style {
+    fill:          string
+    stroke:        string
+    strokeWidth:   number
+    fillOpacity:   number
+    strokeOpacity: number
+    opacity:       number
+    visible:       boolean
+}
+
+/*  an element and a file of an Excalidraw scene (as far as created here)  */
+type Elem = Record<string, unknown> & { type: string, x: number, y: number, width: number, height: number }
+interface FileData {
+    mimeType:      string
+    id:            string
+    dataURL:       string
+    created:       number
+    lastRetrieved: number
+}
+
+/*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
+    referenced, content), the padding of the renderings, and the background color of the page  */
+const MAX_ELEMENTS = 50000
+const PADDING      = 10
+const BACKGROUND   = "#ffffff"
+
+/*  the PNG signature, the XLink namespace, and the named colors (the most common ones)  */
+const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
+const XLINK         = "http://www.w3.org/1999/xlink"
+const NAMED: Record<string, string> = {
+    black:  "#000000", white:  "#ffffff", red:    "#ff0000", green:  "#008000",
+    blue:   "#0000ff", yellow: "#ffff00", orange: "#ffa500", purple: "#800080",
+    gray:   "#808080", grey:   "#808080", currentcolor: "#000000"
+}
+
+/*  the identity matrix, and the product of two matrices (with "m2" applied first)  */
+const IDENTITY: Matrix = [ 1, 0, 0, 1, 0, 0 ]
+const multiply = (m1: Matrix, m2: Matrix): Matrix => [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+]
+
+/*  parse a number (ignoring any unit), with a default  */
+const num = (text: string | null | undefined, def: number): number => {
+    const n = parseFloat(text ?? "")
+    return Number.isFinite(n) ? n : def
+}
+
+/*  round a coordinate to two decimals (keeping the scene and the renderings compact)  */
+const round = (n: number): number => Math.round(n * 100) / 100
+
+/*  parse an SVG "transform" attribute into a matrix  */
+const parseTransform = (text: string): Matrix => {
+    let m = IDENTITY
+    for (const [ , fn, args ] of text.matchAll(/([a-zA-Z]+)\s*\(([^)]*)\)/g)) {
+        const v = args.split(/[\s,]+/).filter((s) => s !== "").map(Number)
+        const a = (v[0] ?? 0) * Math.PI / 180
+        let t   = IDENTITY
+        if (fn === "matrix" && v.length === 6)
+            t = v as Matrix
+        else if (fn === "translate")
+            t = [ 1, 0, 0, 1, v[0] ?? 0, v[1] ?? 0 ]
+        else if (fn === "scale")
+            t = [ v[0] ?? 1, 0, 0, v[1] ?? v[0] ?? 1, 0, 0 ]
+        else if (fn === "rotate") {
+            const [ cx, cy ] = [ v[1] ?? 0, v[2] ?? 0 ]
+            t = multiply(multiply([ 1, 0, 0, 1, cx, cy ], [ Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0 ]),
+                [ 1, 0, 0, 1, -cx, -cy ])
+        }
+        else if (fn === "skewX")
+            t = [ 1, 0, Math.tan(a), 1, 0, 0 ]
+        else if (fn === "skewY")
+            t = [ 1, Math.tan(a), 0, 1, 0, 0 ]
+        m = multiply(m, t)
+    }
+    return m
+}
+
+/*  parse an SVG paint into a color (null for none), where an unsupported paint
+    (like a gradient or pattern) falls back to grey  */
+const parseColor = (text: string): Color | null => {
+    const s = text.trim().toLowerCase()
+    if (s === "none" || s === "transparent")
+        return null
+    if (NAMED[s] !== undefined)
+        return { hex: NAMED[s], alpha: 1 }
+    let m = s.match(/^#([0-9a-f]{3,8})$/)
+    if (m !== null) {
+        const h = m[1].length <= 4 ? m[1].split("").map((c) => c + c).join("") : m[1]
+        if (h.length === 6 || h.length === 8)
+            return { hex: `#${h.slice(0, 6)}`, alpha: h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1 }
+    }
+    m = s.match(/^rgba?\(([^)]*)\)$/)
+    if (m !== null) {
+        const v       = m[1].split(/[\s,/]+/).filter((c) => c !== "")
+        const value   = (c: string | undefined, max: number): number =>
+            c === undefined ? max : c.endsWith("%") ? num(c, 100) / 100 * max : num(c, max)
+        const channel = (c: string | undefined): string =>
+            Math.max(0, Math.min(255, Math.round(value(c, 255)))).toString(16).padStart(2, "0")
+        return { hex: `#${channel(v[0])}${channel(v[1])}${channel(v[2])}`, alpha: value(v[3], 1) }
+    }
+    return { hex: "#808080", alpha: 1 }
+}
+
+/*  determine the style of an element from its attributes, its "style" attribute, and the
+    style of its parent (or null for an element not displayed at all)  */
+const styleOf = (el: Element, parent: Style): Style | null => {
+    const props: Record<string, string> = {}
+    for (const name of [ "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity", "display", "visibility" ]) {
+        const value = el.getAttribute(name)
+        if (value !== null && value.trim() !== "inherit")
+            props[name] = value.trim()
+    }
+    for (const decl of (el.getAttribute("style") ?? "").split(";")) {
+        const i = decl.indexOf(":")
+        if (i > 0 && decl.slice(i + 1).trim() !== "inherit")
+            props[decl.slice(0, i).trim()] = decl.slice(i + 1).trim()
+    }
+    if (props.display === "none")
+        return null
+    return {
+        fill:          props.fill ?? parent.fill,
+        stroke:        props.stroke ?? parent.stroke,
+        strokeWidth:   num(props["stroke-width"], parent.strokeWidth),
+        fillOpacity:   num(props["fill-opacity"], parent.fillOpacity),
+        strokeOpacity: num(props["stroke-opacity"], parent.strokeOpacity),
+        opacity:       parent.opacity * num(props.opacity, 1),
+        visible:       props.visibility !== undefined ? props.visibility === "visible" : parent.visible
+    }
+}
+
+/*  determine the path data of a basic shape (or null for no shape)  */
+const pathOf = (el: Element): string | null => {
+    const a = (name: string): number => num(el.getAttribute(name), 0)
+    switch (el.localName) {
+        case "path":
+            return el.getAttribute("d")
+        case "rect": {
+            const [ x, y, w, h ] = [ a("x"), a("y"), a("width"), a("height") ]
+            const rx = Math.min(w / 2, num(el.getAttribute("rx"), num(el.getAttribute("ry"), 0)))
+            const ry = Math.min(h / 2, num(el.getAttribute("ry"), rx))
+            if (w <= 0 || h <= 0)
+                return null
+            return rx > 0 && ry > 0 ?
+                `M${x + rx},${y}H${x + w - rx}A${rx},${ry} 0 0 1 ${x + w},${y + ry}V${y + h - ry}` +
+                `A${rx},${ry} 0 0 1 ${x + w - rx},${y + h}H${x + rx}A${rx},${ry} 0 0 1 ${x},${y + h - ry}` +
+                `V${y + ry}A${rx},${ry} 0 0 1 ${x + rx},${y}Z` :
+                `M${x},${y}H${x + w}V${y + h}H${x}Z`
+        }
+        case "circle":
+        case "ellipse": {
+            const [ cx, cy ] = [ a("cx"), a("cy") ]
+            const rx = el.localName === "circle" ? a("r") : a("rx")
+            const ry = el.localName === "circle" ? a("r") : a("ry")
+            if (rx <= 0 || ry <= 0)
+                return null
+            return `M${cx - rx},${cy}A${rx},${ry} 0 1 0 ${cx + rx},${cy}A${rx},${ry} 0 1 0 ${cx - rx},${cy}Z`
+        }
+        case "line":
+            return `M${a("x1")},${a("y1")}L${a("x2")},${a("y2")}`
+        case "polyline":
+        case "polygon": {
+            const v = (el.getAttribute("points") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+            if (v.length < 4)
+                return null
+            return `M${v.slice(0, 2).join(",")}L${v.slice(2).join(",")}${el.localName === "polygon" ? "Z" : ""}`
+        }
+        default:
+            return null
+    }
+}
+
+/*  flatten path data, transformed by a matrix, into its contours (polylines, where a closed
+    one ends at its start), sampling the Bezier curves (after converting the arcs into them)  */
+const contoursOf = (d: string, m: Matrix): Point[][] => {
+    const contours: Point[][] = []
+    let cur:   Point[] = []
+    const flush = (): void => {
+        if (cur.length > 1)
+            contours.push(cur)
+        cur = []
+    }
+    const sample = (p: Point[], at: (t: number) => Point): void => {
+        let len = 0
+        for (let i = 1; i < p.length; i++)
+            len += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])
+        const n = Math.max(2, Math.min(32, Math.ceil(len / 2)))
+        for (let i = 1; i <= n; i++)
+            cur.push(at(i / n))
+    }
+    svgpath(d).matrix(m).abs().unarc().unshort().iterate((seg, _index, x, y) => {
+        if (seg[0] !== "M" && seg[0] !== "Z" && seg[0] !== "z" && cur.length === 0)
+            cur.push([ x, y ])
+        switch (seg[0]) {
+            case "M":
+                flush()
+                cur.push([ seg[1], seg[2] ])
+                break
+            case "L":
+                cur.push([ seg[1], seg[2] ])
+                break
+            case "H":
+                cur.push([ seg[1], y ])
+                break
+            case "V":
+                cur.push([ x, seg[1] ])
+                break
+            case "C": {
+                const p: Point[] = [ [ x, y ], [ seg[1], seg[2] ], [ seg[3], seg[4] ], [ seg[5], seg[6] ] ]
+                sample(p, (t) => {
+                    const u = 1 - t
+                    return [ 0, 1 ].map((k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] +
+                        3 * u * t * t * p[2][k] + t * t * t * p[3][k]) as Point
+                })
+                break
+            }
+            case "Q": {
+                const p: Point[] = [ [ x, y ], [ seg[1], seg[2] ], [ seg[3], seg[4] ] ]
+                sample(p, (t) => {
+                    const u = 1 - t
+                    return [ 0, 1 ].map((k) => u * u * p[0][k] + 2 * u * t * p[1][k] + t * t * p[2][k]) as Point
+                })
+                break
+            }
+            case "Z":
+            case "z":
+                if (cur.length > 1)
+                    cur.push(cur[0])
+                flush()
+                break
+            default:
+                break
+        }
+    })
+    flush()
+    return contours.map((c) => c.map(([ px, py ]) => [ round(px), round(py) ] as Point))
+}
+
+/*  determine whether a point is inside a polygon (by the even-odd rule)  */
+const inside = ([ x, y ]: Point, poly: Point[]): boolean => {
+    let result = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [ xi, yi ] = poly[i]
+        const [ xj, yj ] = poly[j]
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+            result = !result
+    }
+    return result
+}
+
+/*  the fractional index of the n-th element of a scene (the keys "a0" to "az", "b00" to "bzz",
+    etc. of the fractional indexing of Excalidraw, in ascending order)  */
+const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+const indexOf = (n: number): string => {
+    let len = 1
+    while (n >= DIGITS.length ** len) {
+        n -= DIGITS.length ** len
+        len++
+    }
+    let digits = ""
+    for (let i = 0; i < len; i++) {
+        digits = DIGITS[n % DIGITS.length] + digits
+        n      = Math.floor(n / DIGITS.length)
+    }
+    return String.fromCharCode("a".charCodeAt(0) + len - 1) + digits
+}
+
+/*  create the common properties of an Excalidraw element  */
+const element = (type: string, x: number, y: number, width: number, height: number, opacity: number): Elem => ({
+    id:              crypto.randomBytes(15).toString("base64url"),
+    type,
+    x:               round(x),
+    y:               round(y),
+    width:           round(width),
+    height:          round(height),
+    angle:           0,
+    strokeColor:     "transparent",
+    backgroundColor: "transparent",
+    fillStyle:       "solid",
+    strokeWidth:     1,
+    strokeStyle:     "solid",
+    roughness:       0,
+    opacity:         Math.max(0, Math.min(100, Math.round(opacity * 100))),
+    groupIds:        [],
+    frameId:         null,
+    index:           null,
+    roundness:       null,
+    seed:            crypto.randomInt(1, 2 ** 31),
+    version:         1,
+    versionNonce:    crypto.randomInt(1, 2 ** 31),
+    isDeleted:       false,
+    boundElements:   null,
+    updated:         Date.now(),
+    link:            null,
+    locked:          false
+})
+
+/*  create an Excalidraw line element of a contour (filled, if closed and given a background)  */
+const lineElement = (points: Point[], stroke: string, background: string, strokeWidth: number, opacity: number): Elem => {
+    const xs = points.map((p) => p[0])
+    const ys = points.map((p) => p[1])
+    const [ x0, y0 ] = points[0]
+    return {
+        ...element("line", x0, y0, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), opacity),
+        strokeColor:        stroke,
+        backgroundColor:    background,
+        strokeWidth:        round(strokeWidth),
+        points:             points.map(([ x, y ]) => [ round(x - x0), round(y - y0) ]),
+        lastCommittedPoint: null,
+        startBinding:       null,
+        endBinding:         null,
+        startArrowhead:     null,
+        endArrowhead:       null
+    }
+}
+
+/*  create an Excalidraw image element (with its file) of an image data URL  */
+const imageElement = (dataURL: string, files: Record<string, FileData>,
+    x: number, y: number, width: number, height: number, scale: Point, opacity: number): Elem => {
+    const id = crypto.createHash("sha1").update(dataURL).digest("hex")
+    files[id] = { mimeType: dataURL.slice(5, dataURL.indexOf(";")), id, dataURL, created: Date.now(), lastRetrieved: Date.now() }
+    return { ...element("image", x, y, width, height, opacity), fileId: id, status: "saved", scale, crop: null }
+}
+
+/*  convert an SVG into the elements and files of an Excalidraw scene, by walking its document
+    with the accumulated transformation and style, converting all shapes into polylines
+    (closed and filled ones for filled shapes, where the contours at an odd nesting depth of a
+    shape are its holes, filled with the page background) and all embedded images (data URLs)
+    into images  */
+const svgToElements = (text: string): { elements: Elem[], files: Record<string, FileData> } => {
+    let root: Element | null
+    try {
+        root = new DOMParser({ onError: (level, msg) => {
+            if (level !== "warning")
+                throw new Error(msg)
+        } }).parseFromString(text, "image/svg+xml").documentElement
+    }
+    catch (err: unknown) {
+        throw new SketchBookError("invalid", `invalid SVG: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    if (root?.localName !== "svg")
+        throw new SketchBookError("invalid", "invalid SVG: no root element \"svg\"")
+
+    /*  index the elements by their id, for their references by "use"  */
+    const ids = new Map<string, Element>()
+    const all = root.getElementsByTagName("*")
+    for (let i = 0; i < all.length; i++) {
+        const el = all.item(i)
+        const id = el?.getAttribute("id")
+        if (el !== null && id)
+            ids.set(id, el)
+    }
+
+    /*  map the view box of the root onto its width and height (uniformly scaled and centered)  */
+    const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+    let ctm  = IDENTITY
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+        const w = num(root.getAttribute("width"), vb[2])
+        const h = num(root.getAttribute("height"), vb[3])
+        const s = Math.min(w / vb[2], h / vb[3])
+        ctm = [ s, 0, 0, s, (w - vb[2] * s) / 2 - vb[0] * s, (h - vb[3] * s) / 2 - vb[1] * s ]
+    }
+
+    const elements: Elem[] = []
+    const files: Record<string, FileData> = {}
+    const emit = (el: Elem): void => {
+        if (elements.length >= MAX_ELEMENTS)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
+        elements.push(el)
+    }
+    const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
+        const style = styleOf(el, parent)
+        if (style === null || depth > 32)
+            return
+        const transform = el.getAttribute("transform")
+        if (transform !== null)
+            m = multiply(m, parseTransform(transform))
+        const children = (node: Element): void => {
+            for (let i = 0; i < node.childNodes.length; i++) {
+                const child = node.childNodes.item(i)
+                if (child !== null && child.nodeType === child.ELEMENT_NODE)
+                    walk(child as Element, m, style, depth)
+            }
+        }
+        const tag = el.localName
+        if (tag === "svg" || tag === "g" || tag === "a" || tag === "switch")
+            children(el)
+        else if (tag === "use") {
+            const href   = el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? ""
+            const target = href.startsWith("#") ? ids.get(href.slice(1)) : undefined
+            m = multiply(m, [ 1, 0, 0, 1, num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0) ])
+            if (target?.localName === "symbol")
+                children(target)
+            else if (target !== undefined)
+                walk(target, m, style, depth + 1)
+        }
+        else if (tag === "image" && style.visible) {
+            const href = (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? "").replace(/\s+/g, "")
+            if (!/^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/.test(href))
+                return
+            const [ x, y ] = [ num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0) ]
+            const [ w, h ] = [ num(el.getAttribute("width"), 0), num(el.getAttribute("height"), 0) ]
+            const corners  = [ [ x, y ], [ x + w, y ], [ x, y + h ], [ x + w, y + h ] ]
+                .map(([ px, py ]) => [ m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5] ])
+            const xs = corners.map((p) => p[0])
+            const ys = corners.map((p) => p[1])
+            if (w > 0 && h > 0)
+                emit(imageElement(href, files, Math.min(...xs), Math.min(...ys),
+                    Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys),
+                    [ m[0] < 0 ? -1 : 1, m[3] < 0 ? -1 : 1 ], style.opacity))
+        }
+        else if (style.visible) {
+            const d = pathOf(el)
+            if (d === null)
+                return
+            const fill     = parseColor(style.fill)
+            const stroke   = parseColor(style.stroke)
+            const width    = style.strokeWidth * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
+            const contours = contoursOf(d, m)
+            const depths   = contours.map((c, i) => contours.filter((o, j) => j !== i && o.length > 2 && inside(c[0], o)).length)
+            const order    = contours.map((_c, i) => i).sort((i, j) => depths[i] - depths[j])
+            for (const i of order) {
+                const c      = contours[i]
+                const filled = fill !== null && c.length > 2
+                if (!filled && stroke === null)
+                    continue
+                if (filled && (c[0][0] !== c[c.length - 1][0] || c[0][1] !== c[c.length - 1][1]))
+                    c.push(c[0])
+                const alpha = filled ? fill.alpha * style.fillOpacity : (stroke?.alpha ?? 1) * style.strokeOpacity
+                emit(lineElement(c, stroke?.hex ?? "transparent",
+                    filled ? (depths[i] % 2 === 1 ? BACKGROUND : fill.hex) : "transparent",
+                    stroke !== null ? width : 1, style.opacity * alpha))
+            }
+        }
+    }
+    walk(root, ctm, { fill: "black", stroke: "none", strokeWidth: 1, fillOpacity: 1, strokeOpacity: 1,
+        opacity: 1, visible: true }, 0)
+    return { elements, files }
+}
+
+/*  convert a PNG into the image element and file of an Excalidraw scene (at its natural size)  */
+const pngToElements = (data: Buffer): { elements: Elem[], files: Record<string, FileData> } => {
+    if (data.length < 24 || !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
+        throw new SketchBookError("invalid", "invalid PNG")
+    const files: Record<string, FileData> = {}
+    const image = imageElement(`data:image/png;base64,${data.toString("base64")}`, files,
+        0, 0, data.readUInt32BE(16), data.readUInt32BE(20), [ 1, 1 ], 1)
+    return { elements: [ image ], files }
+}
+
+/*  render the elements of a scene (as created here) into an SVG, on the page background with
+    the padding of the renderings of Excalidraw  */
+const renderSvg = (elements: Elem[], files: Record<string, FileData>): string => {
+    const boxes = elements.map((el) => {
+        if (el.type !== "line")
+            return [ el.x, el.y, el.x + el.width, el.y + el.height ]
+        const points = el.points as Point[]
+        return [ el.x + Math.min(...points.map((p) => p[0])), el.y + Math.min(...points.map((p) => p[1])),
+            el.x + Math.max(...points.map((p) => p[0])), el.y + Math.max(...points.map((p) => p[1])) ]
+    })
+    const x0 = round((boxes.length > 0 ? Math.min(...boxes.map((b) => b[0])) : 0) - PADDING)
+    const y0 = round((boxes.length > 0 ? Math.min(...boxes.map((b) => b[1])) : 0) - PADDING)
+    const w  = round(Math.max(1, (boxes.length > 0 ? Math.max(...boxes.map((b) => b[2])) : 0) + PADDING - x0))
+    const h  = round(Math.max(1, (boxes.length > 0 ? Math.max(...boxes.map((b) => b[3])) : 0) + PADDING - y0))
+    const color = (c: unknown): string => c === "transparent" ? "none" : String(c)
+    const body  = elements.map((el) => {
+        const opacity = el.opacity !== 100 ? ` opacity="${Number(el.opacity) / 100}"` : ""
+        if (el.type === "image") {
+            const [ sx, sy ] = el.scale as Point
+            const tx = round(el.x + (sx < 0 ? el.width : 0))
+            const ty = round(el.y + (sy < 0 ? el.height : 0))
+            return `<image transform="translate(${tx} ${ty}) scale(${sx} ${sy})" width="${el.width}" height="${el.height}"` +
+                ` preserveAspectRatio="none" href="${files[el.fileId as string].dataURL}"${opacity}/>`
+        }
+        const points = el.points as Point[]
+        const closed = points.length > 2 && points[0][0] === points[points.length - 1][0]
+            && points[0][1] === points[points.length - 1][1]
+        const d      = points.map(([ px, py ], i) => `${i === 0 ? "M" : "L"}${round(el.x + px)} ${round(el.y + py)}`).join("")
+        return `<path d="${d}${closed ? "Z" : ""}" fill="${closed ? color(el.backgroundColor) : "none"}"` +
+            ` stroke="${color(el.strokeColor)}" stroke-width="${String(el.strokeWidth)}"` +
+            ` stroke-linecap="round" stroke-linejoin="round"${opacity}/>`
+    })
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
+        `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${BACKGROUND}"/>${body.join("")}</svg>\n`
+}
+
+/*  import an SVG or PNG file into a page: convert it into the scene of the page (the Excalidraw
+    JSON text) and render the scene into the renderings of the page (PNG and SVG), as only
+    the rich client can render scenes with Excalidraw itself  */
+export const importPage = (data: Buffer, format: ImportFormat): { excalidraw: string, png: Buffer, svg: string } => {
+    const { elements, files } = format === "png" ? pngToElements(data) : svgToElements(data.toString("utf8"))
+    for (const [ i, el ] of elements.entries())
+        el.index = indexOf(i)
+    const excalidraw = `${JSON.stringify({ type: "excalidraw", version: 2, source: "https://sketchbook.tools",
+        elements, appState: {}, files }, null, 4)}\n`
+    const svg = renderSvg(elements, files)
+    const png = new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng()
+    return { excalidraw, png, svg }
+}

@@ -103,6 +103,13 @@ const EXPORT_ICON = (
     </svg>
 )
 
+/*  the icon of the import button (the export icon, upside down)  */
+const IMPORT_ICON = (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 12.5V3.333M6.667 6.667 10 3.333l3.333 3.334M4.167 16.667h11.666" />
+    </svg>
+)
+
 /*  the icon of the button clearing the canvas (the trash can of Excalidraw)  */
 const TRASH_ICON = (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
@@ -211,8 +218,8 @@ const PressureField = (): ReactElement => {
 }
 
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
-    pressure, QR-Code, and theme toggles at its top right and the export menu toggle and the
-    clear button at its top left  */
+    pressure, QR-Code, and theme toggles at its top right and the export menu toggle, the
+    import button, and the clear button at its top left  */
 export const Editor = (props: {
     scene:         { key: number, data: ExcalidrawInitialDataState } | null
     theme:         Theme
@@ -222,13 +229,15 @@ export const Editor = (props: {
     onChange:      (elements: readonly ExcalidrawElement[], appState: AppState) => void
     onExport:      (format: ExportFormat) => void
     onExportBook:  () => void
+    onImport:      (file: File) => void
     onToggleQrs:   () => void
     onToggleTheme: () => void
     onClear:       () => void
 }): ReactElement => {
-    /*  the Excalidraw API, and the open export menu with its toggle  */
+    /*  the Excalidraw API, the open export menu with its toggle, and the file picker of the import  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const exportMenu = useRef<HTMLDivElement | null>(null)
+    const importFile = useRef<HTMLInputElement | null>(null)
     const [ exporting, setExporting ] = useState(false)
 
     /*  the latest props, for the callbacks passed to Excalidraw, which hence stay stable,
@@ -354,9 +363,10 @@ export const Editor = (props: {
                 </Excalidraw>
             )}
 
-            {/*  the export menu toggle and the button clearing the canvas, at the place of the
-                main menu trigger of Excalidraw (in its markup, so they are styled like its other
-                buttons, and the export menu like its dropdown menus)  */}
+            {/*  the export menu toggle, the import button (with its hidden file picker), and the
+                button clearing the canvas, at the place of the main menu trigger of Excalidraw
+                (in its markup, so they are styled like its other buttons, and the export menu
+                like its dropdown menus)  */}
             {props.scene !== null && (
                 <div className={`excalidraw canvas-actions${props.theme === "dark" ? " theme--dark" : ""}`}>
                     <div className="export" ref={exportMenu}>
@@ -389,6 +399,25 @@ export const Editor = (props: {
                             </div>
                         )}
                     </div>
+                    <button
+                        className="dropdown-menu-button"
+                        title="import SVG or PNG image into page"
+                        onClick={() => { importFile.current?.click() }}
+                    >
+                        {IMPORT_ICON}
+                    </button>
+                    <input
+                        ref={importFile}
+                        type="file"
+                        accept=".svg,.png,image/svg+xml,image/png"
+                        style={{ display: "none" }}
+                        onChange={(ev) => {
+                            const file = ev.target.files?.[0]
+                            ev.target.value = ""
+                            if (file !== undefined)
+                                props.onImport(file)
+                        }}
+                    />
                     <button
                         className="dropdown-menu-button"
                         title="clear canvas"

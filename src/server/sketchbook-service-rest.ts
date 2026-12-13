@@ -206,6 +206,20 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         })
     })
 
+    /*  import an SVG or PNG file (raw, its format taken from its media type) into a page,
+        replacing its scene and its renderings  */
+    server.route({
+        method:  "POST",
+        path:    "/api/{shelf}/{book}/{page}",
+        options: { payload: { parse: false, output: "data", allow: [ MEDIA_TYPE.svg, MEDIA_TYPE.png ],
+            maxBytes: 50 * 1024 * 1024 } },
+        handler: api(async (request) => {
+            const format = request.mime === MEDIA_TYPE.svg ? "svg" : "png"
+            return pageOf(await sketchbook.import(await refOf(request, request.params.page as string),
+                request.payload as Buffer, format))
+        })
+    })
+
     /*  delete a page  */
     server.route({
         method:  "DELETE",

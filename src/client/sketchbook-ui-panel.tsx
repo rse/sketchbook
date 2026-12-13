@@ -165,6 +165,7 @@ export const Panel = (): ReactElement => {
     const [ error,    setError    ] = useState("")
     const [ removal,  setRemoval  ] = useState<Page | null>(null)
     const [ clearing, setClearing ] = useState(false)
+    const [ incoming, setIncoming ] = useState<File | null>(null)
     const [ gone,     setGone     ] = useState(false)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
@@ -475,6 +476,25 @@ export const Panel = (): ReactElement => {
         download(blob, `${route.book}-${page.page}${page.alias !== undefined ? `-${page.alias}` : ""}.${format}`)
     }
 
+    /*  import an SVG or PNG file into the current page (saved first), replacing its content
+        (converted and rendered by the service), and show the imported page  */
+    const importPage = async (file: File): Promise<void> => {
+        setIncoming(null)
+        await save()
+        const page = currentRef.current
+        const type = /\.svg$/i.test(file.name) ? "image/svg+xml" : /\.png$/i.test(file.name) ? "image/png" : file.type
+        await api.import(page, new Blob([ file ], { type }))
+        show(page, await api.scene(page))
+    }
+
+    /*  import a file into the current page, after its confirmation unless the page is empty  */
+    const requestImport = (file: File): void => {
+        if ((excalidraw.current?.getSceneElements().length ?? 0) > 0)
+            setIncoming(file)
+        else
+            run(() => importPage(file))
+    }
+
     /*  export all pages of the book (with the current page saved first) as a PDF download  */
     const exportBook = async (): Promise<void> => {
         await save()
@@ -634,6 +654,7 @@ export const Panel = (): ReactElement => {
                 onChange={onChange}
                 onExport={(format) => { run(() => exportPage(format)) }}
                 onExportBook={() => { run(exportBook) }}
+                onImport={requestImport}
                 onToggleQrs={() => {
                     if (qrs !== null)
                         setQrs(null)
@@ -645,7 +666,8 @@ export const Panel = (): ReactElement => {
             />
             {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
-            {/*  the confirmations of the removal of a page and of the clearing of the canvas  */}
+            {/*  the confirmations of the removal of a page, of the clearing of the canvas,
+                and of the import into a non-empty page  */}
             {removal !== null && (
                 <ConfirmDialog
                     theme={theme}
@@ -666,6 +688,17 @@ export const Panel = (): ReactElement => {
                     onConfirm={clear}
                 >
                     This will clear the whole canvas. Are you sure?
+                </ConfirmDialog>
+            )}
+            {incoming !== null && (
+                <ConfirmDialog
+                    theme={theme}
+                    title="Import image"
+                    onCancel={() => { setIncoming(null) }}
+                    onConfirm={() => { run(() => importPage(incoming)) }}
+                >
+                    This will replace the whole content of page {current} with
+                    the image &quot;{incoming.name}&quot;. Are you sure?
                 </ConfirmDialog>
             )}
 

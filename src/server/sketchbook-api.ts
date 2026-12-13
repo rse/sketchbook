@@ -12,6 +12,8 @@ import type { StoreDirs, StoreChange,
 import type { SketchbookRef }              from "./sketchbook-api-url.js"
 import { Version }                         from "./sketchbook-util-version.js"
 import { pagesToPdf }                      from "./sketchbook-util-pdf.js"
+import { importPage }                      from "./sketchbook-util-import.js"
+import type { ImportFormat }               from "./sketchbook-util-import.js"
 
 export type { Page, PageFormat,
     BookEntry }                            from "../common/sketchbook-common.js"
@@ -20,6 +22,7 @@ export { parseSketchbookUri,
 export type { SketchbookRef }              from "./sketchbook-api-url.js"
 export type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
+export type { ImportFormat }               from "./sketchbook-util-import.js"
 
 /*  our own version, taken from the package manifest  */
 export const version = Version.current()
@@ -89,6 +92,13 @@ export class SketchBook {
 
     /*  create or update a page, with its scene and its renderings (PNG and optional SVG)  */
     write (ref: SketchbookRef, excalidraw: string, png: Buffer, svg?: string): Promise<Page> {
+        return this.use().writePage(ref, excalidraw, png, svg)
+    }
+
+    /*  import an SVG or PNG file into a page (created like by a write), replacing its scene
+        (converted from the file) and its renderings (rendered from the converted scene)  */
+    async import (ref: SketchbookRef, data: Buffer, format: ImportFormat): Promise<Page> {
+        const { excalidraw, png, svg } = importPage(data, format)
         return this.use().writePage(ref, excalidraw, png, svg)
     }
 

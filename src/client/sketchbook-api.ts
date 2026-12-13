@@ -89,13 +89,14 @@ export class Api {
             this.ready = this.request("POST", "login", {}).then(() => {}, () => {})
     }
 
-    /*  request the API  */
+    /*  request the API, with a JSON body or a raw one (a blob, of its media type)  */
     private async request (method: string, path: string, body?: unknown): Promise<Response> {
         const headers: Record<string, string> = {}
         if (body !== undefined)
-            headers["Content-Type"] = "application/json"
+            headers["Content-Type"] = body instanceof Blob ? body.type : "application/json"
         const response = await fetch(new URL(`api/${path}`, window.location.href), {
-            method, headers, cache: "no-store", body: body !== undefined ? JSON.stringify(body) : undefined })
+            method, headers, cache: "no-store",
+            body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined })
         if (!response.ok) {
             if (response.status === 401)
                 throw new Error(`${path === "login" ? "invalid or expired ticket" : "invalid or expired session"}: ` +
@@ -165,6 +166,11 @@ export class Api {
     /*  create or update a page  */
     async save (page: number, excalidraw: string, png: Blob, svg: string): Promise<void> {
         await this.call("PUT", `${this.book}/${page}`, { excalidraw, png: await base64(png), svg })
+    }
+
+    /*  import an SVG or PNG file (of its media type) into a page, replacing its content  */
+    async import (page: number, file: Blob): Promise<void> {
+        await this.call("POST", `${this.book}/${page}`, file)
     }
 
     /*  delete a page  */
