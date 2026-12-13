@@ -494,21 +494,22 @@ export class SketchbookCmdService {
         const info = response?.ok ? await response.json().catch(() => null) as Info | null : null
         if (info === null)
             return ""
-        const line = (key: string, value: string, hint: string): string =>
-            `SketchBook: ${key} ▶ ${chalk.blue(value)}${chalk.dim(` (${hint})`)}\n`
-        const urls = (path: string, kind: string, hash = ""): string => {
-            const local  = serviceUrl(opts, `/${path}`).href
-            const direct = info.directUrl !== null ? new URL(path, info.directUrl).href : local
-            return line("URL", local + hash, `${kind}, local`) +
-                (direct !== local ? line("URL", direct + hash, `${kind}, direct`) : "") +
-                (info.tunnelUrl !== null ? line("URL", new URL(path, info.tunnelUrl).href + hash, `${kind}, tunnel`) : "")
-        }
-
         /*  let the dashboard URLs carry a fresh ticket of a service with a token  */
         const minted = await fetch(serviceUrl(opts, "/api/ticket"), { method: "POST", headers, signal: AbortSignal.timeout(2000) })
             .then((res) => res.ok ? res.json() as Promise<{ ticket: string | null }> : null).catch(() => null)
         const hash   = typeof minted?.ticket === "string" ? clientHash("", "", "", minted.ticket) : ""
-        return urls("", "dashboard", hash) + urls("mcp", "MCP")
+
+        /*  report the dashboard URL and the MCP endpoint per scope (local, direct, tunnel)  */
+        const line = (key: string, value: string, hint: string): string =>
+            `SketchBook: ${key} ▶ ${chalk.blue(value)}${chalk.dim(` (${hint})`)}\n`
+        const urls = (base: string, scope: string): string =>
+            line("URL", new URL("", base).href + hash, `dashboard, ${scope}`) +
+            line("URL", new URL("mcp", base).href, `MCP, ${scope}`)
+        const local  = serviceUrl(opts, "/").href
+        const direct = info.directUrl !== null ? new URL("", info.directUrl).href : local
+        return urls(local, "local") +
+            (direct !== local ? urls(direct, "direct") : "") +
+            (info.tunnelUrl !== null ? urls(info.tunnelUrl, "tunnel") : "")
     }
 
     /*  ensure the service runs, by spawning "sketchbook service start" detached (with the service

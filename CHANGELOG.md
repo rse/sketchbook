@@ -34,7 +34,7 @@ ChangeLog
     of a service with a token keeps working without any ticket while used at least every 30 days.
 
 -   IMPROVEMENT [code, docs]: Report MCP Endpoints on CLI
-    Prints the local, direct, and tunnel URLs of the MCP endpoint `/mcp` on
+    Prints per scope (local, direct, tunnel) the dashboard URL and the MCP endpoint `/mcp` on
     `sketchbook service start`, `restart`, and `status`, for setting up remote MCP connectors.
 
 -   IMPROVEMENT [code]: Darker and Lighter Accent and Signal Colors
