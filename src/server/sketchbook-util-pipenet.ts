@@ -86,11 +86,14 @@ TunnelCluster.prototype.open = function (this: TunnelCluster): void {
         pump(this, throttle)
 }
 
-/*  the options of a tunnel: the tunnel server (host name or URL), the requested
-    tunnel name (if any), and the local endpoint (port, host, and whether it is TLS)  */
+/*  the options of a tunnel: the tunnel server (host name or URL), the requested tunnel name
+    (if any), the HTTP headers "<name>: <value>" of its registration at the tunnel server (e.g.
+    credentials checked by a reverse proxy in front of it), and the local endpoint (port, host,
+    and whether it is TLS)  */
 export interface PipenetOptions {
     server:     string
     name?:      string
+    headers?:   string[]
     port:       number
     localHost:  string
     localHttps: boolean
@@ -167,6 +170,8 @@ export class PipenetTunnel {
             port:             this.opts.port,
             host:             this.host,
             subdomain:        this.opts.name,
+            headers:          Object.fromEntries((this.opts.headers ?? []).map((header) =>
+                [ header.slice(0, header.indexOf(":")), header.slice(header.indexOf(":") + 1).trim() ])),
             localHost:        this.opts.localHost,
             localHttps:       this.opts.localHttps,
             allowInvalidCert: this.opts.localHttps

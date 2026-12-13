@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   FEATURE [code]: Headers of Tunnel Registration
+    Adds `--tunnel-header`/`-H` (or `SKETCHBOOK_TUNNEL_HEADER`) to send HTTP headers with the
+    pipenet tunnel registration, e.g. credentials for a reverse proxy in front of an own server.
+
 -   IMPROVEMENT [code]: No Token in Rich Client URLs
     Links and QR-Codes carry a ticket (reusable for 10 min) instead of the token, which the rich
     client redeems for an `HttpOnly` session cookie on `/api` and strips from its URL.

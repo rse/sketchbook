@@ -114,10 +114,12 @@ $ sketchbook version [-c|--[no-]check]
 $ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-H|--tunnel-header <header>]
 
 $ sketchbook service start [-f|--[no-]foreground]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-H|--tunnel-header <header>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
@@ -127,6 +129,7 @@ $ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
 $ sketchbook service restart
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-H|--tunnel-header <header>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
@@ -211,7 +214,10 @@ With `--tunnel`, the service additionally exposes itself to external
 clients through a [pipenet](https://github.com/punkpeye/pipenet) tunnel
 on the tunnel server `<server>` (default: `pipenet.dev`), optionally
 under the requested tunnel name `<name>`, and logs the assigned public
-URL. All endpoints except `/mcp` and `/api`, which without `--token` accept local
+URL. With `--tunnel-header` (repeatable, default: environment variable
+`SKETCHBOOK_TUNNEL_HEADER`, with one header per line), it sends the HTTP headers
+`<name>: <value>` with the tunnel registration, e.g. credentials checked by a reverse proxy
+in front of an own tunnel server (as pipenet itself does not authenticate). All endpoints except `/mcp` and `/api`, which without `--token` accept local
 requests only, are reachable through it. A failed tunnel is
 re-established automatically, and the re-opening of its dropped connections is throttled
 (spaced by a gap growing up to 10 seconds), to not flood the service.

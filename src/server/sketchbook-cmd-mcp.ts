@@ -19,7 +19,8 @@ import { SketchbookCmdService, serviceUrl,
 import type { ServiceRef }               from "./sketchbook-cmd-service.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { sessionId }                     from "./sketchbook-service-session.js"
-import { parseService, tokenOption }     from "./sketchbook-util-cli.js"
+import { parseService, tokenOption,
+    tunnelHeaderOption }                 from "./sketchbook-util-cli.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { SketchbookMirror }              from "./sketchbook-util-mirror.js"
 import { TUNNEL_SERVER }                 from "./sketchbook-util-pipenet.js"
@@ -50,6 +51,8 @@ export class SketchbookCmdMcp {
             .option("--no-tunnel", "do not expose a started service through a pipenet tunnel")
             .option("-S, --tunnel-server <server>", "pipenet tunnel server of a started service", TUNNEL_SERVER)
             .option("-N, --tunnel-name <name>", "requested pipenet tunnel name of a started service")
+            .addOption(tunnelHeaderOption("HTTP header \"<name>: <value>\" of the pipenet tunnel " +
+                "registration of a started service (repeatable)"))
             .action(async (opts: McpOptions) => {
                 await SketchbookCmdMcp.serve(opts)
                 process.exit(0)

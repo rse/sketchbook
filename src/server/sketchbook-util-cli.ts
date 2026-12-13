@@ -24,10 +24,27 @@ export const parseService = (value: string): string => {
 /*  collect the values of a repeatable option  */
 export const collect = (value: string, previous: string[] = []): string[] => [ ...previous, value ]
 
+/*  collect the HTTP headers "<name>: <value>" of a repeatable option, where a value may carry
+    several ones on separate lines (as the environment variable of the option does)  */
+export const collectHeaders = (value: string, previous: string[] = []): string[] => {
+    const headers = value.split(/\r?\n/).filter((line) => line.trim() !== "")
+    for (const header of headers)
+        if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+:/.test(header))
+            throw new InvalidArgumentError("expected \"<name>: <value>\"")
+    return [ ...previous, ...headers ]
+}
+
 /*  create a token option, falling back to the environment variable "SKETCHBOOK_TOKEN",
     which keeps the token out of the process list  */
 export const tokenOption = (description: string): Option =>
     new Option("-k, --token <token>", description).env("SKETCHBOOK_TOKEN")
+
+/*  create a tunnel header option, falling back to the environment variable
+    "SKETCHBOOK_TUNNEL_HEADER" (with one header per line), which keeps secrets
+    like the credentials of a tunnel server out of the process list  */
+export const tunnelHeaderOption = (description: string): Option =>
+    new Option("-H, --tunnel-header <header>", description).env("SKETCHBOOK_TUNNEL_HEADER")
+        .argParser(collectHeaders)
 
 /*  write a buffer to a standard stream, awaiting the write callback
     which only fires once the data has been flushed to the underlying

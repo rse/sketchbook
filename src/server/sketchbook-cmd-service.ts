@@ -25,8 +25,8 @@ import { registerRest }                  from "./sketchbook-service-rest.js"
 import { ServiceAuth }                   from "./sketchbook-service-auth.js"
 import { sessionResolver }               from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
-import { parseInteger, collect,
-    tokenOption, writeStdout }           from "./sketchbook-util-cli.js"
+import { parseInteger, collect, tokenOption,
+    tunnelHeaderOption, writeStdout }    from "./sketchbook-util-cli.js"
 import { flagsVar }                      from "./sketchbook-util-env.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { PipenetTunnel, TUNNEL_SERVER }  from "./sketchbook-util-pipenet.js"
@@ -37,7 +37,7 @@ export const SERVICE_PORT = 41234
 
 /*  the options of the service: the IP address and TCP port to listen on,
     the inactivity in seconds after which it stops itself (0: never),
-    the pipenet tunnel (enabled, server, and optional requested name),
+    the pipenet tunnel (enabled, server, optional requested name, and headers of its registration),
     the optional token required on "/mcp" and "/api", the optional TLS certificate/key files,
     the Let's Encrypt certificate (enabled and optional additional DNS names),
     and the optional directories of the shelves "temp", "user", and "project"  */
@@ -48,6 +48,7 @@ export interface ServiceOptions {
     tunnel:             boolean
     tunnelServer:       string
     tunnelName?:        string
+    tunnelHeader?:      string[]
     token?:             string
     tlsCert?:           string
     tlsKey?:            string
@@ -59,7 +60,8 @@ export interface ServiceOptions {
 }
 
 /*  the options of a local service to reach or start on the fly  */
-export type ServiceRef = Pick<ServiceOptions, "addr" | "port" | "tunnel" | "tunnelServer" | "tunnelName" | "token">
+export type ServiceRef = Pick<ServiceOptions,
+    "addr" | "port" | "tunnel" | "tunnelServer" | "tunnelName" | "tunnelHeader" | "token">
 
 /*  the state of a service: answering ("running"), answered by another service ("foreign"),
     accepting but not answering in time ("unresponsive"), or not accepting at all ("absent"),
@@ -120,6 +122,7 @@ const serviceOptions = (command: Command): Command => command
     .option("--no-tunnel", "do not expose the service through a pipenet tunnel")
     .option("-S, --tunnel-server <server>", "pipenet tunnel server", TUNNEL_SERVER)
     .option("-N, --tunnel-name <name>", "requested pipenet tunnel name")
+    .addOption(tunnelHeaderOption("HTTP header \"<name>: <value>\" of the pipenet tunnel registration (repeatable)"))
     .addOption(tokenOption("authentication token required on the MCP and API endpoints"))
     .option("-C, --tls-cert <file>", "TLS certificate file (PEM) for serving HTTPS")
     .option("-K, --tls-key <file>", "TLS private key file (PEM) for serving HTTPS")
@@ -367,7 +370,8 @@ export class SketchbookCmdService {
             stay local due to their "Host" check without a token), awaiting its establishment (up to
             3 seconds) before listening, so the first requests on the fly already learn its URL  */
         if (opts.tunnel) {
-            tunnel = new PipenetTunnel({ server: opts.tunnelServer, name: opts.tunnelName, port: opts.port,
+            tunnel = new PipenetTunnel({ server: opts.tunnelServer, name: opts.tunnelName,
+                headers: opts.tunnelHeader, port: opts.port,
                 localHost: opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr,
                 localHttps: tls !== undefined })
             await tunnel.established(3000)
@@ -473,7 +477,8 @@ export class SketchbookCmdService {
         ] as const)
             if (value !== undefined)
                 args.push(option, value)
-        const env   = { ...process.env, [SERVE_ENV]: "1", ...(opts.token ? { SKETCHBOOK_TOKEN: opts.token } : {}) }
+        const env   = { ...process.env, [SERVE_ENV]: "1", ...(opts.token ? { SKETCHBOOK_TOKEN: opts.token } : {}),
+            ...(opts.tunnel && opts.tunnelHeader?.length ? { SKETCHBOOK_TUNNEL_HEADER: opts.tunnelHeader.join("\n") } : {}) }
         const child = spawn(process.execPath, args, {
             detached: true,
             stdio:    [ "ignore", fd, fd, "ipc" ],
