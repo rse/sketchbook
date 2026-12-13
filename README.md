@@ -103,66 +103,10 @@ Usage
 
 ### CLI
 
-Commands:
-
 ```bash
 $ sketchbook open [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>] [--[no-]open] [<sketchbook-uri>]
-
-$ sketchbook version [-c|--[no-]check]
-
-$ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>]
-    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
-    [-H|--tunnel-header <header>] [--tunnel-token <token>]
-
-$ sketchbook service start [-f|--[no-]foreground]
-    [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
-    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
-    [-H|--tunnel-header <header>] [--tunnel-token <token>]
-    [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
-    [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
-    [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
-
-$ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
-
-$ sketchbook service restart
-    [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
-    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
-    [-H|--tunnel-header <header>] [--tunnel-token <token>]
-    [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
-    [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
-    [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
-
-$ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
-
-$ sketchbook tunnel -d|--domain <domain> -k|--token <token>
-    [-a|--addr <addr>] [-p|--port <port>] [-P|--tunnel-port <port>]
-    [-C|--tls-cert <file>] [-K|--tls-key <file>] [-s|--[no-]secure] [-l|--landing <url>]
-
-$ sketchbook setup install [-t|--tool <tool>] [-s|--scope <scope>]
-
-$ sketchbook setup update [-t|--tool <tool>] [-s|--scope <scope>]
-    [-f|--[no-]force] [-d|--[no-]dev]
-
-$ sketchbook setup uninstall [-t|--tool <tool>] [-s|--scope <scope>] [-d|--[no-]dev]
-
-$ sketchbook setup enable|disable [-t|--tool <tool>] [-s|--scope <scope>]
-
-$ sketchbook setup status [-t|--tool <tool>]
 ```
-
-The `setup` commands manage the plugin of the agent tool `<tool>` (`claude` (default),
-`copilot`, or `codex`, default: environment variable `SKETCHBOOK_TOOL`) through its CLI, where
-`<scope>` (`user`, `project`, or `local`) is supported for `claude` only and is auto-detected
-from the existing installation (default: `user`). `setup install` registers the plugin
-marketplace bundled in the package and installs the plugin from it. `setup update` stops the
-service, updates the CLI from the NPM registry (if not already current, unless `--force`) and
-the plugin. `setup uninstall` stops the service, uninstalls the plugin and the CLI. With
-`--dev` (default: environment variable `SKETCHBOOK_SETUP_DEV`), `setup update` instead
-re-builds the working copy and re-installs the plugin, and `setup uninstall` keeps the CLI.
-`setup enable` and `setup disable` toggle the installed plugin, and `setup status` reports the
-plugin registrations and the state of the service.
 
 The `open` command opens the book `<sketchbook-uri>` (default shelf:
 `project` inside a Git working copy, else `user`) in the rich client: it reaches the service
@@ -171,8 +115,46 @@ like the `mcp` command (starting it on the fly), prints the canonical sketchbook
 the service has an established tunnel, the rich client URL through it in a second `URL` line,
 and opens the first URL in the default browser unless `--no-open` is given.
 
+```bash
+$ sketchbook version [-c|--[no-]check]
+```
+
 The `version` command prints the version of **SketchBook** and warns about a newer one in the
 NPM registry, as known from a cached background check or, with `--check`, a direct check.
+
+```bash
+$ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>]
+    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-H|--tunnel-header <header>] [--tunnel-token <token>]
+```
+
+The `mcp` command serves the commands as MCP tools over stdio, by
+bridging them to the backing service on `<addr>:<port>`. If the service
+is not running, it starts it detached on the fly (with an inactivity
+timeout of 30 minutes, logging into `~/.sketchbook/service-<port>.log`).
+The tunnel options are passed through to such a started service only,
+so they have no effect on an already running service. With `--service
+<url>` (default: `local`), it instead bridges to a remote service at
+the base URL `http[s]://<server>[:<port>][/<path>]`, i.e., to its
+`<path>/mcp` endpoint. With `--token` (default: environment variable
+`SKETCHBOOK_TOKEN`), it authenticates against the service, and passes
+the token on to a locally started service. Each bridge is a session of its own.
+For a remote service, it mirrors the `index.json` (plus `index.watch.json`)
+and page PNG files of every opened book into
+`<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
+current through `/api/events`, lets `sketchbook_open` return the mirrored
+`index.json`, and removes the mirror on exit.
+
+```bash
+$ sketchbook service start [-f|--[no-]foreground]
+    [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
+    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-H|--tunnel-header <header>] [--tunnel-token <token>]
+    [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
+    [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
+    [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
+```
 
 The `service start` command starts the backing service detached (logging into
 `~/.sketchbook/service-<port>.log`), succeeding also if it is already running,
@@ -184,29 +166,6 @@ The service listens for HTTP on
 it stops itself after that many seconds of inactivity (default: `0`, i.e., never),
 where a connected rich client counts as activity. It records its process ID in
 `~/.sketchbook/service-<port>.pid`.
-
-The `service stop` command stops the local service on `<addr>:<port>` by signaling the process
-of its PID file, and succeeds also if no service is running. The `service restart` command
-stops a running service and starts it detached again, with the given options of `service
-start` (as the options of the running service are not known). The `service status` command
-reports whether the service on `<addr>:<port>` is running, not responding, occupied by a
-foreign service, or not running, with exit code `0` if it is running, else `1`. A service
-not responding is awaited up to 10 seconds by `open` and `mcp`, instead of starting another.
-
-In the commands `open`, `mcp`, and `service`, the options `--addr` and `--port` default to the
-environment variables `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT` (if set), which also select the
-service stopped and reported by the `setup` commands (e.g. `export SKETCHBOOK_ADDR=10.1.0.14`).
-
-Every command `sketchbook <xxx> [<yyy>]` takes default options from the environment variable
-`SKETCHBOOK_<XXX>[_<YYY>]_FLAGS` (e.g. `SKETCHBOOK_SERVICE_START_FLAGS="--tunnel"`), split
-like a shell (quotes and `$VAR` expansion) and placed in front of the given options, so these
-override them (also through `--no-<option>`). They may contain options only, and also apply
-to a service started on the fly by `open` or `mcp`, except for the options these pass.
-
-All commands first load the variables `SKETCHBOOK_*` (and only them) from the environment file
-`~/.sketchbook/.env` (if existing), without overriding already set ones. Through
-[dotenvx](https://dotenvx.com), its values can also be encrypted (`dotenvx encrypt -f
-~/.sketchbook/.env`), with the decryption key in `~/.sketchbook/.env.keys`.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 temporary shelves (default: a unique temporary directory, removed when the service stops), of
@@ -244,22 +203,40 @@ address `<addr>` and the optional additional DNS names `<domain>`
 validated through a temporary listener on `<addr>:80`, cached in
 `~/.sketchbook/acme/`, and renewed automatically while running.
 
-The `mcp` command serves the commands as MCP tools over stdio, by
-bridging them to the backing service on `<addr>:<port>`. If the service
-is not running, it starts it detached on the fly (with an inactivity
-timeout of 30 minutes, logging into `~/.sketchbook/service-<port>.log`).
-The tunnel options are passed through to such a started service only,
-so they have no effect on an already running service. With `--service
-<url>` (default: `local`), it instead bridges to a remote service at
-the base URL `http[s]://<server>[:<port>][/<path>]`, i.e., to its
-`<path>/mcp` endpoint. With `--token` (default: environment variable
-`SKETCHBOOK_TOKEN`), it authenticates against the service, and passes
-the token on to a locally started service. Each bridge is a session of its own.
-For a remote service, it mirrors the `index.json` (plus `index.watch.json`)
-and page PNG files of every opened book into
-`<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
-current through `/api/events`, lets `sketchbook_open` return the mirrored
-`index.json`, and removes the mirror on exit.
+```bash
+$ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
+```
+
+The `service stop` command stops the local service on `<addr>:<port>` by signaling the process
+of its PID file, and succeeds also if no service is running.
+
+```bash
+$ sketchbook service restart
+    [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
+    [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
+    [-H|--tunnel-header <header>] [--tunnel-token <token>]
+    [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
+    [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
+    [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
+```
+
+The `service restart` command stops a running service and starts it detached again, with the
+given options of `service start` (as the options of the running service are not known).
+
+```bash
+$ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
+```
+
+The `service status` command reports whether the service on `<addr>:<port>` is running, not
+responding, occupied by a foreign service, or not running, with exit code `0` if it is running,
+else `1`. A service not responding is awaited up to 10 seconds by `open` and `mcp`, instead of
+starting another.
+
+```bash
+$ sketchbook tunnel -d|--domain <domain> -k|--token <token>
+    [-a|--addr <addr>] [-p|--port <port>] [-P|--tunnel-port <port>]
+    [-C|--tls-cert <file>] [-K|--tls-key <file>] [-s|--[no-]secure] [-l|--landing <url>]
+```
 
 The `tunnel` command serves an own pipenet tunnel server in the foreground, for the tunnels
 `<name>.<domain>` below its DNS names `<domain>` (option repeatable, with a wildcard DNS
@@ -271,6 +248,59 @@ server, it requires the token `<token>` (default: environment variable
 `SKETCHBOOK_TUNNEL_TOKEN`) as `Authorization: Bearer <token>` on the tunnel registration, and
 accepts only the tunnel connections of the registrant, through a secret tunnel id handed out
 on registration. Its tunnel connections are unencrypted TCP (as the pipenet client has no TLS).
+
+```bash
+$ sketchbook setup install [-t|--tool <tool>] [-s|--scope <scope>]
+```
+
+The `setup` commands manage the plugin of the agent tool `<tool>` (`claude` (default),
+`copilot`, or `codex`, default: environment variable `SKETCHBOOK_TOOL`) through its CLI, where
+`<scope>` (`user`, `project`, or `local`) is supported for `claude` only and is auto-detected
+from the existing installation (default: `user`). The `setup install` command registers the
+plugin marketplace bundled in the package and installs the plugin from it.
+
+```bash
+$ sketchbook setup update [-t|--tool <tool>] [-s|--scope <scope>]
+    [-f|--[no-]force] [-d|--[no-]dev]
+```
+
+The `setup update` command stops the service, updates the CLI from the NPM registry (if not
+already current, unless `--force`) and the plugin. With `--dev` (default: environment variable
+`SKETCHBOOK_SETUP_DEV`), it instead re-builds the working copy and re-installs the plugin.
+
+```bash
+$ sketchbook setup uninstall [-t|--tool <tool>] [-s|--scope <scope>] [-d|--[no-]dev]
+```
+
+The `setup uninstall` command stops the service, uninstalls the plugin and the CLI. With
+`--dev` (default: environment variable `SKETCHBOOK_SETUP_DEV`), it keeps the CLI.
+
+```bash
+$ sketchbook setup enable|disable [-t|--tool <tool>] [-s|--scope <scope>]
+```
+
+The `setup enable` and `setup disable` commands toggle the installed plugin.
+
+```bash
+$ sketchbook setup status [-t|--tool <tool>]
+```
+
+The `setup status` command reports the plugin registrations and the state of the service.
+
+In the commands `open`, `mcp`, and `service`, the options `--addr` and `--port` default to the
+environment variables `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT` (if set), which also select the
+service stopped and reported by the `setup` commands (e.g. `export SKETCHBOOK_ADDR=10.1.0.14`).
+
+Every command `sketchbook <xxx> [<yyy>]` takes default options from the environment variable
+`SKETCHBOOK_<XXX>[_<YYY>]_FLAGS` (e.g. `SKETCHBOOK_SERVICE_START_FLAGS="--tunnel"`), split
+like a shell (quotes and `$VAR` expansion) and placed in front of the given options, so these
+override them (also through `--no-<option>`). They may contain options only, and also apply
+to a service started on the fly by `open` or `mcp`, except for the options these pass.
+
+All commands first load the variables `SKETCHBOOK_*` (and only them) from the environment file
+`~/.sketchbook/.env` (if existing), without overriding already set ones. Through
+[dotenvx](https://dotenvx.com), its values can also be encrypted (`dotenvx encrypt -f
+~/.sketchbook/.env`), with the decryption key in `~/.sketchbook/.env.keys`.
 
 ### HTTP
 
