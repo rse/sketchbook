@@ -305,11 +305,14 @@ export class SketchbookCmdService {
         }) : null
 
         /*  track the requests in flight (except the WebSocket messages injected as requests,
-            as WebSocket peers are tracked separately) and the last activity, for the idle timeout  */
+            as WebSocket peers are tracked separately, and the probes, as the tunnel probes itself
+            regularly) and the last activity, for the idle timeout  */
         let lastActivity = Date.now()
         let inFlight     = 0
         let peers        = 0
         server.ext("onRequest", (request, h) => {
+            if (request.path === "/probe")
+                return h.continue
             lastActivity = Date.now()
             if (request.websocket().mode !== "websocket") {
                 inFlight++

@@ -212,7 +212,9 @@ variable `SKETCHBOOK_TUNNEL_TOKEN`), it sends the token of an own tunnel server 
 pipenet itself does not authenticate. All endpoints except `/mcp` and `/api`, which without
 `--token` accept local requests only, are reachable through it. A failed tunnel is
 re-established automatically, and the re-opening of its dropped connections is throttled
-(spaced by a gap growing up to 10 seconds), to not flood the service.
+(spaced by a gap growing up to 10 seconds), to not flood the service. The tunnel probes
+itself end-to-end every 10 seconds, to stay alive and to be re-established once the tunnel
+server has forgotten it.
 
 With `--token` (default: environment variable `SKETCHBOOK_TOKEN`), the
 endpoints `/mcp` and `/api` accept remote requests, but require the token as

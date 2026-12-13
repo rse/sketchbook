@@ -126,15 +126,19 @@ export class PipenetTunnel {
     private tunnel:    Tunnel | null = null
     private timer?:    ReturnType<typeof setTimeout>
     private watchdog?: ReturnType<typeof setInterval>
+    private prober?:   ReturnType<typeof setInterval>
     private closed     = false
     private delay      = 1000
     private host:      string
+    private headers:   Record<string, string>
     private settle!:   () => void
     private first      = new Promise<void>((resolve) => { this.settle = resolve })
 
     /*  create the tunnel and start establishing it  */
     constructor (private opts: PipenetOptions) {
-        this.host = opts.server.includes("://") ? opts.server : `https://${opts.server}`
+        this.host    = opts.server.includes("://") ? opts.server : `https://${opts.server}`
+        this.headers = Object.fromEntries((opts.headers ?? []).map((header) =>
+            [ header.slice(0, header.indexOf(":")), header.slice(header.indexOf(":") + 1).trim() ]))
         log.write("info", `tunnel: establishing via ${this.host}`)
         this.establish()
     }
@@ -158,6 +162,7 @@ export class PipenetTunnel {
         this.closed = true
         clearTimeout(this.timer)
         clearInterval(this.watchdog)
+        clearInterval(this.prober)
         this.tunnel?.close()
         this.tunnel = null
         this.settle()
@@ -168,6 +173,7 @@ export class PipenetTunnel {
         if (this.tunnel !== established)
             return
         clearInterval(this.watchdog)
+        clearInterval(this.prober)
         this.tunnel = null
         established.close()
         this.retry(reason)
@@ -190,8 +196,7 @@ export class PipenetTunnel {
             port:             this.opts.port,
             host:             this.host,
             subdomain:        this.opts.name,
-            headers:          Object.fromEntries((this.opts.headers ?? []).map((header) =>
-                [ header.slice(0, header.indexOf(":")), header.slice(header.indexOf(":") + 1).trim() ])),
+            headers:          this.headers,
             localHost:        this.opts.localHost,
             localHttps:       this.opts.localHttps,
             allowInvalidCert: this.opts.localHttps
@@ -225,6 +230,25 @@ export class PipenetTunnel {
                     this.drop(established, "lost all connections")
             }, 1000)
             this.watchdog.unref()
+
+            /*  probe the tunnel end-to-end every 10 seconds, as its traffic keeps the tunnel server
+                (behind a proxy dropping idle connections unnoticed) from forgetting it, and drop it
+                after two failed probes in a row, as pipenet misses the tunnel server forgetting it  */
+            let failures = 0
+            const probe  = new URL("/probe", established.url ?? this.host)
+            clearInterval(this.prober)
+            this.prober = setInterval(() => {
+                fetch(probe, { headers: this.headers,
+                    redirect: "manual", signal: AbortSignal.timeout(5 * 1000) }).then((response) => {
+                    response.body?.cancel().catch(() => {})
+                    return response.ok ? null : `HTTP ${response.status}`
+                }).catch((err: unknown) => errorMessage(err)).then((error) => {
+                    failures = error === null ? 0 : failures + 1
+                    if (failures >= 2)
+                        this.drop(established, `probe failed: ${error}`)
+                })
+            }, 10 * 1000)
+            this.prober.unref()
             log.write("info", `tunnel: established at ${established.url}`)
             if (this.opts.name && !(established.url ?? "").includes(`//${this.opts.name}.`))
                 log.write("warning", `tunnel: requested name "${this.opts.name}" not granted`)

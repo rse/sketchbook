@@ -121,7 +121,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         caching in `~/.sketchbook/acme/`
 
     -   `src/server/sketchbook-util-pipenet.ts`: the self-re-establishing pipenet tunnel
-        `PipenetTunnel` (with increasing delay on failures) exposing the service externally, the
+        `PipenetTunnel` (with increasing delay on failures, and an end-to-end probe every 10
+        seconds through its `/probe`) exposing the service externally, the
         throttling of the connection re-openings of pipenet (patching
         `TunnelCluster.prototype.open`), and the default tunnel server `TUNNEL_SERVER`
 
