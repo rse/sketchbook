@@ -35,7 +35,37 @@ const UI_OPTIONS: UIOptions = {
     canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false }
 }
 
-/*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
+/*  the pressure sensitivity of the freedraw tool (taken over by it through a patch of Excalidraw
+    by the build of the client), off by default and remembered in the browser  */
+declare global {
+    interface Window {
+        SKETCHBOOK_PRESSURE?: boolean
+    }
+}
+const PRESSURE_KEY = "sketchbook-pressure"
+const loadPressure = (): boolean => {
+    try {
+        return window.localStorage.getItem(PRESSURE_KEY) === "true"
+    }
+    catch {
+        return false
+    }
+}
+const savePressure = (pressure: boolean): void => {
+    try {
+        window.localStorage.setItem(PRESSURE_KEY, String(pressure))
+    }
+    catch {
+        /*  ignore a browser denying the storage  */
+    }
+}
+
+/*  the icons of the pressure, QR-Code, and theme toggles (at the top right of the canvas)  */
+const PRESSURE_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M3 19c4-1 6-5 9-9s6-6 9-6c-2 1-4 3-7 7s-6 8-11 8z" />
+    </svg>
+)
 const QR_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
         <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
@@ -120,8 +150,8 @@ export const renderSvg = async (editor: ExcalidrawImperativeAPI): Promise<string
 }
 
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
-    QR-Code and theme toggles at its top right and the export menu toggle and the clear button
-    at its top left  */
+    pressure, QR-Code, and theme toggles at its top right and the export menu toggle and the
+    clear button at its top left  */
 export const Editor = (props: {
     scene:         { key: number, data: ExcalidrawInitialDataState } | null
     theme:         Theme
@@ -184,10 +214,26 @@ export const Editor = (props: {
         latest.current.onApi(editor)
     }, [])
 
-    /*  the QR-Code and theme toggles at the top right of the canvas  */
+    /*  the pressure sensitivity of the freedraw tool, provided to the patched Excalidraw  */
+    const [ pressure, setPressure ] = useState(loadPressure)
+    useEffect(() => {
+        window.SKETCHBOOK_PRESSURE = pressure
+    }, [ pressure ])
+
+    /*  the pressure, QR-Code, and theme toggles at the top right of the canvas  */
     const { qrAvailable, qrActive, theme } = props
     const renderTopRightUI = useCallback(() => (
         <div className="toggles">
+            <button
+                className={`dropdown-menu-button${pressure ? " active" : ""}`}
+                title={pressure ? "disable pressure sensitivity of pencil" : "enable pressure sensitivity of pencil"}
+                onClick={() => {
+                    savePressure(!pressure)
+                    setPressure(!pressure)
+                }}
+            >
+                {PRESSURE_ICON}
+            </button>
             {qrAvailable && (
                 <button
                     className={`dropdown-menu-button${qrActive ? " active" : ""}`}
@@ -205,7 +251,7 @@ export const Editor = (props: {
                 {theme === "dark" ? SUN_ICON : MOON_ICON}
             </button>
         </div>
-    ), [ qrAvailable, qrActive, theme ])
+    ), [ pressure, qrAvailable, qrActive, theme ])
 
     /*  an empty main menu (instead of the default one), whose trigger is hidden, but keeps its
         place for the export menu toggle and the clear button below (memoized, as a new child

@@ -18,7 +18,9 @@ const fonts  = path.join(path.dirname(createRequire(import.meta.url).resolve("@e
 
 /*  the patches of Excalidraw: the color pickers (as it provides no option for its palettes),
     with their top picks and palette taken from the "SKETCHBOOK_PALETTE" of the client, if set,
-    and its "unload" listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide"  */
+    the pressure of the freedraw tool, real or simulated only if "SKETCHBOOK_PRESSURE" of the
+    client is set, else a constant one (for a uniform stroke width), and its "unload" listener
+    (forbidden by the Permissions Policy of Chrome), moved to "pagehide"  */
 const patches = [
     {
         type:  "elementStroke/elementBackground picker",
@@ -27,6 +29,20 @@ const patches = [
         patch: (_m: string, ...g: string[]) =>
             `topPicks:${g[0]}(window.SKETCHBOOK_PALETTE?.${g[7]}.picks ?? ${g[1]}),${g[2]}` +
             `palette:${g[3]}(window.SKETCHBOOK_PALETTE?.${g[7]}.palette ?? ${g[4]}),${g[5]}type:${g[6]}"${g[7]}"`
+    },
+    {
+        type:  "freedraw pressure simulation",
+        count: 1,
+        match: /([\w$]+)\.pressure(\s*)===(\s*)(0?\.5)\b/g,
+        patch: (_m: string, ...g: string[]) =>
+            `(window.SKETCHBOOK_PRESSURE === true && ${g[0]}.pressure${g[1]}===${g[2]}${g[3]})`
+    },
+    {
+        type:  "freedraw pressure",
+        count: 3,
+        match: /([\w$]+)\.pressure(\s*)\]/g,
+        patch: (_m: string, ...g: string[]) =>
+            `(window.SKETCHBOOK_PRESSURE === true ? ${g[0]}.pressure : 0.5)${g[1]}]`
     },
     {
         type:  "unload listener",
