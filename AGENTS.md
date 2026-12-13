@@ -188,10 +188,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         editing, add tab, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
-        the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`), QR-Code,
-        and theme toggles at its top right, the export menu toggle (page and book) and the clear
-        button at its top left, the Excalidraw tweaks) and the PNG and SVG renderings
-        `render{Png,Svg}()` of a scene
+        the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
+        toggled by a field in the properties panel of the freedraw tool), QR-Code, and theme
+        toggles at its top right, the export menu toggle (page and book) and the clear button at
+        its top left, the Excalidraw tweaks) and the PNG and SVG renderings `render{Png,Svg}()` of
+        a scene
 
     -   `src/client/sketchbook-ui-theme.ts`: the light and dark theme (persisted in the browser) and
         the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement), exposed
@@ -215,7 +216,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         JavaScript file in the flat `dst/client/`, copying the current Excalidraw fonts flat into it
         (with their URIs flattened), and patching the Excalidraw color pickers to take their
         palettes from `window.SKETCHBOOK_PALETTE`, and its freedraw tool to use the real or
-        simulated pressure only with `window.SKETCHBOOK_PRESSURE`, else a constant one
+        simulated pressure only with `window.SKETCHBOOK_PRESSURE`, else a constant one, and to
+        render `window.SKETCHBOOK_PRESSURE_FIELD` in its properties panel
 
     -   `etc/eslint.mjs`: the ESLint configuration of `src/`
 

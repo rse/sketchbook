@@ -19,8 +19,10 @@ const fonts  = path.join(path.dirname(createRequire(import.meta.url).resolve("@e
 /*  the patches of Excalidraw: the color pickers (as it provides no option for its palettes),
     with their top picks and palette taken from the "SKETCHBOOK_PALETTE" of the client, if set,
     the pressure of the freedraw tool, real or simulated only if "SKETCHBOOK_PRESSURE" of the
-    client is set, else a constant one (for a uniform stroke width), and its "unload" listener
-    (forbidden by the Permissions Policy of Chrome), moved to "pagehide"  */
+    client is set, else a constant one (for a uniform stroke width), with the field of it from
+    "SKETCHBOOK_PRESSURE_FIELD" of the client in the properties panel (at the place of the
+    "changeStrokeShape" action, which Excalidraw renders, but does not define), and its "unload"
+    listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide"  */
 const patches = [
     {
         type:  "elementStroke/elementBackground picker",
@@ -43,6 +45,13 @@ const patches = [
         match: /([\w$]+)\.pressure(\s*)\]/g,
         patch: (_m: string, ...g: string[]) =>
             `(window.SKETCHBOOK_PRESSURE === true ? ${g[0]}.pressure : 0.5)${g[1]}]`
+    },
+    {
+        type:  "freedraw pressure field",
+        count: 1,
+        match: /([\w$]+)\("changeStrokeShape"\)/g,
+        patch: (_m: string, ...g: string[]) =>
+            `(window.SKETCHBOOK_PRESSURE_FIELD?.() ?? ${g[0]}("changeStrokeShape"))`
     },
     {
         type:  "unload listener",

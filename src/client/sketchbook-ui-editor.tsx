@@ -5,7 +5,7 @@
 */
 
 import { useCallback, useEffect, useMemo,
-    useRef, useState }                           from "react"
+    useRef, useState, useSyncExternalStore }     from "react"
 import type { ReactElement }                     from "react"
 import { Excalidraw, MainMenu, exportToBlob,
     exportToSvg }                                from "@excalidraw/excalidraw"
@@ -35,28 +35,41 @@ const UI_OPTIONS: UIOptions = {
     canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false }
 }
 
-/*  the pressure sensitivity of the freedraw tool (taken over by it through a patch of Excalidraw
-    by the build of the client), off by default and remembered in the browser  */
+/*  the pressure sensitivity of the freedraw tool and the field of it in the properties panel
+    (both taken over by it through patches of Excalidraw by the build of the client), off by
+    default, remembered in the browser, and observed by its toggles  */
 declare global {
     interface Window {
-        SKETCHBOOK_PRESSURE?: boolean
+        SKETCHBOOK_PRESSURE?:       boolean
+        SKETCHBOOK_PRESSURE_FIELD?: () => ReactElement | null
     }
 }
 const PRESSURE_KEY = "sketchbook-pressure"
-const loadPressure = (): boolean => {
+window.SKETCHBOOK_PRESSURE = (() => {
     try {
         return window.localStorage.getItem(PRESSURE_KEY) === "true"
     }
     catch {
         return false
     }
-}
-const savePressure = (pressure: boolean): void => {
-    try {
-        window.localStorage.setItem(PRESSURE_KEY, String(pressure))
-    }
-    catch {
-        /*  ignore a browser denying the storage  */
+})()
+const pressureListeners = new Set<() => void>()
+const pressureStore = {
+    get: (): boolean => window.SKETCHBOOK_PRESSURE === true,
+    set: (pressure: boolean): void => {
+        window.SKETCHBOOK_PRESSURE = pressure
+        try {
+            window.localStorage.setItem(PRESSURE_KEY, String(pressure))
+        }
+        catch {
+            /*  ignore a browser denying the storage  */
+        }
+        for (const listener of pressureListeners)
+            listener()
+    },
+    subscribe: (listener: () => void): (() => void) => {
+        pressureListeners.add(listener)
+        return () => { pressureListeners.delete(listener) }
     }
 }
 
@@ -149,6 +162,53 @@ export const renderSvg = async (editor: ExcalidrawImperativeAPI): Promise<string
     return `${new XMLSerializer().serializeToString(svg)}\n`
 }
 
+/*  the options of the pressure field in the properties panel of the freedraw tool: a uniform
+    stroke width (the centerline of the pressure icon) or a pressure-sensitive one  */
+const PRESSURE_OPTIONS = [
+    {
+        value: false,
+        title: "Uniform",
+        icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M3 19c4-1 6-5 9-9s6-6 9-6" />
+            </svg>
+        )
+    },
+    {
+        value: true,
+        title: "Pressure-sensitive",
+        icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 19c4-1 6-5 9-9s6-6 9-6c-2 1-4 3-7 7s-6 8-11 8z" />
+            </svg>
+        )
+    }
+]
+
+/*  the pressure field in the properties panel of the freedraw tool, in the markup of the
+    fields of Excalidraw (like its stroke width)  */
+const PressureField = (): ReactElement => {
+    const pressure = useSyncExternalStore(pressureStore.subscribe, pressureStore.get)
+    return (
+        <fieldset>
+            <legend>Pressure</legend>
+            <div className="buttonList">
+                {PRESSURE_OPTIONS.map((o) => (
+                    <label key={o.title} className={pressure === o.value ? "active" : undefined} title={o.title}>
+                        <input
+                            type="radio"
+                            name="sketchbook-pressure"
+                            checked={pressure === o.value}
+                            onChange={() => { pressureStore.set(o.value) }}
+                        />
+                        {o.icon}
+                    </label>
+                ))}
+            </div>
+        </fieldset>
+    )
+}
+
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
     pressure, QR-Code, and theme toggles at its top right and the export menu toggle and the
     clear button at its top left  */
@@ -214,11 +274,15 @@ export const Editor = (props: {
         latest.current.onApi(editor)
     }, [])
 
-    /*  the pressure sensitivity of the freedraw tool, provided to the patched Excalidraw  */
-    const [ pressure, setPressure ] = useState(loadPressure)
+    /*  the pressure sensitivity of the freedraw tool, and its field in the properties panel,
+        provided to the patched Excalidraw, which renders it on its next rendering, but only
+        for the freedraw tool (not for selected freedraw elements, as they keep their pressure)  */
+    const pressure = useSyncExternalStore(pressureStore.subscribe, pressureStore.get)
     useEffect(() => {
-        window.SKETCHBOOK_PRESSURE = pressure
-    }, [ pressure ])
+        window.SKETCHBOOK_PRESSURE_FIELD = () =>
+            excalidraw.current?.getAppState().activeTool.type === "freedraw" ? <PressureField /> : null
+        return () => { window.SKETCHBOOK_PRESSURE_FIELD = undefined }
+    }, [])
 
     /*  the pressure, QR-Code, and theme toggles at the top right of the canvas  */
     const { qrAvailable, qrActive, theme } = props
@@ -227,10 +291,7 @@ export const Editor = (props: {
             <button
                 className={`dropdown-menu-button${pressure ? " active" : ""}`}
                 title={pressure ? "disable pressure sensitivity of pencil" : "enable pressure sensitivity of pencil"}
-                onClick={() => {
-                    savePressure(!pressure)
-                    setPressure(!pressure)
-                }}
+                onClick={() => { pressureStore.set(!pressure) }}
             >
                 {PRESSURE_ICON}
             </button>
