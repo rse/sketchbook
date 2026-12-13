@@ -21,9 +21,11 @@ export const SESSION        = /^[A-Z0-9]{8}$/
 export const REMOTE_SESSION = "REMOTE"
 
 /*  the hash of a rich client URL: "#/<shelf>/<book>/<page-or-alias>[/<ticket>]", where the
-    ticket (or the token) of a service with a token is redeemed by the client for a session cookie  */
+    ticket (or the token) of a service with a token is redeemed by the client for a session cookie,
+    shortened to "#/<ticket>" for the dashboard with a ticket "X-<id>"  */
 export const clientHash = (shelf: string, book: string, page: string, ticket?: string): string =>
-    "#/" + [ shelf, book, page, ...(ticket !== undefined ? [ ticket ] : []) ]
+    "#/" + (shelf === "" && book === "" && page === "" && ticket?.startsWith("X-") ?
+        [ ticket ] : [ shelf, book, page, ...(ticket !== undefined ? [ ticket ] : []) ])
         .map((segment) => encodeURIComponent(segment)).join("/")
 
 /*  a page of a book: its position and its optional alias  */

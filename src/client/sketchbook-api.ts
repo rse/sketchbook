@@ -12,7 +12,8 @@ import type { Page, PageFormat, Info,
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
     an all-digit page designation is a page number, otherwise a page alias, and a route without
-    shelf, book, and page (but optionally with a ticket) is the one of the dashboard  */
+    shelf, book, and page (but optionally with a ticket, also as the short form "#/X-<id>")
+    is the one of the dashboard  */
 export interface Route {
     shelf:     string
     book:      string
@@ -35,6 +36,8 @@ const decodeSegment = (segment: string): string => {
 /*  parse the route from the location hash  */
 export const parseRoute = (hash: string): Route => {
     const segments = hash.replace(/^#\/?/, "").split("/").map((segment) => decodeSegment(segment))
+    if (segments.length === 1 && segments[0].startsWith("X-"))
+        return { shelf: DEFAULT_SHELF, book: DEFAULT_BOOK, page: 1, ticket: segments[0], dashboard: true }
     const page     = segments[2] || "1"
     return {
         shelf: segments[0] || DEFAULT_SHELF,
@@ -77,7 +80,8 @@ export class Api {
         if (ready !== undefined)
             this.ready = ready
         else if (route.ticket !== undefined) {
-            window.history.replaceState(null, "", window.location.hash.replace(/^(#\/?(?:[^/]*\/){2}[^/]*)\/.*$/, "$1"))
+            window.history.replaceState(null, "", window.location.hash
+                .replace(/^#\/?X-[^/]*$/, "#/").replace(/^(#\/?(?:[^/]*\/){2}[^/]*)\/.*$/, "$1"))
             this.ready = this.request("POST", "login", { ticket: route.ticket }).then(() => {})
         }
         else

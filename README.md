@@ -348,7 +348,8 @@ The rich client is served at `http[s]://<server>:<port>/` with the hash route
 It uses relative URLs only, so it also works
 inside an iframe behind an HTTP proxy.
 
-A route without shelf, book, and page (the base URL itself, or `#////<ticket>`) shows the
+A route without shelf, book, and page (the base URL itself, `#////<ticket>`, or the short form
+`#/X-<id>` of a ticket, as detected by its prefix `X-`) shows the
 *dashboard* instead: tabs `temp`, `user`, and `project` (the last chosen one remembered), each
 with the preview tiles of the books of all shelves of that kind, the most recently modified first
 and kept current live. A tile opens its book in the editor, and is renamed or removed by its

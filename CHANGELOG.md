@@ -6,7 +6,7 @@ ChangeLog
 ------------------
 
 -   FEATURE [code, docs]: Dashboard of All Books in Rich Client
-    Shows at the base URL (also `#////<ticket>`) live preview tiles of all books per shelf kind,
+    Shows at the base URL (also `#/X-<id>`) live preview tiles of all books per shelf kind,
     to open, create, rename (`PATCH /api/{shelf}/{book}`), and remove books; URL on `service start`.
 
 -   FEATURE [code, docs]: Removal of Books
