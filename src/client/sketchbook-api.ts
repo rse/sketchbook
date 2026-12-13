@@ -8,15 +8,15 @@ import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
 import type { Page, Info, Change }     from "../common/sketchbook-common"
 
-/*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<token>",
-    where omitted or empty segments default to shelf "temp", book "default", page 1, and no token,
+/*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
+    where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
     and an all-digit page designation is a page number, otherwise a page alias  */
 export interface Route {
-    shelf:  string
-    book:   string
-    page?:  number
-    alias?: string
-    token?: string
+    shelf:   string
+    book:    string
+    page?:   number
+    alias?:  string
+    ticket?: string
 }
 
 /*  parse the route from the location hash  */
@@ -27,13 +27,14 @@ export const parseRoute = (hash: string): Route => {
         shelf: segments[0] || DEFAULT_SHELF,
         book:  segments[1] || DEFAULT_BOOK,
         ...(/^\d+$/.test(page) ? { page: Number(page) } : { alias: page }),
-        token: segments[3] || undefined
+        ticket: segments[3] || undefined
     }
 }
 
-/*  build the client URL of the book of the route (at its first page) below a base URL  */
-export const routeUrl = (base: string, route: Route): string =>
-    base + clientHash(route.shelf, route.book, "1", route.token)
+/*  build the client URL of the book of the route (at its first page) below a base URL,
+    carrying an optional ticket of the service  */
+export const routeUrl = (base: string, route: Route, ticket?: string): string =>
+    base + clientHash(route.shelf, route.book, "1", ticket)
 
 /*  determine the kind of a shelf ("temp", "project", or "user") from its explicit id or keyword  */
 export const shelfKind = (shelf: string): string =>
@@ -48,24 +49,25 @@ const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) =>
 })
 
 /*  the access to the API of the service, with all URLs relative to the location of the
-    client (so it also works under any path prefix, e.g. behind an HTTP proxy)  */
+    client (so it also works under any path prefix, e.g. behind an HTTP proxy), authenticated
+    by the session cookie of a service with a token (set on redeeming the ticket of the route)  */
 export class Api {
     private route: Route
+    private ready: Promise<void>
 
+    /*  redeem the ticket of the route first (removing it from the location and its history)  */
     constructor (route: Route) {
         this.route = route
+        this.ready = Promise.resolve()
+        if (route.ticket !== undefined) {
+            window.history.replaceState(null, "", window.location.hash.replace(/^(#\/?(?:[^/]*\/){2}[^/]*)\/.*$/, "$1"))
+            this.ready = this.request("POST", "login", { ticket: route.ticket }).then(() => {})
+        }
     }
 
-    /*  the path of the book  */
-    private get book (): string {
-        return `${encodeURIComponent(this.route.shelf)}/${encodeURIComponent(this.route.book)}`
-    }
-
-    /*  call the API, passing the token  */
-    private async call (method: string, path: string, body?: unknown): Promise<Response> {
+    /*  request the API  */
+    private async request (method: string, path: string, body?: unknown): Promise<Response> {
         const headers: Record<string, string> = {}
-        if (this.route.token !== undefined)
-            headers.Authorization = `Bearer ${this.route.token}`
         if (body !== undefined)
             headers["Content-Type"] = "application/json"
         const response = await fetch(new URL(`api/${path}`, window.location.href), {
@@ -75,6 +77,17 @@ export class Api {
             throw new Error(data?.error ?? `HTTP ${response.status}`)
         }
         return response
+    }
+
+    /*  the path of the book  */
+    private get book (): string {
+        return `${encodeURIComponent(this.route.shelf)}/${encodeURIComponent(this.route.book)}`
+    }
+
+    /*  call the API, once the ticket is redeemed  */
+    private async call (method: string, path: string, body?: unknown): Promise<Response> {
+        await this.ready
+        return this.request(method, path, body)
     }
 
     /*  open the book, creating it with its initial page if it is missing or empty  */
@@ -117,9 +130,14 @@ export class Api {
         return (await this.call("PATCH", `${this.book}/${page}`, body)).json() as Promise<Page>
     }
 
-    /*  subscribe to the changes of the book, re-connecting on connection loss, but not on a
-        rejection by the access guard (where the token is passed as query parameter,
-        as WebSockets carry no headers)  */
+    /*  mint a ticket of the service for the client URLs of the QR-Codes (none without a token)  */
+    async ticket (): Promise<string | undefined> {
+        return ((await (await this.call("POST", "ticket")).json()) as { ticket: string | null }).ticket ?? undefined
+    }
+
+    /*  subscribe to the changes of the book, once the ticket is redeemed, re-connecting on
+        connection loss, but not on a rejection by the access guard (where the session cookie
+        authenticates the WebSocket, as it carries no headers)  */
     events (onChange: (change: Change) => void, onConnect: () => void): () => void {
         let ws     = null as WebSocket | null
         let closed = false
@@ -128,8 +146,6 @@ export class Api {
                 return
             const url = new URL("api/events", window.location.href)
             url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-            if (this.route.token !== undefined)
-                url.searchParams.set("access_token", this.route.token)
             const socket = new WebSocket(url)
             socket.onopen = () => {
                 socket.send(JSON.stringify({ shelf: this.route.shelf, book: this.route.book }))
@@ -146,7 +162,7 @@ export class Api {
             }
             ws = socket
         }
-        connect()
+        this.ready.then(connect, () => {})
         return () => {
             closed = true
             ws?.close()

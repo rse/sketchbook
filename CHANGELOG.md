@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code]: No Token in Rich Client URLs
+    Links and QR-Codes carry a ticket (reusable for 10 min) instead of the token, which the rich
+    client redeems for an `HttpOnly` session cookie on `/api` and strips from its URL.
+
 -   IMPROVEMENT [code]: Direct and Tunnel QR-Codes in Rich Client
     Shows a labeled QR-Code with its base URL for both the direct and the tunnel URL (fetched anew
     on each opening), and caps their size, which Stylus silently left at `70vmin`.

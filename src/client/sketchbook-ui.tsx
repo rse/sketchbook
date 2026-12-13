@@ -511,16 +511,18 @@ export const App = () => {
     }, [])
 
     /*  show the QR-Codes of the book, one per base URL the service currently provides for other
-        devices (fetched anew, as the tunnel can come and go and change its URL meanwhile)  */
+        devices (fetched anew, as the tunnel can come and go and change its URL meanwhile),
+        carrying a fresh ticket of the service instead of its token  */
     const showQrs = async (): Promise<void> => {
-        const info = await api.info()
+        const info   = await api.info()
+        const ticket = await api.ticket()
         setInfo(info)
         const bases = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
         setQrs(await Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
             .map(async ({ label, url }) => ({
                 label,
                 url:   url.replace(/\/$/, ""),
-                image: await QRCode.toDataURL(routeUrl(url, route),
+                image: await QRCode.toDataURL(routeUrl(url, route, ticket),
                     { margin: 1, color: { dark: "#000000ff", light: "#00000000" } })
             }))))
     }

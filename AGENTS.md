@@ -7,7 +7,7 @@ API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
 `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are
 based entirely on the API. Its subject are Excalidraw *sketchbooks*: books
 of pages, addressed by URIs `sk:[//<shelf>][/<book>][#<page>|#<alias>]`
-(rich client: `#/<shelf>/<book>/<page-or-alias>/<token>`),
+(rich client: `#/<shelf>/<book>/<page-or-alias>/<ticket>`),
 stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.json`,
 sketched by humans in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`,
 change events on the WebSocket `/api/events`), and seen by agents through the MCP tool
@@ -68,7 +68,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         verbatim through `/api`, kept current through `/api/events` via `ws`)
     -   `src/server/sketchbook-cmd-service.ts`: the Hapi-based HTTP backing service
         (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access
-        guard of `/mcp` and `/api` (local `Host` only or token), the endpoints
+        guard of `/mcp` and `/api` (local `Host` only, or token or session cookie), the endpoints
         `GET /probe` (the identity probe, without token) and `/` (rich client), the
         registration of the `/api` and `/mcp` endpoints, the idle timeout, and the
         optional pipenet tunnel, plus its lifecycle control
@@ -87,6 +87,10 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         `Sketchbook-Session`, fixed session `REMOTE`), the session determination of a
         request (`sessionResolver()`, header `Sketchbook-Project`), and the rich client
         URL builder
+    -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a
+        service with a token (bearer token, or on `/api` the `HttpOnly` session cookie), the
+        tickets of the rich client URLs (reusable for 10 minutes), and the endpoints
+        `POST /api/login` (redeeming a ticket for the cookie) and `POST /api/ticket`
     -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via
         `acme-client`) certificate issuing for the service (`acme()`), with HTTP-01
         challenge on port 80 and caching in `~/.sketchbook/acme/`

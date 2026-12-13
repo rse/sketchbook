@@ -40,10 +40,10 @@ export const sessionId = (): string => {
     return Array.from({ length: 8 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("")
 }
 
-/*  build the rich client URL "#/<shelf>/<book>/<page-or-alias>[/<token>]" of a book
+/*  build the rich client URL "#/<shelf>/<book>/<page-or-alias>[/<ticket>]" of a book
     (page) on a resolved shelf below the base URL of the service (default: page 1)  */
-export const clientUrl = (base: string, ref: SketchbookRef, token?: string): string => {
+export const clientUrl = (base: string, ref: SketchbookRef, ticket?: string): string => {
     const page = ref.page !== undefined ? String(ref.page) : ref.alias ?? "1"
-    return base.replace(/\/*$/, "/") + clientHash(ref.shelf, ref.book, page, token)
+    return base.replace(/\/*$/, "/") + clientHash(ref.shelf, ref.book, page, ticket)
 }
 

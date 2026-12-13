@@ -7,7 +7,6 @@
 import * as fs                           from "node:fs"
 import * as os                           from "node:os"
 import * as path                         from "node:path"
-import * as crypto                       from "node:crypto"
 import type { Server as TLSServer }      from "node:tls"
 import { spawn }                         from "node:child_process"
 import { fileURLToPath }                 from "node:url"
@@ -23,6 +22,7 @@ import { SketchBook }                    from "./sketchbook-api.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
 import { registerRest }                  from "./sketchbook-service-rest.js"
+import { ServiceAuth }                   from "./sketchbook-service-auth.js"
 import { sessionResolver }               from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import { parseInteger, collect,
@@ -241,9 +241,12 @@ export class SketchbookCmdService {
             allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
 
         /*  with a token, instead accept any "Host" header on the MCP and API endpoints, but require
-            the token as a bearer token (compared through hashes in constant time)  */
-        const digest      = (data: string): Buffer => crypto.createHash("sha256").update(data).digest()
-        const tokenDigest = opts.token ? digest(`Bearer ${opts.token}`) : null
+            the token as a bearer token or (on the API endpoints) the session cookie of a browser
+            (where the cookie is secure if the browser reached the service through HTTPS)  */
+        const auth = opts.token ? new ServiceAuth(opts.token, opts.port, (request) => {
+            const tunnel = tunnelUrl()
+            return tls !== undefined || (tunnel !== null && new URL(tunnel).host === request.headers.host)
+        }) : null
 
         /*  track the requests in flight (except the WebSocket messages injected as requests,
             as WebSocket peers are tracked separately) and the last activity, for the idle timeout  */
@@ -260,16 +263,10 @@ export class SketchbookCmdService {
                 })
             }
             const guarded = request.path === "/mcp" || request.path === "/api" || request.path.startsWith("/api/")
-            if (guarded && tokenDigest !== null) {
-                /*  browsers cannot set headers on WebSockets, so they pass the token as query parameter  */
-                const query = request.path === "/api/events" ? request.query.access_token : undefined
-                const auth  = (request.headers.authorization as string | undefined) ??
-                    (typeof query === "string" ? `Bearer ${query}` : "")
-                if (!crypto.timingSafeEqual(digest(auth), tokenDigest))
-                    return h.response({ error: "invalid token" }).code(401)
-                        .header("WWW-Authenticate", "Bearer").takeover()
-            }
-            else if (guarded && !isLocal(request))
+            if (guarded && auth !== null && request.path !== "/api/login" && !auth.check(request))
+                return h.response({ error: "invalid token" }).code(401)
+                    .header("WWW-Authenticate", "Bearer").takeover()
+            else if (guarded && auth === null && !isLocal(request))
                 return h.response({ error: "invalid Host header" }).code(421).takeover()
             return h.continue
         })
@@ -297,7 +294,7 @@ export class SketchbookCmdService {
         /*  determine the session of a request, taking the project directory of a session from
             local requests to a token-less service without an explicitly given project directory  */
         const sessionOf = sessionResolver((request) =>
-            opts.projectDir === undefined && tokenDigest === null && isLocal(request)
+            opts.projectDir === undefined && auth === null && isLocal(request)
             && [ "127.0.0.1", "::1", "::ffff:127.0.0.1" ].includes(request.info.remoteAddress))
 
         /*  answer the probe of the service lifecycle management, identifying the service
@@ -320,8 +317,16 @@ export class SketchbookCmdService {
         /*  serve the MCP endpoint "/mcp", linking the rich client below the
             local URL for local requests and else below the public URL
             (and additionally below the tunnel URL, while established)  */
-        registerMcp(server, { sketchbook, sessionOf, token: opts.token, tunnelUrl,
+        registerMcp(server, { sketchbook, sessionOf, tunnelUrl,
+            ticket:  () => auth?.ticket(),
             baseUrl: (request) => isLocal(request) ? localUrl : publicUrl() })
+
+        /*  serve the redemption of the tickets of the rich client URLs for a session cookie and
+            the minting of tickets (where a service without a token needs no tickets)  */
+        if (auth !== null)
+            auth.register(server)
+        else
+            server.route({ method: "POST", path: "/api/ticket", handler: () => ({ ticket: null }) })
 
         /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix)  */
         server.route({

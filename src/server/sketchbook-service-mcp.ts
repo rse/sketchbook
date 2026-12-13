@@ -23,13 +23,13 @@ import { Version }                       from "./sketchbook-util-version.js"
 
 /*  the context of the MCP endpoint: the shared SketchBook instance, the session determination,
     the base URL of the rich client for a request, the tunnel base URL of the rich client
-    (while established), and the token of the service  */
+    (while established), and the minting of a ticket of the rich client URLs (with a token)  */
 export interface McpContext {
     sketchbook: SketchBook
     sessionOf:  SessionOf
     baseUrl:    (request: Hapi.Request) => string
     tunnelUrl:  () => string | null
-    token?:     string
+    ticket:     () => string | undefined
 }
 
 /*  FIXME: the MCP tool "sketchbook_read" is disabled, as the agent instead reads the
@@ -46,9 +46,9 @@ const errorResult = (err: unknown) => ({
     MCP tools (served by "sketchbook service start") on the shared SketchBook instance, resolving
     the shelf keywords relative to the session, where the rich client of a book is linked
     below the base URL of the client, and additionally below its tunnel base URL, if any
-    and different (both carrying the token of the service, if any)  */
+    and different (both carrying a fresh ticket of the service, if it has a token)  */
 const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
-    client: { url: string, tunnel: string | null, token?: string }): McpServer => {
+    client: { url: string, tunnel: string | null, ticket: () => string | undefined }): McpServer => {
     const server = new McpServer({ name: "sketchbook", version: Version.current() })
 
     /*  resolve a sketchbook URI (default: the singleton book of the shelf "temp") into its
@@ -84,11 +84,12 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             const { uri, ref } = await resolve(args.uri)
             const book   = await sketchbook.open(ref)
             const target = { ...ref, page: undefined, alias: undefined }
+            const ticket = client.ticket()
             const tunnel = client.tunnel !== null && client.tunnel !== client.url ?
-                { tunnel: clientUrl(client.tunnel, target, client.token) } : {}
+                { tunnel: clientUrl(client.tunnel, target, ticket) } : {}
             const info = {
                 uri,
-                url:   clientUrl(client.url, target, client.token),
+                url:   clientUrl(client.url, target, ticket),
                 ...tunnel,
                 index: path.join(book.dir, "index.json"),
                 shelf: ref.shelf,
@@ -139,7 +140,7 @@ export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
         }
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         const mcp       = buildMcpServer(ctx.sketchbook, context.session, context.project,
-            { url: ctx.baseUrl(request), tunnel: ctx.tunnelUrl(), token: ctx.token })
+            { url: ctx.baseUrl(request), tunnel: ctx.tunnelUrl(), ticket: ctx.ticket })
 
         /*  release the transport and the MCP server with the connection (errors are irrelevant, as it is gone)  */
         request.raw.res.on("close", () => {

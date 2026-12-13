@@ -218,9 +218,12 @@ re-established automatically, and the re-opening of its dropped connections is t
 
 With `--token` (default: environment variable `SKETCHBOOK_TOKEN`), the
 endpoints `/mcp` and `/api` accept remote requests, but require the token as
-`Authorization: Bearer <token>` (or as query parameter `access_token` on the WebSocket
-`/api/events`), and the rich client URLs carry the token. With `--tls-cert` and `--tls-key`,
-the service listens for HTTPS instead of HTTP.
+`Authorization: Bearer <token>`. The rich client URLs (and QR-Codes) carry a ticket
+instead, reusable for 10 minutes, which the rich client redeems at `POST /api/login` for an
+`HttpOnly` session cookie on `/api` (also authenticating the WebSocket `/api/events`), and removes
+from its URL. A new ticket can be requested at `POST /api/ticket`.
+
+With `--tls-cert` and `--tls-key`, the service listens for HTTPS instead of HTTP.
 
 With `--letsencrypt`, the service instead listens for HTTPS with a
 [Let's Encrypt](https://letsencrypt.org) certificate for the public IP
@@ -249,8 +252,9 @@ current through `/api/events`, lets `sketchbook_open` return the mirrored
 ### HTTP
 
 The rich client is served at `http[s]://<server>:<port>/` with the hash route
-`#/<shelf>/<book>/<page-or-alias>/<token>`, where omitted or empty segments default to shelf
-`temp`, book `default`, page `1`, and no token. It uses relative URLs only, so it also works
+`#/<shelf>/<book>/<page-or-alias>/<ticket>`, where omitted or empty segments default to shelf
+`temp`, book `default`, page `1`, and no ticket (where the token is accepted as ticket, too).
+It uses relative URLs only, so it also works
 inside an iframe behind an HTTP proxy.
 
 The CRUD API takes an explicit shelf id or a shelf keyword as `{shelf}`, where the keywords are
@@ -269,6 +273,9 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   `DELETE /api/{shelf}/{book}/{page}`: delete a page (except the last one).
 -   `PATCH /api/{shelf}/{book}/{page}` with `{ alias?, page? }`: rename and/or move a page.
 -   `GET /api/info`: determine `{ projectDir, publicUrl, loopback }`.
+-   `POST /api/ticket`: mint a ticket for the rich client URLs as `{ ticket }` (`null` without
+    a token).
+-   `POST /api/login` with `{ ticket }`: redeem a ticket (or the token) for a session cookie.
 -   WebSocket `/api/events`: after a message `{ shelf, book }`, receive every
     change of the book as `{ shelf, book, page, op }`.
 

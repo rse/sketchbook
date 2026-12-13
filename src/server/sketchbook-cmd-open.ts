@@ -74,9 +74,18 @@ export class SketchbookCmdOpen {
         }
         const shelf  = response.headers.get("Sketchbook-Shelf") ?? ref.shelf
         const tunnel = response.headers.get("Sketchbook-Tunnel")
-        const link   = clientUrl(base, { ...ref, shelf }, opts.token)
+
+        /*  link the book through a ticket of the service instead of its token, as the link is shown  */
+        let ticket: string | undefined
+        if (opts.token) {
+            const minted = await fetch(new URL("api/ticket", base), { method: "POST", headers })
+            if (!minted.ok)
+                throw new Error(`failed to mint ticket: HTTP ${minted.status}`)
+            ticket = ((await minted.json()) as { ticket: string | null }).ticket ?? undefined
+        }
+        const link = clientUrl(base, { ...ref, shelf }, ticket)
         await report(formatSketchbookUri(ref), link,
-            tunnel !== null && tunnel !== base ? clientUrl(tunnel, { ...ref, shelf }, opts.token) : null)
+            tunnel !== null && tunnel !== base ? clientUrl(tunnel, { ...ref, shelf }, ticket) : null)
         if (opts.open)
             await open(link)
     }
