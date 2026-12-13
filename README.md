@@ -81,7 +81,7 @@ whose SHA-1 hashes of the renderings let agents detect added, removed, and chang
 Its identical copy `index.watch.json` is rewritten together with it, as an agent like Claude
 Code reports external changes only for files it has written itself before.
 
-The rich client shows a panel with the logo on top, the shelf and name of the book below it,
+The rich client shows a sidebar with the logo on top, the shelf and name of the book below it,
 preview tiles of the pages (to remove them, to rename them in place, and to move them by
 dragging and dropping a tile onto another one), an add tab (for a new page), and the version at
 the bottom, next to the Excalidraw canvas of the current page, whose top right corner holds the

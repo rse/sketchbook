@@ -1,0 +1,177 @@
+/*
+**  SketchBook - Easy Concept Sketching
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  the sidebar next to the editor (selected as child of the panel, as Excalidraw has a "sidebar"
+    of its own), with the island shadow of Excalidraw cast onto the editor (whose own stacking
+    context keeps its layers below the sidebar, while the modals of Excalidraw live outside of
+    it in the document body), with the horizontal padding "--pad" of its content, and in the UI
+    font also for the buttons and inputs, which do not inherit it  */
+.panel > .sidebar
+    --pad:          12px
+    position:       relative
+    z-index:        1
+    flex:           0 0 198px
+    display:        flex
+    flex-direction: column
+    background:     var(--c-island)
+    box-shadow:     var(--c-shadow)
+    overflow:       hidden
+    button, input
+        font-family: inherit
+
+/*  the preview tiles of the pages and the add tab  */
+.tiles
+    flex:           1 1 auto
+    overflow-y:     auto
+    padding:        12px var(--pad) 8px var(--pad)
+    display:        flex
+    flex-direction: column
+    gap:            12px
+.tile
+    position:       relative
+    flex:           0 0 auto
+    border:         1px solid var(--c-box-border)
+    border-radius:  6px
+    background:     var(--c-tile)
+    cursor:         pointer
+
+    /*  the current tile (and any other one on hover), in the colors of the selected tool
+        in the toolbar of Excalidraw (blending the paper of the rendering into them), where
+        the hover applies to devices with a real hover only, as on touch devices it would
+        consume the first tap (as it reveals the actions below)  */
+    &.current
+        background:     var(--c-select)
+        img
+            mix-blend-mode: var(--c-tile-blend)
+    @media (hover: hover)
+        &:hover
+            background:     var(--c-select)
+            img
+                mix-blend-mode: var(--c-tile-blend)
+
+    /*  the dragged tile and the drop target, marked on the side the dragged page lands on  */
+    &.dragged
+        opacity:        0.4
+    &.drop
+        border-color:   var(--c-accent-soft)
+    &.drop-before
+        box-shadow:     0 (-5px) 0 0 var(--c-accent-soft)
+    &.drop-after
+        box-shadow:     0 5px 0 0 var(--c-accent-soft)
+    img
+        display:        block
+        width:          100%
+        height:         96px
+        object-fit:     contain
+        filter:         var(--c-tile-filter)
+    .label
+        padding:        2px 6px
+        font-size:      12px
+        font-weight:    bold
+        color:          var(--c-accent)
+        .alias
+            width:          calc(100% - 80px)
+            padding:        0 2px
+            font-size:      12px
+            font-weight:    bold
+            color:          var(--c-accent)
+
+    /*  the actions of a tile, as plain buttons with a slight border, on hover in the colors
+        of the selected tool in the toolbar of Excalidraw  */
+    .actions
+        position:       absolute
+        bottom:         4px
+        right:          4px
+        display:        none
+        gap:            4px
+        button
+            padding:        0 4px
+            border:         1px solid var(--c-button-border)
+            border-radius:  4px
+            background:     var(--c-island)
+            font-size:      11px
+            color:          var(--c-text)
+            cursor:         pointer
+            &:hover:not(:disabled)
+                background:     var(--c-select)
+                color:          var(--c-select-text)
+            &:disabled
+                opacity:        0.4
+                cursor:         default
+    &.current .actions
+        display:        flex
+    @media (hover: hover)
+        &:hover .actions
+            display:        flex
+
+/*  the add tab, a box like the tiles, on hover in their hover color  */
+.add
+    flex:           0 0 auto
+    padding:        7px
+    border:         1px solid var(--c-box-border)
+    border-radius:  6px
+    background:     var(--c-island)
+    font-size:      18px
+    color:          var(--c-accent)
+    cursor:         pointer
+    &:hover
+        background:     var(--c-select)
+
+/*  the logo at the top of the sidebar, its artwork (box "3.7 3.8 248.9 56.9" in the viewBox
+    "0 0 255 64.8" of the exported SVG) aligned with the info below it, with the top distance
+    of the Excalidraw controls ("--editor-container-padding" of 16px) above and below it,
+    by enlarging and shifting the image by the empty insets around its artwork  */
+.logo
+    --w:            calc(100% - 2 * var(--pad))
+    flex:           0 0 auto
+    display:        block
+    width:          calc(var(--w) * 255 / 248.9)
+    margin:         calc(16px - var(--w) * 3.8 / 248.9) 0 calc(16px - var(--w) * 4.1 / 248.9) calc(var(--pad) - var(--w) * 3.7 / 248.9)
+
+/*  the info about the book, with its name as a box aligned with the tiles below it
+    (and the same gap to them as between them)  */
+.info
+    flex:           0 0 auto
+    padding:        0 var(--pad)
+    text-align:     center
+    font-size:      12px
+    .book
+        padding:        7px
+        border:         1px solid var(--c-box-border)
+        border-radius:  6px
+        background:     var(--c-title)
+        overflow-wrap:  anywhere
+        font-size:      19.2px
+        font-weight:    bold
+        line-height:    1.1
+        color:          var(--c-title-text)
+        .shelf
+            font-size:      14.4px
+        .prefix
+            font-weight:    normal
+
+    /*  the error message, as a box like the book name, in error color  */
+    .error
+        margin-top:     8px
+        padding:        7px
+        border:         1px solid var(--c-error)
+        border-radius:  6px
+        background:     var(--c-error)
+        overflow-wrap:  anywhere
+        color:          var(--c-error-text)
+
+/*  the footer with the version, copyright, and license, at the bottom of the sidebar, below the
+    scrolling tiles, with the bottom distance of the Excalidraw controls, and small enough
+    to keep the copyright line unbroken  */
+.footer
+    flex:           0 0 auto
+    padding:        8px var(--pad) 16px var(--pad)
+    text-align:     center
+    white-space:    nowrap
+    font-size:      10px
+    line-height:    1.4
+    color:          var(--c-text-soft)
+

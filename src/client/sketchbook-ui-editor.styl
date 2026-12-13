@@ -1,0 +1,164 @@
+/*
+**  SketchBook - Easy Concept Sketching
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  the selection and highlight colors of Excalidraw in the light theme, mapped onto the accent ramp  */
+excalidraw-light-theme()
+    --color-selection:                 var(--color-accent-16)
+    --color-primary:                   var(--color-accent-16)
+    --color-primary-darker:            var(--color-accent-14)
+    --color-primary-darkest:           var(--color-accent-12)
+    --color-primary-hover:             var(--color-accent-14)
+    --color-primary-light:             var(--color-accent-32)
+    --color-primary-light-darker:      var(--color-accent-30)
+    --color-brand-hover:               var(--color-accent-14)
+    --color-brand-active:              var(--color-accent-12)
+    --color-surface-primary-container: var(--c-select)
+    --color-on-primary-container:      var(--c-select-text)
+    --color-slider-track:              var(--color-accent-30)
+    --button-hover-bg:                 var(--color-accent-32)
+    --button-active-bg:                var(--color-accent-31)
+    --focus-highlight-color:           var(--c-signal)
+    --button-hover-border:             var(--c-signal)
+
+/*  the selection and highlight colors of Excalidraw in the dark theme, where the selection
+    on the canvas is a dark one, as Excalidraw inverts the canvas in its dark theme  */
+excalidraw-dark-theme()
+    --color-selection:                 var(--color-accent-11)
+    --color-primary:                   var(--color-accent-26)
+    --color-primary-darker:            var(--color-accent-27)
+    --color-primary-darkest:           var(--color-accent-28)
+    --color-primary-hover:             var(--color-accent-28)
+    --color-primary-light:             var(--color-accent-9)
+    --color-primary-light-darker:      var(--color-accent-7)
+    --color-brand-hover:               var(--color-accent-28)
+    --color-brand-active:              var(--color-accent-30)
+    --color-surface-primary-container: var(--c-select)
+    --color-on-primary-container:      var(--c-select-text)
+    --color-slider-track:              var(--color-accent-12)
+    --button-hover-bg:                 var(--color-accent-7)
+    --button-active-bg:                var(--color-accent-9)
+    --focus-highlight-color:           var(--c-signal)
+    --button-hover-border:             var(--c-signal)
+
+/*  the color theme of Excalidraw, including its modals, as switched by the theme toggle
+    (with a higher specificity than its own definitions of its theme colors)  */
+:root .excalidraw
+    excalidraw-light-theme()
+:root .excalidraw.theme--dark
+    excalidraw-dark-theme()
+
+/*  the editor (selected as child of the panel, like the sidebar), which takes the entire
+    remaining viewport, in its own stacking context (keeping the layers of Excalidraw below
+    the sidebar)  */
+.panel > .editor
+    position:       relative
+    isolation:      isolate
+    flex:           1 1 auto
+    min-width:      0
+    height:         100%
+
+/*  the UI font of Excalidraw (of its buttons, menus, dialogs, and tooltips), the one of
+    the sidebar, instead of its own "Assistant"  */
+:root .excalidraw, :root .excalidraw-tooltip
+    --ui-font:                         var(--c-font)
+
+/*  the hover color of the properties panel of Excalidraw in the dark theme
+    (which it defines on its own, overriding the one of its theme)  */
+:root .excalidraw.theme--dark
+    .App-mobile-menu, .App-menu__left
+        --button-hover-bg:             var(--color-accent-7)
+
+/*  the buttons in the corners of Excalidraw (our clear button, our QR-Code and theme
+    toggles, its zoom and undo/redo groups, and its help button) like its toolbar island:
+    with the island background and the island shadow, instead of a grey background
+    (but not the extra tools trigger inside the toolbar island, excluded without raising the
+    specificity above the one of the focus marking below)  */
+:root .excalidraw, :root .excalidraw.theme--dark
+    .dropdown-menu-button:where(:not(.App-toolbar__extra-tools-trigger))
+        --background:                  var(--island-bg-color)
+        --button-border:               transparent
+.excalidraw
+    .dropdown-menu-button:where(:not(.App-toolbar__extra-tools-trigger)),
+    .zoom-actions,
+    .undo-redo-buttons,
+    .help-icon
+        box-shadow:                    var(--shadow-island)
+    .zoom-button,
+    .undo-redo-buttons button
+        background-color:              var(--island-bg-color) !important
+    .help-icon:not(:hover)
+        background-color:              var(--island-bg-color)
+
+/*  the hidden main menu trigger of Excalidraw (keeping its place, so the properties panel
+    stays below it), and the button clearing the canvas above it, in a container in the
+    markup of Excalidraw, undoing its full-size layout, above the UI layer of Excalidraw  */
+.excalidraw .main-menu-trigger
+    visibility:                        hidden
+.excalidraw.canvas-actions
+    position:                          absolute
+    top:                               var(--editor-container-padding)
+    left:                              var(--editor-container-padding)
+    right:                             auto
+    bottom:                            auto
+    width:                             auto
+    height:                            auto
+    overflow:                          visible
+    z-index:                           calc(var(--zIndex-layerUI) + 1)
+
+/*  the hover color of the menu buttons of Excalidraw (our clear button and our
+    QR-Code and theme toggles), which it defines on its own, too  */
+:root .excalidraw, :root .excalidraw.theme--dark
+    .dropdown-menu-button:hover
+        --background:                  var(--button-hover-bg)
+
+/*  the focused element of Excalidraw, marked more prominently in signal color (with the
+    same specificity as its own definition, so its more specific suppressions still win)  */
+.excalidraw
+    .welcome-screen-menu-item:focus-visible,
+    .dropdown-menu-item:focus-visible,
+    button:focus-visible,
+    .buttonList label:focus-within,
+    input:focus-visible
+        box-shadow:     0 0 0 2px var(--focus-highlight-color)
+
+/*  the confirm button of the dialogs of Excalidraw (like the one clearing the canvas) in signal
+    color, in shades keeping the contrast to its label (white in the light theme, dark otherwise)  */
+.excalidraw .Dialog__action-button--danger
+    background-color: var(--color-signal-18)
+    border-color:     var(--color-signal-18)
+.excalidraw.theme--dark .Dialog__action-button--danger
+    background-color: var(--color-signal-24)
+    border-color:     var(--color-signal-24)
+
+/*  the QR-Code and theme toggles at the top right of the canvas, closer
+    together than the items Excalidraw places there  */
+.excalidraw .toggles
+    display:        flex
+    gap:            0.375rem
+
+/*  the disabled Mermaid-to-Excalidraw tool of Excalidraw: the heading of its group and its entry
+    in the extra tools menu (the second one carrying the test id of the embeddable tool),
+    and the disabled laser pointer tool (whose shortcut "K" is blocked in the client)  */
+.excalidraw .App-toolbar__extra-tools-dropdown .dropdown-menu-container
+    & > div:not([class]),
+    & > [data-testid="toolbar-embeddable"] ~ [data-testid="toolbar-embeddable"],
+    & > [data-testid="toolbar-laser"]
+        display:        none
+
+/*  the hidden external links (documentation, blog, issues, and YouTube)
+    at the top of the help dialog of Excalidraw  */
+.excalidraw .HelpDialog__header
+    display:        none
+
+/*  the disabled library of Excalidraw: its sidebar trigger, its sidebar
+    tab trigger, and its context menu entry (with its trailing separator)  */
+.excalidraw
+    .default-sidebar-trigger,
+    .sidebar-triggers button[id$="-trigger-library"],
+    .context-menu li[data-testid="addToLibrary"],
+    .context-menu li[data-testid="addToLibrary"] + hr
+        display:        none
+

@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-13)
 ------------------
 
+-   REFACTOR [code]: Split Rich Client into Panel, Sidebar, and Editor
+    Splits `sketchbook-ui.{tsx,styl}` into `sketchbook-ui-{panel,sidebar,editor}.{tsx,styl}`,
+    shares `renderPng()`, and renames `sketchbook-theme.ts` to `sketchbook-ui-theme.ts`.
+
 -   BUGFIX [code]: No Misread Default Options
     Rejects a value-taking option given last in `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`, as it else
     silently took the first command line argument as its value.

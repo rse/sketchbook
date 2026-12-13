@@ -131,13 +131,17 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
-        and the UI font "Source Sans 3" (of the panel and the Excalidraw UI)
-    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (logo, info, tiles, add tab, footer),
-        the canvas (autosave, live preview in the tile, the QR-Code and theme toggles at its
-        top right, and the clear button at its top left), the floating overlay of the
-        QR-Codes (direct and tunnel URL), and the confirmations of a page removal and of a
-        canvas clearing
-    -   `src/client/sketchbook-theme.ts`: the light and dark theme (persisted in the browser)
+        and the UI font "Source Sans 3" (of the sidebar and the Excalidraw UI)
+    -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level
+        component holding the sidebar and the editor (the book state, autosave, live preview
+        in the tile, change events, theme), the floating overlay of the QR-Codes (direct and
+        tunnel URL), and the confirmations of a page removal and of a canvas clearing
+    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo, info,
+        tiles with drag and drop and in-place alias editing, add tab, footer)
+    -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw
+        canvas, the QR-Code and theme toggles at its top right, the clear button at its top
+        left, the Excalidraw tweaks) and the PNG rendering `renderPng()` of a scene
+    -   `src/client/sketchbook-ui-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its
         complement), exposed as CSS variables `--color-<ramp>-{1..32}` and as the
         Excalidraw stroke and background palettes (`window.SKETCHBOOK_PALETTE`)

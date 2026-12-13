@@ -4,28 +4,25 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { useEffect, useRef, useState }           from "react"
-import { flushSync }                             from "react-dom"
-import type { CSSProperties, DragEvent,
+import { useEffect, useMemo, useRef, useState }  from "react"
+import type { CSSProperties,
     ReactElement, ReactNode }                    from "react"
-import { Excalidraw, MainMenu,
-    CaptureUpdateAction, exportToBlob,
+import { CaptureUpdateAction,
     hashElementsVersion, newElementWith,
     serializeAsJSON }                            from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     ExcalidrawImperativeAPI,
     ExcalidrawInitialDataState }                 from "@excalidraw/excalidraw/types"
-import type { ExcalidrawElement,
-    NonDeletedExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
+import type { ExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 import QRCode                                    from "qrcode"
 
 import { EMPTY_SCENE }                           from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
-import { Api, parseRoute, routeUrl, shelfKind }  from "./sketchbook-api"
-import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
-import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
-import { applyTheme, initialTheme }              from "./sketchbook-theme"
-import type { Theme }                            from "./sketchbook-theme"
+import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
+import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
+import type { Theme }                            from "./sketchbook-ui-theme"
+import { Sidebar }                               from "./sketchbook-ui-sidebar"
+import { Editor, blankPng, renderPng }           from "./sketchbook-ui-editor"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 1000
@@ -33,81 +30,12 @@ const AUTOSAVE_DELAY = 1000
 /*  the maximum width or height in pixels of the local preview of the current page in its tile  */
 const PREVIEW_SIZE = 400
 
-/*  the disabled canvas actions of Excalidraw (also their keyboard shortcuts), as the pages
-    live in the book: opening, saving, and exporting scenes, and saving images  */
-const UI_OPTIONS = {
-    canvasActions: { loadScene: false, saveToActiveFile: false, export: false as const, saveAsImage: false }
-}
-
 /*  a QR-Code of the book: the label and the base URL of its way to the service, and its image  */
 interface QrCode {
     label: string
     url:   string
     image: string
 }
-
-/*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
-const QR_ICON = (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
-        <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
-    </svg>
-)
-const SUN_ICON = (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z" />
-    </svg>
-)
-const MOON_ICON = (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-    </svg>
-)
-
-/*  the icon of the button clearing the canvas (the trash can of Excalidraw)  */
-const TRASH_ICON = (
-    <svg
-        width="20"
-        height="20"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-    >
-        <path d="M3.333 5.833h13.334M8.333 9.167v5M11.667 9.167v5M4.167 5.833l.833 10c0 .92.746 1.667 1.667 1.667h6.666c.92 0 1.667-.746 1.667-1.667l.833-10M7.5 5.833v-2.5c0-.46.373-.833.833-.833h3.334c.46 0 .833.373.833.833v2.5" />
-    </svg>
-)
-
-/*  the custom type of a dragged page tile  */
-const DRAG_TYPE = "application/x-sketchbook-page"
-
-/*  the export of a scene into a PNG (typed here, as its declaration does not resolve)  */
-const exportPng = exportToBlob as (opts: {
-    elements:          readonly NonDeletedExcalidrawElement[]
-    appState:          Partial<AppState>
-    files:             BinaryFiles
-    mimeType:          string
-    maxWidthOrHeight?: number
-}) => Promise<Blob>
-
-/*  render a blank white PNG, as Excalidraw cannot export an empty scene  */
-const blankPng = (): Promise<Blob> => new Promise((resolve, reject) => {
-    const canvas  = document.createElement("canvas")
-    canvas.width  = 1
-    canvas.height = 1
-    const context = canvas.getContext("2d")
-    if (context !== null) {
-        context.fillStyle = "#ffffff"
-        context.fillRect(0, 0, 1, 1)
-    }
-    canvas.toBlob((blob) => {
-        if (blob !== null)
-            resolve(blob)
-        else
-            reject(new Error("failed to render blank PNG"))
-    }, "image/png")
-})
 
 /*  a confirmation dialog, in the markup of the confirmation dialogs of Excalidraw (like the one
     clearing the canvas), so it is styled like them, closed by the Escape key (not passed to
@@ -180,11 +108,11 @@ const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement 
     </div>
 )
 
-/*  the rich client: a panel with the info, the page tiles, and the add tab,
-    next to the Excalidraw canvas of the current page, which is saved automatically  */
-export const App = () => {
-    const [ route ] = useState(() => parseRoute(window.location.hash))
-    const [ api ]   = useState(() => new Api(route))
+/*  the rich client: a panel with the sidebar (info, page tiles, and add tab) next to the
+    editor (the Excalidraw canvas of the current page, which is saved automatically)  */
+export const Panel = () => {
+    const route = useMemo(() => parseRoute(window.location.hash), [])
+    const api   = useMemo(() => new Api(route), [ route ])
 
     const [ pages,    setPages    ] = useState<Page[]>([])
     const [ current,  setCurrent  ] = useState(0)
@@ -194,22 +122,8 @@ export const App = () => {
     const [ qrs,      setQrs      ] = useState<QrCode[] | null>(null)
     const [ theme,    setTheme    ] = useState<Theme>(initialTheme)
     const [ error,    setError    ] = useState("")
-    const [ dragged,  setDragged  ] = useState<number | null>(null)
-    const [ target,   setTarget   ] = useState<number | null>(null)
-    const [ editing,  setEditing  ] = useState<number | null>(null)
     const [ removal,  setRemoval  ] = useState<Page | null>(null)
     const [ clearing, setClearing ] = useState(false)
-
-    /*  the input field of the alias of a page during its in-place editing  */
-    const aliasInput = useRef<HTMLInputElement | null>(null)
-
-    /*  start the in-place editing of the alias of a page, rendering and focusing its input field
-        synchronously within the tap or click, as touch devices (especially iOS) show their
-        on-screen keyboard only for a focus within a user gesture  */
-    const editAlias = (page: number): void => {
-        flushSync(() => { setEditing(page) })
-        aliasInput.current?.focus()
-    }
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -293,14 +207,9 @@ export const App = () => {
             return
         dirty.current = false
         try {
-            const page     = currentRef.current
-            const elements = editor.getSceneElements()
-            const appState = editor.getAppState()
-            const files    = editor.getFiles()
-            const json     = serializeAsJSON(elements, appState, files, "local")
-            const png      = elements.length > 0 ?
-                await exportPng({ elements, appState: { ...appState, exportBackground: true }, files, mimeType: "image/png" }) :
-                await blankPng()
+            const page = currentRef.current
+            const json = serializeAsJSON(editor.getSceneElements(), editor.getAppState(), editor.getFiles(), "local")
+            const png  = await renderPng(editor)
             lastJson.current = json
             await api.save(page, json, png)
         }
@@ -328,15 +237,9 @@ export const App = () => {
         }
         previewing.current = true
         try {
-            const page     = currentRef.current
-            const elements = editor.getSceneElements()
-            const appState = editor.getAppState()
-            const files    = editor.getFiles()
-            const png      = elements.length > 0 ?
-                await exportPng({ elements, appState: { ...appState, exportBackground: true },
-                    files, mimeType: "image/png", maxWidthOrHeight: PREVIEW_SIZE }) :
-                await blankPng()
-            const url = URL.createObjectURL(png)
+            const page = currentRef.current
+            const png  = await renderPng(editor, PREVIEW_SIZE)
+            const url  = URL.createObjectURL(png)
             setTiles((old) => {
                 if (old[page] !== undefined)
                     URL.revokeObjectURL(old[page])
@@ -352,14 +255,8 @@ export const App = () => {
         }
     }
 
-    /*  track the changes of the canvas, previewing them instantly, saving after the inactivity
-        delay, and keep the disabled library (which Excalidraw opens through its sidebar) and the
-        disabled Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed  */
-    const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
-        if (appState.openSidebar?.name === "default" && appState.openSidebar.tab !== "search")
-            excalidraw.current?.updateScene({ appState: { openSidebar: null } })
-        if (appState.openDialog?.name === "ttd")
-            excalidraw.current?.updateScene({ appState: { openDialog: null } })
+    /*  track the changes of the canvas, previewing them instantly and saving after the inactivity delay  */
+    const onChange = (elements: readonly ExcalidrawElement[]): void => {
         const v = hashElementsVersion(elements)
         if (v === version.current)
             return
@@ -412,9 +309,8 @@ export const App = () => {
         show(next, await api.scene(next))
     }
 
-    /*  finish the in-place editing of the alias of a page, setting or (if empty) removing it  */
+    /*  set or (if empty) remove the alias of a page  */
     const rename = async (page: number, alias: string): Promise<void> => {
-        setEditing(null)
         if (alias === (pagesRef.current.find((p) => p.page === page)?.alias ?? ""))
             return
         await save()
@@ -433,50 +329,11 @@ export const App = () => {
         setCurrent(currentRef.current)
     }
 
-    /*  switch between the light and the dark theme (of both the panel and the canvas)  */
+    /*  switch between the light and the dark theme (of both the sidebar and the editor)  */
     const toggleTheme = (): void => {
         const next = theme === "dark" ? "light" : "dark"
         applyTheme(next, true)
         setTheme(next)
-    }
-
-    /*  drag a tile, carrying its page and book as custom type (also across browser tabs)  */
-    const onDragStart = (ev: DragEvent, page: number): void => {
-        ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ shelf: route.shelf, book: route.book, page }))
-        ev.dataTransfer.effectAllowed = "move"
-        setDragged(page)
-    }
-
-    /*  accept only a dragged tile over a tile, marking the latter as the drop target  */
-    const onDragOver = (ev: DragEvent, page: number): void => {
-        if (!ev.dataTransfer.types.includes(DRAG_TYPE))
-            return
-        ev.preventDefault()
-        ev.dataTransfer.dropEffect = "move"
-        setTarget(page)
-    }
-
-    /*  drop a dragged tile of the same book onto a tile, moving its page to the position of the latter  */
-    const onDrop = (ev: DragEvent, page: number): void => {
-        ev.preventDefault()
-        setTarget(null)
-        const data = ev.dataTransfer.getData(DRAG_TYPE)
-        run(async () => {
-            const from = JSON.parse(data) as { shelf: string, book: string, page: number }
-            if (from.shelf === route.shelf && from.book === route.book && from.page !== page)
-                await move(from.page, page)
-        })
-    }
-
-    /*  the classes of a tile, marking the side of the drop target the dragged page lands on
-        (or the entire drop target for a tile dragged from another browser tab)  */
-    const tileClass = (page: number): string => {
-        let cls = page === current ? "tile current" : "tile"
-        if (page === dragged)
-            cls += " dragged"
-        else if (page === target)
-            cls += dragged === null ? " drop" : dragged < page ? " drop-after" : " drop-before"
-        return cls
     }
 
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
@@ -484,9 +341,9 @@ export const App = () => {
         but only if no local edit is pending (otherwise the next autosave overwrites it)  */
     const onEvent = async (change: Change | null): Promise<void> => {
         const list = await refreshPages()
+        await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
         if (change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0) {
             local.current--
-            await refreshTiles(list)
             return
         }
         if (change?.op === "delete" && change.page < currentRef.current) {
@@ -495,9 +352,6 @@ export const App = () => {
         }
         else if (change?.op === "delete" && change.page === currentRef.current)
             dirty.current = false
-        await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
-        if (dirty.current && change?.op === "delete")
-            run(preview)
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
         const page = Math.min(currentRef.current, list.length)
@@ -589,156 +443,41 @@ export const App = () => {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [ theme ])
 
-    /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
-        no option to disable this tool), before it reaches Excalidraw  */
-    useEffect(() => {
-        const onKey = (ev: KeyboardEvent): void => {
-            const el = ev.target
-            if (el instanceof HTMLElement && (el.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(el.tagName)))
-                return
-            if (ev.key === "k" && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
-                ev.preventDefault()
-                ev.stopImmediatePropagation()
-            }
-        }
-        window.addEventListener("keydown", onKey, true)
-        return () => { window.removeEventListener("keydown", onKey, true) }
-    }, [])
-
-    /*  render the panel, the canvas, the overlay of the QR-Codes, and the confirmations  */
+    /*  render the sidebar, the editor, the overlay of the QR-Codes, and the confirmations  */
     return (
-        <div className="app">
-            <div className="panel">
-                <img className="logo" src={theme === "dark" ? logoDark : logoLight} alt="SketchBook" />
-                <div className="info">
-                    <div className="book">
-                        <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(route.shelf)}</div>
-                        <span className="prefix">Book:</span> {route.book}
-                    </div>
-                    {error !== "" && <div className="error">ERROR: {error}</div>}
-                </div>
-                <div className="tiles">
-                    {pages.map((p) => (
-                        <div
-                            key={p.page}
-                            className={tileClass(p.page)}
-                            draggable={editing !== p.page}
-                            onClick={() => { run(() => select(p.page)) }}
-                            onDragStart={(ev) => { onDragStart(ev, p.page) }}
-                            onDragOver={(ev) => { onDragOver(ev, p.page) }}
-                            onDragLeave={() => { setTarget((old) => old === p.page ? null : old) }}
-                            onDrop={(ev) => { onDrop(ev, p.page) }}
-                            onDragEnd={() => {
-                                setDragged(null)
-                                setTarget(null)
-                            }}
-                        >
-                            <img src={tiles[p.page]} alt={`page ${p.page}`} draggable={false} />
-                            {editing === p.page ? (
-                                <div className="label">
-                                    {p.page} ·{" "}
-                                    <input
-                                        ref={aliasInput}
-                                        className="alias"
-                                        defaultValue={p.alias ?? ""}
-                                        placeholder="alias"
-                                        onClick={(ev) => { ev.stopPropagation() }}
-                                        onKeyDown={(ev) => {
-                                            if (ev.key === "Enter")
-                                                ev.currentTarget.blur()
-                                            else if (ev.key === "Escape") {
-                                                ev.currentTarget.value = p.alias ?? ""
-                                                ev.currentTarget.blur()
-                                            }
-                                        }}
-                                        onBlur={(ev) => {
-                                            const alias = ev.currentTarget.value.trim()
-                                            run(() => rename(p.page, alias))
-                                        }}
-                                    />
-                                </div>
-                            ) : (
-                                <div className="label">{p.page}{p.alias !== undefined ? ` · ${p.alias}` : ""}</div>
-                            )}
-                            <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
-                                <button
-                                    title="rename"
-                                    onClick={() => { editAlias(p.page) }}
-                                >✎
-                                </button>
-                                <button
-                                    title="remove"
-                                    disabled={pages.length === 1}
-                                    onClick={() => { setRemoval(p) }}
-                                >✕
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                    <button className="add" title="add page" onClick={() => { run(add) }}>+</button>
-                </div>
-                <div className="footer">
-                    <b>SketchBook</b> {info?.version ?? ""}<br />
-                    Copyright &copy; 2026 Dr. Ralf S. Engelschall<br />
-                    Licensed under Apache-2.0
-                </div>
-            </div>
-            <div className="canvas">
-                {scene !== null && (
-                    <Excalidraw
-                        key={scene.key}
-                        initialData={scene.data}
-                        theme={theme}
-                        aiEnabled={false}
-                        UIOptions={UI_OPTIONS}
-                        onChange={onChange}
-                        excalidrawAPI={(editor) => { excalidraw.current = editor }}
-                        renderTopRightUI={() => (
-                            <div className="toggles">
-                                {info !== null && (
-                                    <button
-                                        className={qrs !== null ? "dropdown-menu-button active" : "dropdown-menu-button"}
-                                        title={qrs !== null ? "hide QR-Codes" : "show QR-Codes"}
-                                        onClick={() => {
-                                            if (qrs !== null)
-                                                setQrs(null)
-                                            else
-                                                run(showQrs)
-                                        }}
-                                    >
-                                        {QR_ICON}
-                                    </button>
-                                )}
-                                <button
-                                    className="dropdown-menu-button"
-                                    title={theme === "dark" ? "switch to light theme" : "switch to dark theme"}
-                                    onClick={toggleTheme}
-                                >
-                                    {theme === "dark" ? SUN_ICON : MOON_ICON}
-                                </button>
-                            </div>
-                        )}
-                    >
-                        {/*  an empty main menu (instead of the default one), whose trigger is hidden,
-                            but keeps its place for the button clearing the canvas below  */}
-                        <MainMenu />
-                    </Excalidraw>
-                )}
-
-                {/*  the button clearing the canvas, at the place of the main menu trigger of
-                    Excalidraw (in its markup, so it is styled like its other buttons)  */}
-                {scene !== null && (
-                    <div className={`excalidraw canvas-actions${theme === "dark" ? " theme--dark" : ""}`}>
-                        <button
-                            className="dropdown-menu-button"
-                            title="clear canvas"
-                            onClick={() => { setClearing(true) }}
-                        >
-                            {TRASH_ICON}
-                        </button>
-                    </div>
-                )}
-            </div>
+        <div className="panel">
+            <Sidebar
+                shelf={route.shelf}
+                book={route.book}
+                theme={theme}
+                version={info?.version ?? ""}
+                error={error}
+                pages={pages}
+                tiles={tiles}
+                current={current}
+                run={run}
+                onSelect={select}
+                onAdd={add}
+                onMove={move}
+                onRename={rename}
+                onRemove={(page) => { setRemoval(page) }}
+            />
+            <Editor
+                scene={scene}
+                theme={theme}
+                qrAvailable={info !== null}
+                qrActive={qrs !== null}
+                onApi={(editor) => { excalidraw.current = editor }}
+                onChange={onChange}
+                onToggleQrs={() => {
+                    if (qrs !== null)
+                        setQrs(null)
+                    else
+                        run(showQrs)
+                }}
+                onToggleTheme={toggleTheme}
+                onClear={() => { setClearing(true) }}
+            />
             {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
             {/*  the confirmations of the removal of a page and of the clearing of the canvas  */}

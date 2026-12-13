@@ -1,0 +1,194 @@
+/*
+**  SketchBook - Easy Concept Sketching
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import { useEffect, useRef }                     from "react"
+import type { ReactElement }                     from "react"
+import { Excalidraw, MainMenu, exportToBlob }    from "@excalidraw/excalidraw"
+import type { AppState, BinaryFiles,
+    ExcalidrawImperativeAPI,
+    ExcalidrawInitialDataState }                 from "@excalidraw/excalidraw/types"
+import type { ExcalidrawElement,
+    NonDeletedExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
+
+import type { Theme }                            from "./sketchbook-ui-theme"
+
+/*  the disabled canvas actions of Excalidraw (also their keyboard shortcuts), as the pages
+    live in the book: opening, saving, and exporting scenes, and saving images  */
+const UI_OPTIONS = {
+    canvasActions: { loadScene: false, saveToActiveFile: false, export: false as const, saveAsImage: false }
+}
+
+/*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
+const QR_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
+        <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
+    </svg>
+)
+const SUN_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z" />
+    </svg>
+)
+const MOON_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+)
+
+/*  the icon of the button clearing the canvas (the trash can of Excalidraw)  */
+const TRASH_ICON = (
+    <svg
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+    >
+        <path d="M3.333 5.833h13.334M8.333 9.167v5M11.667 9.167v5M4.167 5.833l.833 10c0 .92.746 1.667 1.667 1.667h6.666c.92 0 1.667-.746 1.667-1.667l.833-10M7.5 5.833v-2.5c0-.46.373-.833.833-.833h3.334c.46 0 .833.373.833.833v2.5" />
+    </svg>
+)
+
+/*  the export of a scene into a PNG (typed here, as its declaration does not resolve)  */
+const exportPng = exportToBlob as (opts: {
+    elements:          readonly NonDeletedExcalidrawElement[]
+    appState:          Partial<AppState>
+    files:             BinaryFiles
+    mimeType:          string
+    maxWidthOrHeight?: number
+}) => Promise<Blob>
+
+/*  render a blank white PNG, as Excalidraw cannot export an empty scene  */
+export const blankPng = (): Promise<Blob> => new Promise((resolve, reject) => {
+    const canvas  = document.createElement("canvas")
+    canvas.width  = 1
+    canvas.height = 1
+    const context = canvas.getContext("2d")
+    if (context !== null) {
+        context.fillStyle = "#ffffff"
+        context.fillRect(0, 0, 1, 1)
+    }
+    canvas.toBlob((blob) => {
+        if (blob !== null)
+            resolve(blob)
+        else
+            reject(new Error("failed to render blank PNG"))
+    }, "image/png")
+})
+
+/*  render the current scene of the editor into a PNG, optionally limited in its width or height  */
+export const renderPng = (editor: ExcalidrawImperativeAPI, maxWidthOrHeight?: number): Promise<Blob> => {
+    const elements = editor.getSceneElements()
+    if (elements.length === 0)
+        return blankPng()
+    return exportPng({ elements, appState: { ...editor.getAppState(), exportBackground: true },
+        files: editor.getFiles(), mimeType: "image/png", maxWidthOrHeight })
+}
+
+/*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
+    QR-Code and theme toggles at its top right and the clear button at its top left  */
+export const Editor = (props: {
+    scene:         { key: number, data: ExcalidrawInitialDataState } | null
+    theme:         Theme
+    qrAvailable:   boolean
+    qrActive:      boolean
+    onApi:         (editor: ExcalidrawImperativeAPI) => void
+    onChange:      (elements: readonly ExcalidrawElement[]) => void
+    onToggleQrs:   () => void
+    onToggleTheme: () => void
+    onClear:       () => void
+}): ReactElement => {
+    /*  the Excalidraw API  */
+    const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
+
+    /*  keep the disabled library (which Excalidraw opens through its sidebar) and the disabled
+        Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed,
+        and pass the changes of the canvas on  */
+    const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
+        if (appState.openSidebar?.name === "default" && appState.openSidebar.tab !== "search")
+            excalidraw.current?.updateScene({ appState: { openSidebar: null } })
+        if (appState.openDialog?.name === "ttd")
+            excalidraw.current?.updateScene({ appState: { openDialog: null } })
+        props.onChange(elements)
+    }
+
+    /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
+        no option to disable this tool), before it reaches Excalidraw  */
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent): void => {
+            const el = ev.target
+            if (el instanceof HTMLElement && (el.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(el.tagName)))
+                return
+            if (ev.key === "k" && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+                ev.preventDefault()
+                ev.stopImmediatePropagation()
+            }
+        }
+        window.addEventListener("keydown", onKey, true)
+        return () => { window.removeEventListener("keydown", onKey, true) }
+    }, [])
+
+    /*  render the canvas and the button clearing it  */
+    return (
+        <div className="editor">
+            {props.scene !== null && (
+                <Excalidraw
+                    key={props.scene.key}
+                    initialData={props.scene.data}
+                    theme={props.theme}
+                    aiEnabled={false}
+                    UIOptions={UI_OPTIONS}
+                    onChange={onChange}
+                    excalidrawAPI={(editor) => {
+                        excalidraw.current = editor
+                        props.onApi(editor)
+                    }}
+                    renderTopRightUI={() => (
+                        <div className="toggles">
+                            {props.qrAvailable && (
+                                <button
+                                    className={props.qrActive ? "dropdown-menu-button active" : "dropdown-menu-button"}
+                                    title={props.qrActive ? "hide QR-Codes" : "show QR-Codes"}
+                                    onClick={props.onToggleQrs}
+                                >
+                                    {QR_ICON}
+                                </button>
+                            )}
+                            <button
+                                className="dropdown-menu-button"
+                                title={props.theme === "dark" ? "switch to light theme" : "switch to dark theme"}
+                                onClick={props.onToggleTheme}
+                            >
+                                {props.theme === "dark" ? SUN_ICON : MOON_ICON}
+                            </button>
+                        </div>
+                    )}
+                >
+                    {/*  an empty main menu (instead of the default one), whose trigger is hidden,
+                        but keeps its place for the button clearing the canvas below  */}
+                    <MainMenu />
+                </Excalidraw>
+            )}
+
+            {/*  the button clearing the canvas, at the place of the main menu trigger of
+                Excalidraw (in its markup, so it is styled like its other buttons)  */}
+            {props.scene !== null && (
+                <div className={`excalidraw canvas-actions${props.theme === "dark" ? " theme--dark" : ""}`}>
+                    <button
+                        className="dropdown-menu-button"
+                        title="clear canvas"
+                        onClick={props.onClear}
+                    >
+                        {TRASH_ICON}
+                    </button>
+                </div>
+            )}
+        </div>
+    )
+}
+

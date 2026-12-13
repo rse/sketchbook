@@ -8,10 +8,12 @@ import { createRoot }               from "react-dom/client"
 
 import "@excalidraw/excalidraw/index.css"
 import "@fontsource-variable/source-sans-3"
-import "./sketchbook-ui.styl"
-import { App }                      from "./sketchbook-ui"
+import "./sketchbook-ui-panel.styl"
+import "./sketchbook-ui-sidebar.styl"
+import "./sketchbook-ui-editor.styl"
+import { Panel }                    from "./sketchbook-ui-panel"
 import { applyRamps, applyPalette,
-    applyTheme, initialTheme }      from "./sketchbook-theme"
+    applyTheme, initialTheme }      from "./sketchbook-ui-theme"
 
 /*  the base URL of the Excalidraw assets (fonts)  */
 declare global {
@@ -31,5 +33,5 @@ applyPalette()
 applyTheme(initialTheme())
 
 /*  render the rich client  */
-createRoot(document.getElementById("root") as HTMLElement).render(<App />)
+createRoot(document.getElementById("root") as HTMLElement).render(<Panel />)
 
