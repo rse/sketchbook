@@ -87,19 +87,18 @@ export class ServiceAuth {
     }
 
     /*  register the endpoints "/api/login" (redeeming a ticket or the token for a session cookie,
-        unless already holding a valid one) and "/api/ticket" (minting a ticket for the QR-Codes)  */
+        or renewing a still valid one, so a session in use never expires) and "/api/ticket"
+        (minting a ticket for the QR-Codes)  */
     register (server: Hapi.Server): void {
         server.route({
             method:  "POST",
             path:    "/api/login",
             options: { payload: { parse: true, allow: "application/json" } },
             handler: (request, h) => {
-                if (this.session(request))
-                    return h.response().code(204)
                 const body    = (request.payload ?? {}) as { ticket?: unknown }
                 const ticket  = typeof body.ticket === "string" ? body.ticket : ""
                 const expires = this.tickets.get(ticket)
-                if (!((expires !== undefined && expires > Date.now())
+                if (!(this.session(request) || (expires !== undefined && expires > Date.now())
                     || crypto.timingSafeEqual(digest(ticket), this.tokenDigest)))
                     return h.response({ error: "invalid or expired ticket" }).code(401)
                 const data    = `${Math.floor(Date.now() / 1000) + SESSION_TTL}.${crypto.randomBytes(16).toString("base64url")}`

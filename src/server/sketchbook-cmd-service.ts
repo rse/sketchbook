@@ -384,12 +384,14 @@ export class SketchbookCmdService {
             ticket:  () => auth?.ticket(),
             baseUrl: (request) => isLocal(request) ? localUrl : publicUrl() })
 
-        /*  serve the redemption of the tickets of the rich client URLs for a session cookie and
-            the minting of tickets (where a service without a token needs no tickets)  */
+        /*  serve the redemption of the tickets of the rich client URLs for a session cookie (and its
+            renewal) and the minting of tickets (where a service without a token needs neither)  */
         if (auth !== null)
             auth.register(server)
-        else
+        else {
+            server.route({ method: "POST", path: "/api/login",  handler: (_request, h) => h.response().code(204) })
             server.route({ method: "POST", path: "/api/ticket", handler: () => ({ ticket: null }) })
+        }
 
         /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix)  */
         server.route({

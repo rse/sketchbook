@@ -115,7 +115,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an
         HMAC of the token, valid for 30 days, and hence surviving restarts), the tickets of the rich
         client URLs (reusable for 10 minutes), and the endpoints `POST /api/login` (redeeming a
-        ticket for the cookie) and `POST /api/ticket`
+        ticket for the cookie, or renewing a still valid cookie on every load of the rich client)
+        and `POST /api/ticket`
 
     -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via `acme-client`)
         certificate issuing for the service (`acme()`), with HTTP-01 challenge on port 80 and

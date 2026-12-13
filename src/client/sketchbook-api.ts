@@ -69,14 +69,19 @@ export class Api {
     private route: Route
     private ready: Promise<void>
 
-    /*  redeem the ticket of the route first (removing it from the location and its history)  */
-    constructor (route: Route) {
+    /*  redeem the ticket of the route first (removing it from the location and its history),
+        or else renew a still valid session cookie (ignoring its absence, as then the API calls
+        report the rejection), unless sharing the redemption or renewal of another instance  */
+    constructor (route: Route, ready?: Promise<void>) {
         this.route = route
-        this.ready = Promise.resolve()
-        if (route.ticket !== undefined) {
+        if (ready !== undefined)
+            this.ready = ready
+        else if (route.ticket !== undefined) {
             window.history.replaceState(null, "", window.location.hash.replace(/^(#\/?(?:[^/]*\/){2}[^/]*)\/.*$/, "$1"))
             this.ready = this.request("POST", "login", { ticket: route.ticket }).then(() => {})
         }
+        else
+            this.ready = this.request("POST", "login", {}).then(() => {}, () => {})
     }
 
     /*  request the API  */
@@ -107,11 +112,9 @@ export class Api {
         return this.request(method, path, body)
     }
 
-    /*  access the API for another book (after the same ticket redemption)  */
+    /*  access the API for another book (after the same ticket redemption or session renewal)  */
     of (shelf: string, book: string): Api {
-        const api = new Api({ shelf, book, dashboard: false })
-        api.ready = this.ready
-        return api
+        return new Api({ shelf, book, dashboard: false }, this.ready)
     }
 
     /*  list all books of all shelves, the most recently modified first  */

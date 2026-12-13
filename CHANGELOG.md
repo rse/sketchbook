@@ -25,6 +25,10 @@ ChangeLog
     Adds `sketchbook_read`, returning page renderings (and scenes) for clients without file access,
     like the PowerPoint Claude Plugin, used by `/sketchbook` only if the files are unreadable.
 
+-   IMPROVEMENT [code, docs]: Sliding Rich Client Sessions
+    Renews a still valid session cookie on every load of the rich client, so a bookmarked base URL
+    of a service with a token keeps working without any ticket while used at least every 30 days.
+
 -   IMPROVEMENT [code, docs]: Report MCP Endpoints on CLI
     Prints the local, direct, and tunnel URLs of the MCP endpoint `/mcp` on
     `sketchbook service start`, `restart`, and `status`, for setting up remote MCP connectors.

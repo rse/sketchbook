@@ -224,8 +224,10 @@ instead, reusable for 10 minutes, which the rich client redeems at `POST /api/lo
 `HttpOnly` session cookie on `/api` (also authenticating the WebSocket `/api/events`), and removes
 from its URL. A new ticket can be requested at `POST /api/ticket`.
 
-The session cookie is valid for 30 days. It is signed with a key derived from the token, so it
-survives restarts of the service, and is invalidated only by changing the token.
+The session cookie is valid for 30 days, and is renewed on every load of the rich client, so the
+plain base URL (e.g. bookmarked on a tablet) keeps working while used at least every 30 days. It is
+signed with a key derived from the token, so it survives restarts of the service, and is
+invalidated only by changing the token.
 
 With `--tls-cert` and `--tls-key`, the service listens for HTTPS instead of HTTP.
 
@@ -377,7 +379,8 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   `GET /api/info`: determine `{ projectDir, publicUrl, loopback }`.
 -   `POST /api/ticket`: mint a ticket for the rich client URLs as `{ ticket }` (`null` without
     a token).
--   `POST /api/login` with `{ ticket }`: redeem a ticket (or the token) for a session cookie.
+-   `POST /api/login` with `{ ticket? }`: redeem a ticket (or the token) for a session cookie,
+    or renew a still valid session cookie (without a token: no operation).
 -   WebSocket `/api/events`: after a message `{ shelf, book }` (or `{ all: true }`), receive every
     change of the book (or of all books) as `{ shelf, book, page, op }` (with `op` `remove` and
     `page` `0` for the removal of the entire book, plus its new name `to` for its renaming).
