@@ -230,8 +230,8 @@ export class SketchbookCmdTunnel {
         for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
             process.on(signal, () => {
                 log.write("info", `tunnel: received ${signal}, stopping`)
-                tunnels.close()
                 server.close()
+                tunnels.close()
                 process.exit(0)
             })
     }

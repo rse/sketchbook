@@ -32,12 +32,13 @@ export interface Page {
     alias?: string
 }
 
-/*  a change of a book, as pushed to the clients  */
+/*  a change of a book, as pushed to the clients (with the former position of a moved page)  */
 export interface Change {
     shelf: string
     book:  string
     page:  number
     op:    "create" | "update" | "delete" | "rename" | "move"
+    from?: number
 }
 
 /*  the information about the service for the rich client, with its base URLs for other

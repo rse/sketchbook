@@ -23,13 +23,14 @@ interface IndexEntry {
 }
 
 /*  a mirrored book: its local directory, its change event subscription
-    (with its re-connection timer), and its running and queued synchronizations  */
+    (with its re-connection timer and delay), and its running and queued synchronizations  */
 interface MirrorBook {
     shelf:   string
     book:    string
     dir:     string
     ws:      WebSocket | null
     timer:   ReturnType<typeof setTimeout> | null
+    delay:   number
     syncing: Promise<void> | null
     pending: Promise<void> | null
     closed:  boolean
@@ -57,7 +58,7 @@ const parseIndex = (data: Buffer): IndexEntry[] => {
     the page renderings in "<tmpdir>/sketchbook-<session>/<shelf>/<book>/", copied verbatim from
     the service through its "/api" and kept current through its change events "/api/events"  */
 export class SketchbookMirror {
-    private dir:    string
+    private dir:   string
     private books  = new Map<string, MirrorBook>()
     private closed = false
 
@@ -77,7 +78,7 @@ export class SketchbookMirror {
         let b = this.books.get(key)
         if (b === undefined) {
             b = { shelf, book, dir: path.join(this.dir, shelf, book),
-                ws: null, timer: null, syncing: null, pending: null, closed: false }
+                ws: null, timer: null, delay: 1000, syncing: null, pending: null, closed: false }
             this.books.set(key, b)
             try {
                 await this.sync(b)
@@ -141,9 +142,10 @@ export class SketchbookMirror {
         const known  = new Map(local.map((entry) => [ pngFile(entry), entry.hash ]))
         const wanted = new Set(remote.filter((entry) => entry.hash !== null).map((entry) => pngFile(entry)))
         await fs.promises.mkdir(b.dir, { recursive: true, mode: 0o700 })
+        const present = new Set(await fs.promises.readdir(b.dir))
         for (const entry of remote) {
             const name = pngFile(entry)
-            if (entry.hash !== null && (known.get(name) !== entry.hash || !fs.existsSync(path.join(b.dir, name))))
+            if (entry.hash !== null && (known.get(name) !== entry.hash || !present.has(name)))
                 await writeAtomic(path.join(b.dir, name), await get(name))
         }
         for (const name of [ "index.json", "index.watch.json" ]) {
@@ -171,6 +173,7 @@ export class SketchbookMirror {
             })
         }
         ws.on("open", () => {
+            b.delay = 1000
             ws.send(JSON.stringify({ shelf: b.shelf, book: b.book }))
             sync()
         })
@@ -189,11 +192,13 @@ export class SketchbookMirror {
         })
         ws.on("close", () => {
             b.ws = null
-            if (!b.closed)
+            if (!b.closed) {
                 b.timer = setTimeout(() => {
                     b.timer = null
                     this.subscribe(b)
-                }, 2000)
+                }, b.delay)
+                b.delay = Math.min(b.delay * 2, 60 * 1000)
+            }
         })
         b.ws = ws
     }

@@ -10,6 +10,7 @@ import * as os                           from "node:os"
 import * as path                         from "node:path"
 import type { Server as TLSServer }      from "node:tls"
 import { spawn }                         from "node:child_process"
+import type { ChildProcess }             from "node:child_process"
 import { fileURLToPath }                 from "node:url"
 import { setTimeout as sleep }           from "node:timers/promises"
 import { json }                          from "node:stream/consumers"
@@ -297,9 +298,8 @@ export class SketchbookCmdService {
             return h.continue
         })
 
-        /*  the pipenet tunnel, while exposing the service (typed through
-            the initializer, as it is only read inside closures)  */
-        let tunnel = null as PipenetTunnel | null
+        /*  the pipenet tunnel, while exposing the service  */
+        let tunnel: PipenetTunnel | null = null
 
         /*  the base URLs of the service: for local clients through a loopback address, directly
             through the listen address (where a wildcard address is replaced by the first external
@@ -407,7 +407,7 @@ export class SketchbookCmdService {
         fs.mkdirSync(path.dirname(pidFile), { recursive: true })
         fs.writeFileSync(pidFile, `${process.pid}\n`)
         process.title = `sketchbook service (${opts.addr}:${opts.port})`
-        log.write("info", `service: listening on ${opts.addr}:${opts.port}${tls ? " (TLS)" : ""}`)
+        log.write("info", `service: listening on ${opts.addr}:${opts.port}${tls !== undefined ? " (TLS)" : ""}`)
         log.write("info", `service: shelves: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
 
         /*  signal the readiness to the spawning "sketchbook service start" over IPC (if any)  */
@@ -505,15 +505,20 @@ export class SketchbookCmdService {
         ] as const)
             if (value !== undefined)
                 args.push(option, value)
-        const env   = { ...process.env, [SERVE_ENV]: "1", ...(opts.token ? { SKETCHBOOK_TOKEN: opts.token } : {}),
+        const env = { ...process.env, [SERVE_ENV]: "1", ...(opts.token ? { SKETCHBOOK_TOKEN: opts.token } : {}),
             ...(opts.tunnel && opts.tunnelHeader?.length ? { SKETCHBOOK_TUNNEL_HEADER: opts.tunnelHeader.join("\n") } : {}),
             ...(opts.tunnel && opts.tunnelToken ? { SKETCHBOOK_TUNNEL_TOKEN: opts.tunnelToken } : {}) }
-        const child = spawn(process.execPath, args, {
-            detached: true,
-            stdio:    [ "ignore", fd, fd, "ipc" ],
-            env
-        })
-        fs.closeSync(fd)
+        let child: ChildProcess
+        try {
+            child = spawn(process.execPath, args, {
+                detached: true,
+                stdio:    [ "ignore", fd, fd, "ipc" ],
+                env
+            })
+        }
+        finally {
+            fs.closeSync(fd)
+        }
         let exited = false
         let ready  = false
         child.once("exit", () => { exited = true })

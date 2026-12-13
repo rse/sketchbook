@@ -218,8 +218,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                     return h.response().code(204)
                 const unwatch = wsCtx.unwatch as (() => void) | undefined
                 unwatch?.()
-                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op }) => {
-                    const change: Change = { shelf, book, page, op }
+                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op, from }) => {
+                    const change: Change = { shelf, book, page, op, from }
                     if (ws.readyState === ws.OPEN)
                         ws.send(JSON.stringify(change))
                 })

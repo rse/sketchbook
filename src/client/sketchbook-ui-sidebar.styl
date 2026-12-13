@@ -61,6 +61,8 @@
         box-shadow:     0 (-5px) 0 0 var(--c-accent-soft)
     &.drop-after
         box-shadow:     0 5px 0 0 var(--c-accent-soft)
+
+    /*  the rendering of the page and its label, with the input field of its alias in place  */
     img
         display:        block
         width:          100%
@@ -75,9 +77,8 @@
         .alias
             width:          calc(100% - 80px)
             padding:        0 2px
-            font-size:      12px
-            font-weight:    bold
-            color:          var(--c-accent)
+            font:           inherit
+            color:          inherit
 
     /*  the actions of a tile, as plain buttons with a slight border, on hover in the colors
         of the selected tool in the toolbar of Excalidraw  */

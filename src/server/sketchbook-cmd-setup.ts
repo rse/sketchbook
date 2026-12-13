@@ -379,7 +379,8 @@ export class SketchbookCmdSetup {
         requireClaudeScope(tool, scope)
         const spec = toolSpecs[tool]
         const op   = `uninstall${dev ? "[dev]" : ""}`
-        await ensureTool("npm")
+        if (!dev)
+            await ensureTool("npm")
         await ensureTool(spec.cli)
         await stopServiceQuietly(op)
         log.write("info", `setup: ${op}: uninstalling SketchBook plugin from ${spec.label}`)

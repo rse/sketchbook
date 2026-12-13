@@ -108,6 +108,10 @@ const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement 
     </div>
 )
 
+/*  determine the new position of a page at "cur" after a move of the page at "from" to "to"  */
+const shiftedPage = (cur: number, from: number, to: number): number =>
+    cur === from ? to : from < cur && to >= cur ? cur - 1 : from > cur && to <= cur ? cur + 1 : cur
+
 /*  the rich client: a panel with the sidebar (info, page tiles, and add tab) next to the
     editor (the Excalidraw canvas of the current page, which is saved automatically)  */
 export const Panel = (): ReactElement => {
@@ -156,7 +160,8 @@ export const Panel = (): ReactElement => {
     const refreshTiles = async (list: Page[]): Promise<void> => {
         if (dirty.current)
             list = list.filter((p) => p.page !== currentRef.current)
-        const urls = await Promise.all(list.map(async (p) => [ p.page, URL.createObjectURL(await api.png(p.page)) ] as const))
+        const pngs = await Promise.all(list.map((p) => api.png(p.page)))
+        const urls = list.map((p, i) => [ p.page, URL.createObjectURL(pngs[i]) ] as const)
         setTiles((old) => {
             /*  keep only the tiles of existing pages, releasing those of pages gone meanwhile  */
             const next: Record<number, string> = {}
@@ -335,8 +340,7 @@ export const Panel = (): ReactElement => {
         await save()
         await perform(() => api.patch(page, { page: to }))
         await refreshTiles(await refreshPages())
-        const cur = currentRef.current
-        currentRef.current = cur === page ? to : page < cur && to >= cur ? cur - 1 : page > cur && to <= cur ? cur + 1 : cur
+        currentRef.current = shiftedPage(currentRef.current, page, to)
         setCurrent(currentRef.current)
     }
 
@@ -348,7 +352,7 @@ export const Panel = (): ReactElement => {
     }
 
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
-        foreign deletion before or of the current page, and reload a foreign change of the current page,
+        foreign deletion or move shifting the current page, and reload a foreign change of the current page,
         but only if no local edit is pending (otherwise the next autosave overwrites it)  */
     const onEvent = async (change: Change | null): Promise<void> => {
         const list = await refreshPages()
@@ -364,6 +368,10 @@ export const Panel = (): ReactElement => {
         }
         else if (change?.op === "delete" && change.page === currentRef.current)
             dirty.current = false
+        else if (change?.op === "move" && change.from !== undefined) {
+            currentRef.current = shiftedPage(currentRef.current, change.from, change.page)
+            setCurrent(currentRef.current)
+        }
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
         const page = Math.min(currentRef.current, list.length)

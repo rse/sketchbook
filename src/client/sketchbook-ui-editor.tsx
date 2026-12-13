@@ -40,16 +40,7 @@ const MOON_ICON = (
 
 /*  the icon of the button clearing the canvas (the trash can of Excalidraw)  */
 const TRASH_ICON = (
-    <svg
-        width="20"
-        height="20"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-    >
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3.333 5.833h13.334M8.333 9.167v5M11.667 9.167v5M4.167 5.833l.833 10c0 .92.746 1.667 1.667 1.667h6.666c.92 0 1.667-.746 1.667-1.667l.833-10M7.5 5.833v-2.5c0-.46.373-.833.833-.833h3.334c.46 0 .833.373.833.833v2.5" />
     </svg>
 )
@@ -152,7 +143,7 @@ export const Editor = (props: {
                         <div className="toggles">
                             {props.qrAvailable && (
                                 <button
-                                    className={props.qrActive ? "dropdown-menu-button active" : "dropdown-menu-button"}
+                                    className={`dropdown-menu-button${props.qrActive ? " active" : ""}`}
                                     title={props.qrActive ? "hide QR-Codes" : "show QR-Codes"}
                                     onClick={props.onToggleQrs}
                                 >

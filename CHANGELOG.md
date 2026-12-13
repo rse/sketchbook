@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-13)
 ------------------
 
+-   IMPROVEMENT [code]: Backing-Off Reconnection of Local Mirror
+    Re-connects the local mirror of `sketchbook mcp` to the change events of a remote service with
+    a delay growing up to 60s, instead of every 2s with a warning each time.
+
 -   IMPROVEMENT [code]: No Tile Reload on Alias Change
     Keeps the tiles of the rich client on a renaming of a page alias, as it never changes a
     rendering, instead of fetching the PNGs of all pages again.
@@ -16,6 +20,26 @@ ChangeLog
 -   REFACTOR [code]: Split Rich Client into Panel, Sidebar, and Editor
     Splits `sketchbook-ui.{tsx,styl}` into `sketchbook-ui-{panel,sidebar,editor}.{tsx,styl}`,
     shares `renderPng()`, and renames `sketchbook-theme.ts` to `sketchbook-ui-theme.ts`.
+
+-   BUGFIX [code]: Following Foreign Page Moves in Rich Client
+    Passes the former position of a moved page in its change event, so the rich client follows a
+    page move of another client and no longer autosaves a pending edit onto another page.
+
+-   BUGFIX [code]: HTTP 404 on Missing Page File
+    Answers a read of a missing scene or rendering of an existing page through `/api` with
+    HTTP 404 instead of HTTP 500, like all other cases of a missing book or page.
+
+-   BUGFIX [code]: No Leaked Tile Previews in Rich Client
+    Creates the object URLs of the tile previews only once all PNGs are fetched, so a failed
+    refresh of the tiles no longer leaks the previews already fetched.
+
+-   BUGFIX [code]: No Leaked Log File Descriptor of Service Start
+    Closes the log file of a detached service start even if spawning the service fails, as the
+    long-running `sketchbook mcp` bridge else leaked one descriptor per failed start.
+
+-   BUGFIX [code]: No NPM Required for Development Uninstallation
+    Requires `npm` on `sketchbook setup uninstall` only outside development mode, as only then
+    it uninstalls the CLI itself.
 
 -   BUGFIX [code]: No Skipped Foreign Changes after Failed Page Operation
     Counts a page creation, deletion, or move of the rich client as its own only if it succeeds,

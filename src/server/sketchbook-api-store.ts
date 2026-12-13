@@ -270,8 +270,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     }
 
     /*  emit a change of a book  */
-    private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"]): void {
-        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, dir }
+    private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"], from?: number): void {
+        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, from, dir }
         this.emit("change", change)
     }
 
@@ -334,7 +334,11 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const page = this.find(ref, await this.scanExisting(ref, dir))
-            return fs.promises.readFile(path.join(dir, `${baseName(page)}.${format}`))
+            return fs.promises.readFile(path.join(dir, `${baseName(page)}.${format}`)).catch((err: NodeJS.ErrnoException) => {
+                if (err.code === "ENOENT")
+                    throw new SketchBookError("missing", `${format} of page "${page.page}" of book "${ref.book}" not found`)
+                throw err
+            })
         })
     }
 
@@ -436,7 +440,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             order.splice(to - 1, 0, page)
             const result = await this.relayout(dir, order.map((p) => ({ from: p, alias: p.alias })))
             await this.index(dir)
-            this.changed(ref, dir, to, "move")
+            this.changed(ref, dir, to, "move", page.page)
             return result[to - 1]
         })
     }
