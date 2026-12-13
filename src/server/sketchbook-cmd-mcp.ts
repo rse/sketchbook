@@ -19,8 +19,8 @@ import { SketchbookCmdService, serviceUrl,
 import type { ServiceRef }               from "./sketchbook-cmd-service.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { sessionId }                     from "./sketchbook-service-session.js"
-import { parseService, tokenOption,
-    tunnelHeaderOption, tunnelTokenOption } from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, tunnelHeaderOption,
+    tunnelTokenOption }                  from "./sketchbook-util-cli.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { SketchbookMirror }              from "./sketchbook-util-mirror.js"
 import { TUNNEL_SERVER }                 from "./sketchbook-util-pipenet.js"

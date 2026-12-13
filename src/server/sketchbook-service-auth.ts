@@ -51,14 +51,14 @@ export class ServiceAuth {
     }
 
     /*  check whether a request carries the token as bearer token  */
-    bearer (request: Hapi.Request): boolean {
+    private bearer (request: Hapi.Request): boolean {
         const auth = (request.headers.authorization as string | undefined) ?? ""
         return crypto.timingSafeEqual(digest(auth), this.bearerDigest)
     }
 
     /*  check whether a request carries a valid session cookie, sent by a page of the service
         itself (as "SameSite" ignores the port and WebSockets are not subject to CORS)  */
-    session (request: Hapi.Request): boolean {
+    private session (request: Hapi.Request): boolean {
         const site   = request.headers["sec-fetch-site"] as string | undefined
         const origin = request.headers.origin as string | undefined
         if ((site !== undefined && site !== "same-origin")

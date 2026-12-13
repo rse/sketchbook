@@ -65,7 +65,7 @@ export const injectEnvFlags = (program: Command, argv: string[]): string[] => {
             throw new Error(`${name}: unknown option or positional argument "${flags[i]}"`)
         if (option.required && flag === flags[i] && i + 1 >= flags.length)
             throw new Error(`${name}: missing value of option "${flags[i]}"`)
-        if ((option.required || option.optional) && flag === flags[i])
+        if ((option.required || (option.optional && !flags[i + 1]?.startsWith("-"))) && flag === flags[i])
             i++
     }
     return [ ...argv.slice(0, pos), ...flags, ...argv.slice(pos) ]

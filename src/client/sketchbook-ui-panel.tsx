@@ -110,7 +110,7 @@ const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement 
 
 /*  the rich client: a panel with the sidebar (info, page tiles, and add tab) next to the
     editor (the Excalidraw canvas of the current page, which is saved automatically)  */
-export const Panel = () => {
+export const Panel = (): ReactElement => {
     const route = useMemo(() => parseRoute(window.location.hash), [])
     const api   = useMemo(() => new Api(route), [ route ])
 
@@ -274,12 +274,25 @@ export const Panel = () => {
         show(page, await api.scene(page))
     }
 
+    /*  perform a creation, deletion, or move of a page, counting it as caused by this client
+        (unless it fails, as then no change event follows)  */
+    const perform = async (action: () => Promise<unknown>): Promise<void> => {
+        local.current++
+        try {
+            await action()
+        }
+        catch (err: unknown) {
+            local.current--
+            throw err
+        }
+    }
+
     /*  add a new, empty page after the last one and select it  */
     const add = async (): Promise<void> => {
         await save()
         const page = pagesRef.current.length + 1
-        local.current++
-        await api.save(page, EMPTY_SCENE, await blankPng())
+        const png  = await blankPng()
+        await perform(() => api.save(page, EMPTY_SCENE, png))
         await refreshTiles(await refreshPages())
         show(page, await api.scene(page))
     }
@@ -301,8 +314,7 @@ export const Panel = () => {
     const remove = async (page: number): Promise<void> => {
         setRemoval(null)
         await save()
-        local.current++
-        await api.remove(page)
+        await perform(() => api.remove(page))
         const list = await refreshPages()
         await refreshTiles(list)
         const next = currentRef.current > page || currentRef.current > list.length ? currentRef.current - 1 : currentRef.current
@@ -321,8 +333,7 @@ export const Panel = () => {
     /*  move a page to another position, keeping the current page selected  */
     const move = async (page: number, to: number): Promise<void> => {
         await save()
-        local.current++
-        await api.patch(page, { page: to })
+        await perform(() => api.patch(page, { page: to }))
         await refreshTiles(await refreshPages())
         const cur = currentRef.current
         currentRef.current = cur === page ? to : page < cur && to >= cur ? cur - 1 : page > cur && to <= cur ? cur + 1 : cur
@@ -341,7 +352,8 @@ export const Panel = () => {
         but only if no local edit is pending (otherwise the next autosave overwrites it)  */
     const onEvent = async (change: Change | null): Promise<void> => {
         const list = await refreshPages()
-        await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
+        if (change?.op !== "rename")
+            await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
         if (change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0) {
             local.current--
             return

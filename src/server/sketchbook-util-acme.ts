@@ -84,7 +84,7 @@ export const acme = async (addr: string, domains: string[]): Promise<Certificate
 
     /*  answer the HTTP-01 challenges through a temporary listener on port 80 of the address  */
     const keyAuthorizations = new Map<string, string>()
-    const responder = http.createServer((req, res) => {
+    const responder         = http.createServer((req, res) => {
         const token            = /^\/\.well-known\/acme-challenge\/([^/?]+)$/.exec(req.url ?? "")?.[1]
         const keyAuthorization = token !== undefined ? keyAuthorizations.get(token) : undefined
         if (keyAuthorization === undefined)

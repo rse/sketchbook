@@ -5,13 +5,29 @@ ChangeLog
 0.9.0 (2026-12-13)
 ------------------
 
+-   IMPROVEMENT [code]: No Tile Reload on Alias Change
+    Keeps the tiles of the rich client on a renaming of a page alias, as it never changes a
+    rendering, instead of fetching the PNGs of all pages again.
+
+-   IMPROVEMENT [code]: Logged Internal Errors of REST API
+    Writes unexpected failures of `/api` into the service log (stderr or log file), like `/mcp`
+    already does, so a detached service no longer loses them.
+
 -   REFACTOR [code]: Split Rich Client into Panel, Sidebar, and Editor
     Splits `sketchbook-ui.{tsx,styl}` into `sketchbook-ui-{panel,sidebar,editor}.{tsx,styl}`,
     shares `renderPng()`, and renames `sketchbook-theme.ts` to `sketchbook-ui-theme.ts`.
 
+-   BUGFIX [code]: No Skipped Foreign Changes after Failed Page Operation
+    Counts a page creation, deletion, or move of the rich client as its own only if it succeeds,
+    as a failed one else let the client ignore the next foreign change of the book.
+
+-   BUGFIX [code]: No Mirroring after Bridge Shutdown
+    Rejects mirroring a book once the local mirror of `sketchbook mcp` is closed, as it else left
+    files behind and kept reconnecting to the change events of the remote service.
+
 -   BUGFIX [code]: No Misread Default Options
-    Rejects a value-taking option given last in `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`, as it else
-    silently took the first command line argument as its value.
+    Rejects a value-taking option given last in `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS` (else taking the
+    first argument as value), and validates an option following one with an optional value.
 
 -   BUGFIX [code]: Consistent Index of Local Mirror
     Removes stale renderings of the local mirror only after writing its `index.json`, so it never

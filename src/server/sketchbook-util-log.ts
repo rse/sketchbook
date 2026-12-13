@@ -41,7 +41,7 @@ const timestamp = (): string => {
 
 /*  logger with level-based filtering, writing to stderr ("-") or a log file  */
 export class Log {
-    private stream: fs.WriteStream | null = null
+    private stream:     fs.WriteStream | null = null
     private logLevelIdx = 0
 
     /*  create the logger, with the initial level and file  */

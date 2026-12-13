@@ -12,7 +12,7 @@ import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage, isShelf }            from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
-import { errorMessage }                  from "./sketchbook-util-log.js"
+import { log, errorMessage }             from "./sketchbook-util-log.js"
 
 /*  the HTTP status codes of the store errors  */
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
@@ -42,6 +42,7 @@ const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promis
         catch (err: unknown) {
             if (err instanceof SketchBookError)
                 return h.response({ error: err.message }).code(STATUS[err.kind])
+            log.write("error", `service: api: ${errorMessage(err)}`)
             throw err
         }
     }

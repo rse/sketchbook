@@ -57,8 +57,9 @@ const parseIndex = (data: Buffer): IndexEntry[] => {
     the page renderings in "<tmpdir>/sketchbook-<session>/<shelf>/<book>/", copied verbatim from
     the service through its "/api" and kept current through its change events "/api/events"  */
 export class SketchbookMirror {
-    private dir:   string
-    private books = new Map<string, MirrorBook>()
+    private dir:    string
+    private books  = new Map<string, MirrorBook>()
+    private closed = false
 
     /*  create the mirror of a session for the service at a base URL, accessed with
         the headers of the bridge (session and token)  */
@@ -68,6 +69,8 @@ export class SketchbookMirror {
 
     /*  mirror a book (synchronizing an already mirrored one), returning the path of its local index  */
     async open (shelf: string, book: string): Promise<string> {
+        if (this.closed)
+            throw new Error("mirror already closed")
         if (!SHELF_ID.test(shelf) || !NAME.test(book))
             throw new Error(`invalid book "${shelf}/${book}"`)
         const key = `${shelf}/${book}`
@@ -92,6 +95,7 @@ export class SketchbookMirror {
 
     /*  stop mirroring, removing all mirrored books  */
     async close (): Promise<void> {
+        this.closed = true
         const books = [ ...this.books.values() ]
         for (const b of books) {
             b.closed = true
