@@ -13,6 +13,10 @@ ChangeLog
     Awaits every change of the page via `sketchbook await` and re-converts the page into its SVG
     file, until stopped by the user or the removal of the page.
 
+-   BUGFIX [othr]: Conversion of Skill `/sketchbook convert` Without Scene
+    Comprehends the sketch from its rendering alone, as the scene of a large sketch exceeds the
+    MCP output limit and let the agent fall back to parsing the page file.
+
 0.9.3 (2026-12-13)
 ------------------
 

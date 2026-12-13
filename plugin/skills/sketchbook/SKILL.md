@@ -247,14 +247,15 @@ Procedure: Convert
     or <index/> is not accessible locally, report that looping is not supported to
     the user and set <loop>false</loop>.
 
-2.  Call the MCP tool `sketchbook_read(uri: "<uri/>", scene: true)`, which
-    returns the current rendering of the page, plus its scene as Excalidraw
-    JSON. Never rely on an earlier rendering in your context.
+2.  Call the MCP tool `sketchbook_read(uri: "<uri/>")`, which returns the
+    current rendering of the page. Never pass `scene: true`, as the scene of a
+    sketch easily exceeds the MCP output limit, and never read or parse the
+    page file. Never rely on an earlier rendering in your context.
 
-3.  Comprehend the sketch: take its visual intent from the rendering, and the
-    exact positions, sizes, colors, texts, and arrow bindings of its elements from
-    the scene, where you interpret `freedraw` elements by their meaning (e.g.,
-    handwriting as text, scribbled outlines as boxes, scribbled fills as solid fills).
+3.  Comprehend the sketch from its rendering alone: its visual intent, and the
+    positions, sizes, colors, texts, and connections of its elements, where you
+    interpret hand-drawn strokes by their meaning (e.g., handwriting as text,
+    scribbled outlines as boxes, scribbled fills as solid fills).
 
 4.  Write a fresh, self-contained, high-fidelity SVG file <file/> from scratch with
     the `Write` tool, which preserves the layout, proportions, colors, and all texts of
