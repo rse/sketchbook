@@ -12,7 +12,7 @@ import type { Page }                             from "../common/sketchbook-comm
 import { shelfKind }                             from "./sketchbook-api"
 import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
 import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
-import type { Theme }                            from "./sketchbook-ui-theme"
+import type { Theme }                            from "./sketchbook-util-theme"
 
 /*  the custom type of a dragged page tile  */
 const DRAG_TYPE = "application/x-sketchbook-page"
@@ -124,7 +124,9 @@ export const Sidebar = (props: {
                             setTarget(null)
                         }}
                     >
-                        <img src={props.tiles[p.page]} alt={`page ${p.page}`} draggable={false} />
+                        {props.tiles[p.page] !== undefined ?
+                            <img src={props.tiles[p.page]} alt={`page ${p.page}`} draggable={false} /> :
+                            <div className="loading"><div className="spinner" /></div>}
                         {editing === p.page ? (
                             <div className="label">
                                 {p.page} ·{" "}

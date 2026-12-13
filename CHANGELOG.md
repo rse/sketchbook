@@ -21,6 +21,10 @@ ChangeLog
     Adds `sketchbook_read`, returning page renderings (and scenes) for clients without file access,
     like the PowerPoint Claude Plugin, used by `/sketchbook` only if the files are unreadable.
 
+-   IMPROVEMENT [code, docs]: Cached Tiles in Rich Client
+    Shows the last seen books and tiles at once from a browser cache (100 tiles in IndexedDB),
+    refreshes them in the background, replacing only changed ones, and spins on missing ones.
+
 -   IMPROVEMENT [code, docs]: QR-Code and Theme Toggles on Dashboard
     Adds the QR-Code toggle (of the dashboard URL) and the theme toggle to the top right of the
     dashboard, like the ones of the editor.
@@ -72,6 +76,9 @@ ChangeLog
 -   REFACTOR [code, infr, othr]: Code Quality Cleanups
     Factors out the TLS setup, tunnel acceptor, and MCP result rewrite of long functions,
     unifies missing-file handling in the store, and corrects typings, naming, and comments.
+
+-   REFACTOR [code, docs]: Theme Module as Utility of Rich Client
+    Renames `sketchbook-ui-theme.ts` to `sketchbook-util-theme.ts`, as it holds no UI component.
 
 0.9.1 (2026-12-13)
 ------------------

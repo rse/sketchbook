@@ -16,7 +16,7 @@ import { parseRoute }               from "./sketchbook-api"
 import { Panel }                    from "./sketchbook-ui-panel"
 import { Dashboard }                from "./sketchbook-ui-dashboard"
 import { applyRamps, applyPalette,
-    applyTheme, initialTheme }      from "./sketchbook-ui-theme"
+    applyTheme, initialTheme }      from "./sketchbook-util-theme"
 
 /*  the base URL of the Excalidraw assets (fonts)  */
 declare global {

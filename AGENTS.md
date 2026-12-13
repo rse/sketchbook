@@ -194,12 +194,16 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         its top left, the Excalidraw tweaks) and the PNG and SVG renderings `render{Png,Svg}()` of
         a scene
 
-    -   `src/client/sketchbook-ui-theme.ts`: the light and dark theme (persisted in the browser) and
-        the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement), exposed
-        as CSS variables `--color-<ramp>-{1..32}` and as the Excalidraw stroke and background
-        palettes (`window.SKETCHBOOK_PALETTE`)
-
     -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api` (relative URLs only)
+
+    -   `src/client/sketchbook-util-theme.ts`: the light and dark theme (persisted in the browser)
+        and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement),
+        exposed as CSS variables `--color-<ramp>-{1..32}` and as the Excalidraw stroke and
+        background palettes (`window.SKETCHBOOK_PALETTE`)
+
+    -   `src/client/sketchbook-util-cache.ts`: the persistent cache of the last seen 100 tile
+        renderings in the IndexedDB of the browser (`cachedTile()`, `cacheTile()`), from which
+        the dashboard and the sidebar show them at once, while refreshing them in the background
 
 -   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
     and ids, session ids, the rich client URL hash, page, change, and info types, and the empty

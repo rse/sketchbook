@@ -20,12 +20,14 @@ import { EMPTY_SCENE, BLANK_SVG, clientHash }    from "../common/sketchbook-comm
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
 import type { Route }                            from "./sketchbook-api"
-import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
-import type { Theme }                            from "./sketchbook-ui-theme"
+import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
+import type { Theme }                            from "./sketchbook-util-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
 import { Editor, blankPng, renderPng,
     renderSvg }                                  from "./sketchbook-ui-editor"
 import type { ExportFormat }                     from "./sketchbook-ui-editor"
+import { tileKey, cachedTile, cacheTile,
+    samePng }                                    from "./sketchbook-util-cache"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 1000
@@ -170,8 +172,9 @@ export const Panel = (): ReactElement => {
         a local edit is pending, the number of creations, deletions, and moves of pages caused
         by this client (which it already followed itself), the queues of the change events and
         of the saves, the time of the last start and the timer of a local preview, whether
-        it is rendering or, after that, has to be rendered again, and whether the book is
-        removed  */
+        it is rendering or, after that, has to be rendered again, whether the book is removed,
+        the renderings shown in the tiles (unless a local preview), and whether they were
+        refreshed from the service already (superseding the cached ones)  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -187,6 +190,8 @@ export const Panel = (): ReactElement => {
     const previewing = useRef(false)
     const repreview  = useRef(false)
     const removed    = useRef(false)
+    const shownPngs  = useRef(new Map<number, Blob>())
+    const refreshed  = useRef(false)
 
     /*  run an action, reporting its failure  */
     const run = (action: () => Promise<void>): void => {
@@ -195,13 +200,14 @@ export const Panel = (): ReactElement => {
         })
     }
 
-    /*  refresh the tiles of some or all pages, except the one of the current page
-        while a local edit is pending, as its local preview is newer then  */
-    const refreshTiles = async (list: Page[]): Promise<void> => {
-        if (dirty.current)
-            list = list.filter((p) => p.page !== currentRef.current)
-        const pngs = await Promise.all(list.map((p) => api.png(p.page)))
-        const urls = list.map((p, i) => [ p.page, URL.createObjectURL(pngs[i]) ] as const)
+    /*  show renderings in the tiles of some pages  */
+    const showTiles = (pngs: (readonly [ number, Blob ])[]): void => {
+        for (const page of [ ...shownPngs.current.keys() ])
+            if (page > pagesRef.current.length)
+                shownPngs.current.delete(page)
+        for (const [ page, png ] of pngs)
+            shownPngs.current.set(page, png)
+        const urls = pngs.map(([ page, png ]) => [ page, URL.createObjectURL(png) ] as const)
         setTiles((old) => {
             /*  keep only the tiles of existing pages, releasing those of pages gone meanwhile  */
             const next: Record<number, string> = {}
@@ -218,6 +224,30 @@ export const Panel = (): ReactElement => {
             }
             return next
         })
+    }
+
+    /*  show the cached tiles of the pages at once, unless refreshed from the service already  */
+    const cachedTiles = async (list: Page[]): Promise<void> => {
+        const tiles = await Promise.all(list.map((p) => cachedTile(tileKey(route.shelf, route.book, p.page))))
+        if (!refreshed.current)
+            showTiles(list.flatMap((p, i) => tiles[i] !== null ? [ [ p.page, tiles[i].png ] as const ] : []))
+    }
+
+    /*  refresh the tiles of some or all pages (caching them, but replacing only the changed ones
+        in the display), except the one of the current page while a local edit is pending,
+        as its local preview is newer then  */
+    const refreshTiles = async (list: Page[]): Promise<void> => {
+        if (dirty.current)
+            list = list.filter((p) => p.page !== currentRef.current)
+        const pngs = await Promise.all(list.map((p) => api.png(p.page)))
+        for (const [ i, p ] of list.entries())
+            cacheTile(tileKey(route.shelf, route.book, p.page), pngs[i]).catch(() => {})
+        const same = await Promise.all(list.map((p, i) => {
+            const shown = shownPngs.current.get(p.page)
+            return shown !== undefined ? samePng(shown, pngs[i]) : Promise.resolve(false)
+        }))
+        refreshed.current = true
+        showTiles(list.flatMap((p, i) => !same[i] ? [ [ p.page, pngs[i] ] as const ] : []))
     }
 
     /*  refresh the list of pages  */
@@ -290,6 +320,7 @@ export const Panel = (): ReactElement => {
             const page = currentRef.current
             const png  = await renderPng(editor, PREVIEW_SIZE)
             const url  = URL.createObjectURL(png)
+            shownPngs.current.delete(page)
             setTiles((old) => {
                 if (old[page] !== undefined)
                     URL.revokeObjectURL(old[page])
@@ -506,6 +537,7 @@ export const Panel = (): ReactElement => {
             const list = await api.open()
             pagesRef.current = list
             setPages(list)
+            run(() => cachedTiles(list))
             const start = route.page ?? list.find((p) => p.alias === route.alias)?.page ?? 1
             const page  = list.some((p) => p.page === start) ? start : 1
             show(page, await api.scene(page))

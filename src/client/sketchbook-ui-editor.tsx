@@ -17,7 +17,7 @@ import type { ExcalidrawElement,
 
 import { BLANK_SVG }                             from "../common/sketchbook-common"
 import type { PageFormat }                       from "../common/sketchbook-common"
-import type { Theme }                            from "./sketchbook-ui-theme"
+import type { Theme }                            from "./sketchbook-util-theme"
 
 /*  the formats of the exports, and the entries of the export menu, with their labels:
     the formats of the current page, and the PDF of all pages of the book  */

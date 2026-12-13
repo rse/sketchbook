@@ -133,14 +133,16 @@
             img
                 mix-blend-mode: var(--c-tile-blend)
 
-    /*  the preview of the book and its label (name and shelf hint), with the
-        input field of its name in place  */
+    /*  the preview of the book (or its placeholder while loading) and its label (name and
+        shelf hint), with the input field of its name in place  */
     img
         display:        block
         width:          100%
         height:         140px
         object-fit:     contain
         filter:         var(--c-tile-filter)
+    .loading
+        height:         140px
     .label
         padding:        4px 8px
         overflow-wrap:  anywhere

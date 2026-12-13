@@ -14,8 +14,10 @@ import { Api, parseRoute }                       from "./sketchbook-api"
 import { ConfirmDialog, QrOverlay, qrCodes }     from "./sketchbook-ui-panel"
 import type { QrCode }                           from "./sketchbook-ui-panel"
 import { QR_ICON, SUN_ICON, MOON_ICON }          from "./sketchbook-ui-editor"
-import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
-import type { Theme }                            from "./sketchbook-ui-theme"
+import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
+import type { Theme }                            from "./sketchbook-util-theme"
+import { tileKey, cachedTile, cacheTile,
+    samePng }                                    from "./sketchbook-util-cache"
 import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
 import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
 
@@ -38,9 +40,21 @@ const storage = ((): Storage | null => {
 const initialTab = (): Kind =>
     KINDS.find((kind) => kind === storage?.getItem(TAB_KEY)) ?? "temp"
 
-/*  the URL of the preview of a book (the rendering of its first page), changing with its modification  */
-const previewUrl = (entry: BookEntry): string =>
-    `api/${encodeURIComponent(entry.shelf)}/${encodeURIComponent(entry.book)}/1.png?v=${entry.modified}`
+/*  the storage key of the last seen books, shown at once until they are listed again  */
+const CATALOG_KEY = "sketchbook-catalog"
+const initialBooks = (): BookEntry[] => {
+    try {
+        const books: unknown = JSON.parse(storage?.getItem(CATALOG_KEY) ?? "[]")
+        return Array.isArray(books) ? books as BookEntry[] : []
+    }
+    catch {
+        return []
+    }
+}
+
+/*  the key of the preview of a book (the rendering of its first page)  */
+const previewKey = (entry: BookEntry): string =>
+    tileKey(entry.shelf, entry.book, 1)
 
 /*  open the editor of a book at its first page (through a reload on the changed route)  */
 const openBook = (shelf: string, book: string): void => {
@@ -55,22 +69,26 @@ export const Dashboard = (): ReactElement => {
     const route = useMemo(() => parseRoute(window.location.hash), [])
     const api   = useMemo(() => new Api(route), [ route ])
 
-    const [ books,   setBooks   ] = useState<BookEntry[]>([])
-    const [ tab,     setTab     ] = useState<Kind>(initialTab)
-    const [ version, setVersion ] = useState("")
-    const [ error,   setError   ] = useState("")
-    const [ editing, setEditing ] = useState<string | null>(null)
-    const [ removal, setRemoval ] = useState<BookEntry | null>(null)
-    const [ name,    setName    ] = useState("")
-    const [ info,    setInfo    ] = useState<Info | null>(null)
-    const [ qrs,     setQrs     ] = useState<QrCode[] | null>(null)
-    const [ theme,   setTheme   ] = useState<Theme>(initialTheme)
+    const [ books,    setBooks    ] = useState<BookEntry[]>(initialBooks)
+    const [ previews, setPreviews ] = useState<Record<string, string>>({})
+    const [ tab,      setTab      ] = useState<Kind>(initialTab)
+    const [ version,  setVersion  ] = useState("")
+    const [ error,    setError    ] = useState("")
+    const [ editing,  setEditing  ] = useState<string | null>(null)
+    const [ removal,  setRemoval  ] = useState<BookEntry | null>(null)
+    const [ name,     setName     ] = useState("")
+    const [ info,     setInfo     ] = useState<Info | null>(null)
+    const [ qrs,      setQrs      ] = useState<QrCode[] | null>(null)
+    const [ theme,    setTheme    ] = useState<Theme>(initialTheme)
 
-    /*  the input field of the name of a book during its in-place editing, and whether
-        the books are listed or, after that, have to be listed again  */
+    /*  the input field of the name of a book during its in-place editing, whether the books
+        are listed or, after that, have to be listed again, and the modification times and
+        renderings of the books whose previews are shown or loaded  */
     const nameInput = useRef<HTMLInputElement | null>(null)
     const listing   = useRef(false)
     const relisting = useRef(false)
+    const stamps    = useRef(new Map<string, number>())
+    const pngs      = useRef(new Map<string, Blob>())
 
     /*  run an action, reporting its failure  */
     const run = (action: () => Promise<void>): void => {
@@ -87,7 +105,9 @@ export const Dashboard = (): ReactElement => {
         }
         listing.current = true
         try {
-            setBooks(await api.catalog())
+            const list = await api.catalog()
+            storage?.setItem(CATALOG_KEY, JSON.stringify(list))
+            setBooks(list)
         }
         finally {
             listing.current = false
@@ -97,6 +117,75 @@ export const Dashboard = (): ReactElement => {
             }
         }
     }
+
+    /*  show the rendering of a book as its preview  */
+    const showPreview = (key: string, png: Blob): void => {
+        pngs.current.set(key, png)
+        const url = URL.createObjectURL(png)
+        setPreviews((old) => {
+            if (old[key] !== undefined)
+                URL.revokeObjectURL(old[key])
+            return { ...old, [key]: url }
+        })
+    }
+
+    /*  load the preview of a book: at once from the cache (if not shown already), and, unless
+        cached for its current modification time, from the service (caching it, but replacing
+        it in the display only if changed), where a failure leaves it for the next listing  */
+    const loadPreview = async (entry: BookEntry, key: string): Promise<void> => {
+        if (!pngs.current.has(key)) {
+            const tile = await cachedTile(key)
+            if (tile !== null && !pngs.current.has(key)) {
+                showPreview(key, tile.png)
+                if (tile.stamp === entry.modified)
+                    return
+            }
+        }
+        let png: Blob
+        try {
+            png = await api.of(entry.shelf, entry.book).png(1)
+        }
+        catch {
+            if (stamps.current.get(key) === entry.modified)
+                stamps.current.delete(key)
+            return
+        }
+        if (stamps.current.get(key) !== entry.modified)
+            return
+        cacheTile(key, png, entry.modified).catch(() => {})
+        const shown = pngs.current.get(key)
+        if (shown === undefined || !await samePng(shown, png))
+            showPreview(key, png)
+    }
+
+    /*  load the previews of the listed books (unless loaded for their modification time
+        already), and release the ones of the books gone meanwhile  */
+    useEffect(() => {
+        const keys = new Set(books.map((entry) => previewKey(entry)))
+        for (const key of [ ...stamps.current.keys() ]) {
+            if (!keys.has(key)) {
+                stamps.current.delete(key)
+                pngs.current.delete(key)
+            }
+        }
+        setPreviews((old) => {
+            const next: Record<string, string> = {}
+            for (const [ key, url ] of Object.entries(old)) {
+                if (keys.has(key))
+                    next[key] = url
+                else
+                    URL.revokeObjectURL(url)
+            }
+            return next
+        })
+        for (const entry of books) {
+            const key = previewKey(entry)
+            if (stamps.current.get(key) === entry.modified)
+                continue
+            stamps.current.set(key, entry.modified)
+            run(() => loadPreview(entry, key))
+        }
+    }, [ books ])
 
     /*  list the books, subscribe to the changes of all books, and reload on a changed route  */
     useEffect(() => {
@@ -220,10 +309,13 @@ export const Dashboard = (): ReactElement => {
             {error !== "" && <div className="dashboard-error">ERROR: {error}</div>}
             <div className="book-tiles">
                 {shown.map((entry) => {
-                    const key = `${entry.shelf}/${entry.book}`
+                    const key     = `${entry.shelf}/${entry.book}`
+                    const preview = previews[previewKey(entry)]
                     return (
                         <div key={key} className="book-tile" onClick={() => { openBook(entry.shelf, entry.book) }}>
-                            <img src={previewUrl(entry)} alt={`book ${entry.book}`} loading="lazy" draggable={false} />
+                            {preview !== undefined ?
+                                <img src={preview} alt={`book ${entry.book}`} draggable={false} /> :
+                                <div className="loading"><div className="spinner" /></div>}
                             {editing === key ? (
                                 <div className="label">
                                     <input
