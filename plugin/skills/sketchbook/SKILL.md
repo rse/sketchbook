@@ -82,6 +82,13 @@ Procedure
     `index.json`) with the `Read` tool, so that the index and the renderings of all
     pages are in your context, and remember the index as the *previous state*.
 
+    Only if these files cannot be read directly (e.g., as your agent tool has no
+    access to the local path <index/>), call the MCP tool `sketchbook_read(uri:
+    "<uri/>")` instead, which returns the index followed by the rendering of every
+    page, and skip arming the watch file. Without it, no changes get reported, so
+    in step 4 re-read the book (or a single page <n/> via `sketchbook_read(uri:
+    "sk://<shelf>/<book>#<n/>")`) with this tool whenever the user refers to it.
+
 4.  For the remainder of the session, never trust an earlier rendering in your
     context, as the user keeps sketching. Instead, *re-synchronize* the book
     whenever `index.watch.json` (or `index.json`) was reported as changed, the user

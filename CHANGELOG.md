@@ -9,6 +9,14 @@ ChangeLog
     Stores an SVG rendering per page, generates vector PDFs of pages and whole books on `/api`,
     adds an export menu to the rich client, and `sketchbook export [-f png|svg|pdf] <uri>`.
 
+-   FEATURE [code, docs]: MCP Tool for Reading Pages
+    Adds `sketchbook_read`, returning page renderings (and scenes) for clients without file access,
+    like the PowerPoint Claude Plugin, used by `/sketchbook` only if the files are unreadable.
+
+-   IMPROVEMENT [code, docs]: Report MCP Endpoints on CLI
+    Prints the local, direct, and tunnel URLs of the MCP endpoint `/mcp` on
+    `sketchbook service start`, `restart`, and `status`, for setting up remote MCP connectors.
+
 -   IMPROVEMENT [code]: Darker and Lighter Accent and Signal Colors
     Adds a darker and a lighter variant of the accent and signal colors to the stroke and
     background palettes of the Excalidraw color pickers.

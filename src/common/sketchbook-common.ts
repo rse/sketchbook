@@ -44,7 +44,7 @@ export interface Change {
     from?: number
 }
 
-/*  the information about the service for the rich client, with its base URLs for other
+/*  the information about the service for the rich client and the CLI, with its base URLs for other
     devices: directly (unless through a loopback address) and through the tunnel (while established)  */
 export interface Info {
     version:    string

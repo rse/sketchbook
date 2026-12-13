@@ -19,9 +19,11 @@ import Hapi                              from "@hapi/hapi"
 import Inert                             from "@hapi/inert"
 import HAPIWebSocket                     from "hapi-plugin-websocket"
 import tmp                               from "tmp"
+import chalk                             from "chalk"
 import { Option }                        from "commander"
 import type { Command }                  from "commander"
 
+import type { Info }                     from "../common/sketchbook-common.js"
 import { SketchBook }                    from "./sketchbook-api.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
@@ -213,7 +215,8 @@ export class SketchbookCmdService {
                 else {
                     process.env[START_FLAGS] = ""
                     const started = await SketchbookCmdService.start(opts)
-                    await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n`)
+                    await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n` +
+                        await SketchbookCmdService.endpoints(opts))
                 }
             })
 
@@ -234,18 +237,21 @@ export class SketchbookCmdService {
             .action(async (opts: ServiceOptions) => {
                 process.env[START_FLAGS] = ""
                 const stopped = await SketchbookCmdService.restart(opts)
-                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n`)
+                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n` +
+                    await SketchbookCmdService.endpoints(opts))
             })
 
-        /*  the status command reports whether the backing service is running
-            (with exit code 0 if it is running, else 1)  */
+        /*  the status command reports whether the backing service is running, plus its MCP
+            endpoints (with exit code 0 if it is running, else 1)  */
         command.command("status")
             .description("report the status of the SketchBook backing service")
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
-            .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
+            .addOption(tokenOption("authentication token of the service"))
+            .action(async (opts: Pick<ServiceOptions, "addr" | "port" | "token">) => {
                 const state = await SketchbookCmdService.status(opts)
-                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${SERVICE_STATE_TEXT[state]}\n`)
+                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${SERVICE_STATE_TEXT[state]}\n` +
+                    (state === "running" ? await SketchbookCmdService.endpoints(opts) : ""))
                 if (state !== "running")
                     process.exit(1)
             })
@@ -468,6 +474,27 @@ export class SketchbookCmdService {
             }
             return "absent"
         }
+    }
+
+    /*  report the MCP endpoints of a running service (locally, directly unless through a loopback
+        address, and through its tunnel while established), but never its token
+        (empty if not determinable, e.g. over TLS)  */
+    static async endpoints (opts: Pick<ServiceOptions, "addr" | "port" | "token">): Promise<string> {
+        const headers: Record<string, string> = opts.token ? { Authorization: `Bearer ${opts.token}` } : {}
+        const response = await fetch(serviceUrl(opts, "/api/info"),
+            { headers, signal: AbortSignal.timeout(2000) }).catch(() => null)
+        if (response?.status === 401)
+            return "sketchbook: service requires a token (option \"--token\") for reporting its MCP endpoints\n"
+        const info = response?.ok ? await response.json().catch(() => null) as Info | null : null
+        if (info === null)
+            return ""
+        const line = (key: string, value: string, hint: string): string =>
+            `SketchBook: ${key} ▶ ${chalk.blue(value)}${chalk.dim(` (${hint})`)}\n`
+        const local  = serviceUrl(opts, "/mcp").href
+        const direct = info.directUrl !== null ? new URL("mcp", info.directUrl).href : local
+        return line("URL", local, "MCP, local") +
+            (direct !== local ? line("URL", direct, "MCP, direct") : "") +
+            (info.tunnelUrl !== null ? line("URL", new URL("mcp", info.tunnelUrl).href, "MCP, tunnel") : "")
     }
 
     /*  ensure the service runs, by spawning "sketchbook service start" detached (with the service

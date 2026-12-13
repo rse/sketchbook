@@ -31,10 +31,6 @@ export interface McpContext {
     ticket:     () => string | undefined
 }
 
-/*  FIXME: the MCP tool "sketchbook_read" is disabled, as the agent instead reads the
-    page PNG files directly, and is to be removed later  */
-const SKETCHBOOK_READ_ENABLED = false
-
 /*  render an error into a tool error result  */
 const errorResult = (err: unknown) => ({
     isError: true as const,
@@ -71,7 +67,8 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         description: "Open a sketchbook (creating it with an empty first page if it is missing) " +
             "and return its canonical sketchbook URI, its rich client URL (plus its external tunnel " +
             "URL, if any), the absolute path of its \"index.json\" (pages with hashes), and its " +
-            "explicit shelf id and book name.",
+            "explicit shelf id and book name. Clients without access to this local path " +
+            "(e.g., remote ones) read the pages with \"sketchbook_read\" instead.",
         inputSchema: {
             uri: z.string().optional().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
                 "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", where <shelf> is " +
@@ -101,25 +98,49 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     })
 
-    /*  FIXME: disabled (see SKETCHBOOK_READ_ENABLED), to be removed later  */
-    if (SKETCHBOOK_READ_ENABLED) {
-        server.registerTool("sketchbook_read", {
-            title:       "SketchBook Read",
-            description: "Read a page of a sketchbook: its rendering as an image and its scene as Excalidraw JSON.",
-            inputSchema: {
-                uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>]#<page>|#<alias>\"")
+    /*  provide the tool to read a page (or, without a page or alias, all pages) of a sketchbook,
+        for clients without access to the page PNG files (e.g., remote ones)  */
+    server.registerTool("sketchbook_read", {
+        title:       "SketchBook Read",
+        description: "Read a page of a sketchbook: its rendering as a PNG image, optionally plus its " +
+            "scene as Excalidraw JSON. Without a page, read all pages of the sketchbook: its " +
+            "\"index.json\" (pages with hashes), followed by each page's URI and rendering " +
+            "(plus optional scene). Use it whenever the paths returned by \"sketchbook_open\" " +
+            "are not accessible (e.g., for remote clients).",
+        inputSchema: {
+            uri: z.string().optional().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\" " +
+                "(default: \"sk://temp/default\")"),
+            scene: z.boolean().optional().describe("whether to additionally return the scene of every read " +
+                "page as Excalidraw JSON (default: false)")
+        }
+    }, async (args) => {
+        try {
+            const { ref } = await resolve(args.uri)
+
+            /*  read a single page as its rendering and its optional scene  */
+            const page = async (target: SketchbookRef) => [
+                await image(target),
+                ...(args.scene ? [ { type: "text" as const,
+                    text: (await sketchbook.read(target, "excalidraw")).toString("utf8") } ] : [])
+            ]
+            if (ref.page !== undefined || ref.alias !== undefined)
+                return { content: await page(ref) }
+
+            /*  read all pages of the book, each preceded by its URI  */
+            const index = (await sketchbook.index(ref)).toString("utf8")
+            const content: Awaited<ReturnType<typeof page>> = [ { type: "text" as const, text: index } ]
+            for (const p of await sketchbook.pages(ref)) {
+                const target = { ...ref, page: p.page, alias: undefined }
+                content.push({ type: "text" as const, text: `page: ${formatSketchbookUri(target)}` })
+                content.push(...await page(target))
             }
-        }, async ({ uri }) => {
-            try {
-                const { ref } = await resolve(uri)
-                const scene = (await sketchbook.read(ref, "excalidraw")).toString("utf8")
-                return { content: [ await image(ref), { type: "text" as const, text: scene } ] }
-            }
-            catch (err: unknown) {
-                return errorResult(err)
-            }
-        })
-    }
+            return { content }
+        }
+        catch (err: unknown) {
+            return errorResult(err)
+        }
+    })
 
     return server
 }

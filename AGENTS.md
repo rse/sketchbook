@@ -9,8 +9,9 @@ on the API. Its subject are Excalidraw *sketchbooks*: books of pages, addressed 
 `#/<shelf>/<book>/<page-or-alias>/<ticket>`), stored as
 `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png,svg}` plus `index.json`, sketched by humans
 in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`, change events on the
-WebSocket `/api/events`), and seen by agents through the MCP tool `sketchbook_open` and the plugin
-skill `/sketchbook` (which reads `index.json` and the PNG files).
+WebSocket `/api/events`), and seen by agents through the MCP tools `sketchbook_open` and
+`sketchbook_read` and the plugin skill `/sketchbook` (which reads `index.json` and the PNG files,
+or else falls back to `sketchbook_read`).
 
 A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`), or a
 project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
@@ -85,16 +86,17 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
-        the `service` sub-commands, and the shared address and port options (`addrOption()`,
-        `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
+        the `service` sub-commands, the report of the MCP endpoints of a running service
+        (`SketchbookCmdService.endpoints()`, via `/api/info`), and the shared address and
+        port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
 
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
         pages, thin wrapper over the API) and the WebSocket `/api/events` (change events of a book),
         registered by `registerRest()`
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
-        registered by `registerMcp()`, with the tool `sketchbook_open` (thin wrapper over the API,
-        plus the disabled `sketchbook_read`, FIXME: to be removed)
+        registered by `registerMcp()`, with the tools `sketchbook_open` and `sketchbook_read` (the
+        page renderings, for clients without file access), both thin wrappers over the API
 
     -   `src/server/sketchbook-service-session.ts`: the session ids (header `Sketchbook-Session`,
         fixed session `REMOTE`), the session determination of a request (`sessionResolver()`, header

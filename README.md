@@ -180,7 +180,9 @@ The service listens for HTTP on
 `/mcp`, the rich client at `/`, and its CRUD API at `/api`. With `--timeout`,
 it stops itself after that many seconds of inactivity (default: `0`, i.e., never),
 where a connected rich client counts as activity. It records its process ID in
-`~/.sketchbook/service-<port>.pid`.
+`~/.sketchbook/service-<port>.pid`. Unless in the foreground, it finally prints the URLs of the MCP
+endpoint locally, directly (unless through a loopback address), and through the tunnel (while
+established), but never the token.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 temporary shelves (default: a unique temporary directory, removed when the service stops), of
@@ -236,16 +238,19 @@ $ sketchbook service restart
 ```
 
 The `service restart` command stops a running service and starts it detached again, with the
-given options of `service start` (as the options of the running service are not known).
+given options of `service start` (as the options of the running service are not known), and
+prints its MCP endpoints like `service start`.
 
 ```bash
-$ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
+$ sketchbook service status [-a|--addr <addr>] [-p|--port <port>] [-k|--token <token>]
 ```
 
 The `service status` command reports whether the service on `<addr>:<port>` is running, not
 responding, occupied by a foreign service, or not running, with exit code `0` if it is running,
 else `1`. A service not responding is awaited up to 10 seconds by `open` and `mcp`, instead of
-starting another.
+starting another. For a running service, it prints its MCP endpoints like `service start`, where
+a service requiring a token reports them only with `--token` (default: environment variable
+`SKETCHBOOK_TOKEN`).
 
 ```bash
 $ sketchbook tunnel -d|--domain <domain> -k|--token <token>
@@ -362,6 +367,11 @@ Tools:
     it as `tunnel`), the path of its `index.json`, which lists its page PNG files,
     and its explicit shelf id and book name.
 
+-   `sketchbook_read(uri?, scene?)`:
+    Read a page as its PNG rendering (with `scene`, plus its Excalidraw JSON), or, without a
+    page, the `index.json` of the book followed by the URI and rendering of every page,
+    for clients without access to the page PNG files, e.g., remote ones.
+
 The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP
 service and provides the skill `/sketchbook [<sketchbook-uri>]`, which opens a book, shows its
 rich client URL, and keeps the renderings of all its pages in the context of the agent:
@@ -372,11 +382,17 @@ $ sketchbook setup install [--tool claude|copilot|codex]
 
 For the PowerPoint Claude Plugin, whose connectors run in the cloud, run the service with a
 tunnel and a token, and add its public URL with path `/mcp` as a *remote MCP connector* with
-the header `Authorization: Bearer <token>` (its agent then sees the pages through `images`):
+the header `Authorization: Bearer <token>` (its agent then sees the pages through
+`sketchbook_read`):
 
 ```bash
 $ sketchbook service start --tunnel --token <token>
 ```
+
+It prints the public URL of `/mcp` as `URL ▶ <url> (MCP, tunnel)`, and `sketchbook service
+status` prints it again later, while the token, the API key of the connector, is the one given
+(e.g. as `SKETCHBOOK_TOKEN` in `~/.sketchbook/.env`). With `--tunnel-name <name>`, the public URL
+stays the same across restarts.
 
 ### API
 
