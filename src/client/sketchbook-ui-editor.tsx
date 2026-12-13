@@ -4,16 +4,29 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { useEffect, useRef }                     from "react"
+import { useEffect, useRef, useState }           from "react"
 import type { ReactElement }                     from "react"
-import { Excalidraw, MainMenu, exportToBlob }    from "@excalidraw/excalidraw"
+import { Excalidraw, MainMenu, exportToBlob,
+    exportToSvg }                                from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     ExcalidrawImperativeAPI,
     ExcalidrawInitialDataState }                 from "@excalidraw/excalidraw/types"
 import type { ExcalidrawElement,
     NonDeletedExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 
+import { BLANK_SVG }                             from "../common/sketchbook-common"
+import type { PageFormat }                       from "../common/sketchbook-common"
 import type { Theme }                            from "./sketchbook-ui-theme"
+
+/*  the entries of the export menu, with their labels: the formats of the
+    current page, and the PDF of all pages of the book  */
+export type ExportFormat = Exclude<PageFormat, "excalidraw">
+const EXPORTS: { book: boolean, format: ExportFormat, label: string }[] = [
+    { book: false, format: "png", label: "Export page as PNG image" },
+    { book: false, format: "svg", label: "Export page as SVG image" },
+    { book: false, format: "pdf", label: "Export page as PDF document" },
+    { book: true,  format: "pdf", label: "Export book as PDF document" }
+]
 
 /*  the disabled canvas actions of Excalidraw (also their keyboard shortcuts), as the pages
     live in the book: opening, saving, and exporting scenes, and saving images  */
@@ -35,6 +48,13 @@ const SUN_ICON = (
 const MOON_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+)
+
+/*  the icon of the export menu toggle (in the stroke style of the trash can below)  */
+const EXPORT_ICON = (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 3.333v9.167M6.667 9.167 10 12.5l3.333-3.333M4.167 16.667h11.666" />
     </svg>
 )
 
@@ -81,8 +101,26 @@ export const renderPng = (editor: ExcalidrawImperativeAPI, maxWidthOrHeight?: nu
         files: editor.getFiles(), mimeType: "image/png", maxWidthOrHeight })
 }
 
+/*  the export of a scene into an SVG (typed here, like the export into a PNG)  */
+const exportSvg = exportToSvg as (opts: {
+    elements:          readonly NonDeletedExcalidrawElement[]
+    appState:          Partial<AppState>
+    files:             BinaryFiles
+}) => Promise<SVGSVGElement>
+
+/*  render the current scene of the editor into an SVG (with its fonts inlined)  */
+export const renderSvg = async (editor: ExcalidrawImperativeAPI): Promise<string> => {
+    const elements = editor.getSceneElements()
+    if (elements.length === 0)
+        return BLANK_SVG
+    const svg = await exportSvg({ elements, appState: { ...editor.getAppState(), exportBackground: true },
+        files: editor.getFiles() })
+    return `${new XMLSerializer().serializeToString(svg)}\n`
+}
+
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
-    QR-Code and theme toggles at its top right and the clear button at its top left  */
+    QR-Code and theme toggles at its top right and the export menu toggle and the clear button
+    at its top left  */
 export const Editor = (props: {
     scene:         { key: number, data: ExcalidrawInitialDataState } | null
     theme:         Theme
@@ -90,12 +128,38 @@ export const Editor = (props: {
     qrActive:      boolean
     onApi:         (editor: ExcalidrawImperativeAPI) => void
     onChange:      (elements: readonly ExcalidrawElement[]) => void
+    onExport:      (format: ExportFormat) => void
+    onExportBook:  () => void
     onToggleQrs:   () => void
     onToggleTheme: () => void
     onClear:       () => void
 }): ReactElement => {
-    /*  the Excalidraw API  */
+    /*  the Excalidraw API, and the open export menu with its toggle  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
+    const exportMenu = useRef<HTMLDivElement | null>(null)
+    const [ exporting, setExporting ] = useState(false)
+
+    /*  close the open export menu by a click outside of it or by the Escape key  */
+    useEffect(() => {
+        if (!exporting)
+            return
+        const onPointer = (ev: PointerEvent): void => {
+            if (!(ev.target instanceof Node && exportMenu.current?.contains(ev.target)))
+                setExporting(false)
+        }
+        const onKey = (ev: KeyboardEvent): void => {
+            if (ev.key === "Escape") {
+                ev.stopImmediatePropagation()
+                setExporting(false)
+            }
+        }
+        window.addEventListener("pointerdown", onPointer, true)
+        window.addEventListener("keydown", onKey, true)
+        return () => {
+            window.removeEventListener("pointerdown", onPointer, true)
+            window.removeEventListener("keydown", onKey, true)
+        }
+    }, [ exporting ])
 
     /*  keep the disabled library (which Excalidraw opens through its sidebar) and the disabled
         Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed,
@@ -166,10 +230,41 @@ export const Editor = (props: {
                 </Excalidraw>
             )}
 
-            {/*  the button clearing the canvas, at the place of the main menu trigger of
-                Excalidraw (in its markup, so it is styled like its other buttons)  */}
+            {/*  the export menu toggle and the button clearing the canvas, at the place of the
+                main menu trigger of Excalidraw (in its markup, so they are styled like its other
+                buttons, and the export menu like its dropdown menus)  */}
             {props.scene !== null && (
                 <div className={`excalidraw canvas-actions${props.theme === "dark" ? " theme--dark" : ""}`}>
+                    <div className="export" ref={exportMenu}>
+                        <button
+                            className={`dropdown-menu-button${exporting ? " active" : ""}`}
+                            title="export page or book"
+                            onClick={() => { setExporting(!exporting) }}
+                        >
+                            {EXPORT_ICON}
+                        </button>
+                        {exporting && (
+                            <div className="dropdown-menu">
+                                <div className="Island dropdown-menu-container">
+                                    {EXPORTS.map((e) => (
+                                        <button
+                                            key={e.label}
+                                            className="dropdown-menu-item dropdown-menu-item-base"
+                                            onClick={() => {
+                                                setExporting(false)
+                                                if (e.book)
+                                                    props.onExportBook()
+                                                else
+                                                    props.onExport(e.format)
+                                            }}
+                                        >
+                                            <div className="dropdown-menu-item__text">{e.label}</div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
                     <button
                         className="dropdown-menu-button"
                         title="clear canvas"

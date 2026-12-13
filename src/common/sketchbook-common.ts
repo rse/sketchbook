@@ -32,6 +32,9 @@ export interface Page {
     alias?: string
 }
 
+/*  the formats of a page: its scene, its renderings, and its export (generated from the SVG rendering)  */
+export type PageFormat = "excalidraw" | "png" | "svg" | "pdf"
+
 /*  a change of a book, as pushed to the clients (with the former position of a moved page)  */
 export interface Change {
     shelf: string
@@ -53,4 +56,8 @@ export interface Info {
 /*  the scene of an empty page  */
 export const EMPTY_SCENE = `${JSON.stringify({ type: "excalidraw", version: 2,
     source: "https://sketchbook.tools", elements: [], appState: {}, files: {} }, null, 4)}\n`
+
+/*  the SVG rendering of an empty page (a white 1x1 image)  */
+export const BLANK_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\">" +
+    "<rect width=\"1\" height=\"1\" fill=\"#ffffff\"/></svg>\n"
 

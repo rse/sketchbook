@@ -28,24 +28,24 @@ SketchBook
 About
 -----
 
-**SketchBook** is a tool for *easy sketching your concepts*.
+**SketchBook** is a handy tool, of renowned and prolific author Dr. Ralf S. Engelschall, for easy
+sketching your concepts and ideas for use in an AI agent session.
 
-**SketchBook** ships with an API class with methods `<xxx>()`, a
-CLI with commands `sketchbook <xxx>`, and an MCP service with tools
-`sketchbook_<xxx>()`.
+**SketchBook** provides a sketchbook between you and your AI agent: you sketch on an order set of pages in an
+[*Excalidraw*](https://excalidraw.com)-based user interface in the browser, and the AI agent sees
+every page as a rendered image &mdash; always up-to-date, without any copy & paste of screenshots.
 
-**SketchBook** provides the following distinct features:
+The pages are saved automatically while you sketch, all browsers on the same book stay in sync, and
+a QR-Code brings a book onto your touch devices for advanced sketching with a pencil. A book lives
+on a shelf: temporary per agent session, persistent per project, or persistent per user.
 
--   **Excalidraw Sketchbooks**:
-    A *book* is an ordered set of *pages*, each an [Excalidraw](https://excalidraw.com)
-    canvas, which humans sketch in a browser-based *rich client* (also on a tablet via
-    QR-Code), while AI agents automatically see the renderings of all pages.
+**SketchBook** ships with a Command-Line Interface (CLI), a TypeScript Application Programming Interface (API),
+and a Model-Context-Protocol (MCP) interface &mdash; so humans,
+programs, and AI agents all reach the same functionality.
 
--   **CLI, MCP, and API Interface**:
-    All commands are implemented once in the API class `SketchBook`, on
-    which both the CLI and the MCP service are just thin wrappers.
-    This way, humans, scripts, and AI agents use exactly the same
-    functionality.
+A single **SketchBook** setup plugs it into *Claude Code*, *GitHub Copilot CLI*, or *OpenAI Codex
+CLI*, where the skill command `/sketchbook` opens a sketchbook and keeps its pages in the context of the agent.
+Through a tunnel and a token, even remote agents (like the *PowerPoint* *Claude* plugin) can join.
 
 Sketchbooks
 -----------
@@ -78,8 +78,8 @@ in Claude Code), `project` (the project shelf of the own working copy, the defau
 inside a Git working copy), and `user` (the default of the CLI otherwise), which the service
 resolves into the explicit shelf ids of the rich client URLs.
 
-A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its rendering `<n>.png`
-(or `<n>-<alias>.excalidraw` plus `<n>-<alias>.png` with an alias), and the book directory
+A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its renderings `<n>.png`
+and `<n>.svg` (or `<n>-<alias>.{excalidraw,png,svg}` with an alias), and the book directory
 holds the index `index.json` of all pages, in the form
 `{ "index": [ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`,
 whose SHA-1 hashes of the renderings let agents detect added, removed, and changed pages.
@@ -89,11 +89,13 @@ Code reports external changes only for files it has written itself before.
 The rich client shows a sidebar with the logo on top, the shelf and name of the book below it,
 preview tiles of the pages (to remove them, to rename them in place, and to move them by
 dragging and dropping a tile onto another one), an add tab (for a new page), and the version at
-the bottom, next to the Excalidraw canvas of the current page, whose top right corner holds the
-icons toggling the light/dark theme and an overlay with the QR-Codes of the book URL (directly
-and, while established, through the tunnel, each with its base URL below it). It saves the
-page automatically after 1 second of inactivity, and all clients of a book stay in sync (last
-writer wins).
+the bottom, next to the Excalidraw canvas of the current page, whose top left corner holds the
+icons toggling a menu exporting the page as PNG, SVG, or PDF, or the book as one PDF (as a
+download), and clearing the canvas, and whose top right corner holds the icons toggling
+the light/dark theme and an overlay with the QR-Codes of the book URL (directly and, while
+established, through the tunnel, each with its base URL below it). It saves the page
+automatically after 1 second of inactivity, and all clients of a book stay in sync (last writer
+wins).
 
 Installation
 ------------
@@ -120,6 +122,17 @@ like the `mcp` command (starting it on the fly), prints the canonical sketchbook
 the service has an established tunnel, the rich client URL through it in a second `URL` line,
 and opens the first URL in the default browser unless `--no-open` is given. Like the `version`
 command, it finally warns about a newer version, as known from the cached background check.
+
+```bash
+$ sketchbook export [-f|--format png|svg|pdf] [-o|--output <file>]
+    [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
+```
+
+The `export` command exports the page `#<page>` of `<sketchbook-uri>` as PNG, SVG, or PDF
+(default), or, for a URI without a page, all pages of the book as one multi-page PDF. It
+reaches the service like the `open` command and writes the export into `<file>` (default:
+`<book>[-<page>].<format>`, or stdout for `-`), printing the canonical sketchbook URI.
 
 ```bash
 $ sketchbook version [-c|--[no-]check]
@@ -326,8 +339,10 @@ project directory bound to it by the header `Sketchbook-Project`:
     an established tunnel in the response header `Sketchbook-Tunnel`.
 -   `GET /api/{shelf}/{book}`: list the pages as `[ { page, alias? } ]`.
 -   `GET /api/{shelf}/{book}/index.json`: read the index `index.json` of a book.
--   `GET /api/{shelf}/{book}/{page}.{excalidraw,png}`: read a page.
--   `PUT /api/{shelf}/{book}/{page}` with `{ excalidraw, png }` (PNG in Base64): create or
+-   `GET /api/{shelf}/{book}.pdf`: read all pages of a book as one multi-page PDF.
+-   `GET /api/{shelf}/{book}/{page}.{excalidraw,png,svg,pdf}`: read a page, where the vector
+    PDF is generated from the SVG rendering (or, for a page without it, from the PNG rendering).
+-   `PUT /api/{shelf}/{book}/{page}` with `{ excalidraw, png, svg? }` (PNG in Base64): create or
     update a page (a number one beyond the last page or an unknown alias appends a page).
 -   `DELETE /api/{shelf}/{book}/{page}`: delete a page (except the last one).
 -   `PATCH /api/{shelf}/{book}/{page}` with `{ alias?, page? }`: rename and/or move a page.

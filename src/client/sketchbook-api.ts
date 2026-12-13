@@ -6,7 +6,8 @@
 
 import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
-import type { Page, Info, Change }     from "../common/sketchbook-common"
+import type { Page, PageFormat, Info,
+    Change }                           from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
@@ -120,14 +121,24 @@ export class Api {
         return (await this.call("GET", `${this.book}/${page}.excalidraw`)).text()
     }
 
-    /*  read the rendering of a page  */
+    /*  read the PNG rendering of a page  */
     async png (page: number): Promise<Blob> {
-        return (await this.call("GET", `${this.book}/${page}.png`)).blob()
+        return this.file(page, "png")
+    }
+
+    /*  read a rendering or the PDF export of a page  */
+    async file (page: number, format: Exclude<PageFormat, "excalidraw">): Promise<Blob> {
+        return (await this.call("GET", `${this.book}/${page}.${format}`)).blob()
+    }
+
+    /*  read the PDF export of all pages of the book  */
+    async pdf (): Promise<Blob> {
+        return (await this.call("GET", `${this.book}.pdf`)).blob()
     }
 
     /*  create or update a page  */
-    async save (page: number, excalidraw: string, png: Blob): Promise<void> {
-        await this.call("PUT", `${this.book}/${page}`, { excalidraw, png: await base64(png) })
+    async save (page: number, excalidraw: string, png: Blob, svg: string): Promise<void> {
+        await this.call("PUT", `${this.book}/${page}`, { excalidraw, png: await base64(png), svg })
     }
 
     /*  delete a page  */

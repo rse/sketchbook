@@ -6,7 +6,8 @@
 
 import type Hapi                         from "@hapi/hapi"
 
-import type { Page, Change, Info }       from "../common/sketchbook-common.js"
+import type { Page, Change, Info,
+    PageFormat }                         from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage, isShelf }            from "./sketchbook-api-url.js"
@@ -16,6 +17,14 @@ import { log, errorMessage }             from "./sketchbook-util-log.js"
 
 /*  the HTTP status codes of the store errors  */
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
+
+/*  the media types of the page formats  */
+const MEDIA_TYPE: Record<PageFormat, string> = {
+    excalidraw: "application/json",
+    png:        "image/png",
+    svg:        "image/svg+xml",
+    pdf:        "application/pdf"
+}
 
 /*  the context of the REST endpoints: the shared SketchBook instance, the default project
     directory, the session determination, the direct base URL of the service, its tunnel base
@@ -124,31 +133,44 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             h.response(await sketchbook.index(await refOf(request))).type("application/json"))
     })
 
-    /*  read the scene or the rendering of a page  */
+    /*  read the PDF export of all pages of a book (unambiguous, as a book name has no dot)  */
+    server.route({
+        method:  "GET",
+        path:    "/api/{shelf}/{book}.pdf",
+        handler: api(async (request, h) =>
+            h.response(await sketchbook.read(await refOf(request), "pdf")).type(MEDIA_TYPE.pdf))
+    })
+
+    /*  read the scene, a rendering, or the PDF export of a page  */
     server.route({
         method:  "GET",
         path:    "/api/{shelf}/{book}/{page}",
         handler: api(async (request, h) => {
-            const m = (request.params.page as string).match(/^(.+)\.(excalidraw|png)$/)
+            const m = (request.params.page as string).match(/^(.+)\.(excalidraw|png|svg|pdf)$/)
             if (m === null)
-                throw new SketchBookError("invalid", "expected \"<page>.excalidraw\" or \"<page>.png\"")
-            const format = m[2] as "excalidraw" | "png"
+                throw new SketchBookError("invalid", "expected \"<page>.{excalidraw,png,svg,pdf}\"")
+            const format = m[2] as PageFormat
             const data   = await sketchbook.read(await refOf(request, m[1]), format)
-            return h.response(data).type(format === "png" ? "image/png" : "application/json")
+            const result = h.response(data).type(MEDIA_TYPE[format])
+
+            /*  keep an SVG opened directly from running any script in the origin of the service  */
+            return format === "svg" ? result.header("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:") : result
         })
     })
 
-    /*  create or update a page from its scene and its rendering (PNG in Base64)  */
+    /*  create or update a page from its scene and its renderings (PNG in Base64, optional SVG)  */
     server.route({
         method:  "PUT",
         path:    "/api/{shelf}/{book}/{page}",
         options: { payload: { parse: true, allow: "application/json", maxBytes: 50 * 1024 * 1024 } },
         handler: api(async (request) => {
-            const body = request.payload as { excalidraw?: unknown, png?: unknown } | null
-            if (typeof body?.excalidraw !== "string" || typeof body.png !== "string")
-                throw new SketchBookError("invalid", "expected { excalidraw: <string>, png: <base64> }")
+            const body = request.payload as { excalidraw?: unknown, png?: unknown, svg?: unknown } | null
+            if (typeof body?.excalidraw !== "string" || typeof body.png !== "string"
+                || (body.svg !== undefined && typeof body.svg !== "string"))
+                throw new SketchBookError("invalid", "expected { excalidraw: <string>, png: <base64>, svg?: <string> }")
             return pageOf(await sketchbook.write(await refOf(request, request.params.page as string),
-                body.excalidraw, Buffer.from(body.png, "base64")))
+                body.excalidraw, Buffer.from(body.png, "base64"), body.svg))
         })
     })
 

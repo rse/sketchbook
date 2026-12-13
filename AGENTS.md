@@ -7,16 +7,16 @@ an MCP service `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP
 on the API. Its subject are Excalidraw *sketchbooks*: books of pages, addressed by URIs
 `sk:[//<shelf>][/<book>][#<page>|#<alias>]` (rich client:
 `#/<shelf>/<book>/<page-or-alias>/<ticket>`), stored as
-`<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.json`, sketched by humans in a
-React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`, change events on the WebSocket
-`/api/events`), and seen by agents through the MCP tool `sketchbook_open` and the plugin skill
-`/sketchbook` (which reads `index.json` and the PNG files).
+`<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png,svg}` plus `index.json`, sketched by humans
+in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`, change events on the
+WebSocket `/api/events`), and seen by agents through the MCP tool `sketchbook_open` and the plugin
+skill `/sketchbook` (which reads `index.json` and the PNG files).
 
 A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`), or a
 project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
 where the keywords `temp` and `project` resolve to the ones of the caller's session and its project
 directory (header `Sketchbook-Project`, unless pinned by `--project-dir`). The CLI command `open`
-opens a book in the browser.
+opens a book in the browser, and `export` exports a page (PNG, SVG, PDF) or a book (PDF).
 
 The MCP tools are served over HTTP by the backing service `sketchbook service start` (which
 detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
@@ -43,7 +43,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
         `open()`, `books()`, `pages()`, `read()`, `index()`, `write()`, `remove()`, `rename()`,
-        `move()`, `watch()`) and the `version` constant, taken from `Version.current()`
+        `move()`, `watch()`) and the `version` constant, taken from `Version.current()`, where
+        `read()` also generates the PDF export of a page (or, without a page, of the whole book)
 
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
         (shelf resolution, registry of the project shelves, per-book mutex, atomic writes,
@@ -55,7 +56,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
-        browser), `version`, `mcp`, `service {start,stop,restart,status}`, `tunnel`, and
+        browser), `export` (exporting a page or book), `version`, `mcp`,
+        `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each command module
         `sketchbook-cmd-<command>.ts` registers the arguments, options, actions, and sub-commands of
         its command through its static method `SketchbookCmd<Command>.register()`
@@ -63,6 +65,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cmd-open.ts`: the opening of a book in the rich client for the `open`
         command (`SketchbookCmdOpen.open()`), creating it through `/api` of a local (started on
         demand) or remote service, and finally warning about a newer version
+
+    -   `src/server/sketchbook-cmd-export.ts`: the export of a page as PNG, SVG, or PDF, or of all
+        pages of a book as one PDF, for the `export` command (`SketchbookCmdExport.export()`),
+        fetched through `/api` of a local (started on demand) or remote service into a file
 
     -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the `mcp` command
         (`SketchbookCmdMcp.serve()`), which starts the service detached on demand, and for a remote
@@ -137,6 +143,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         modules for consistent logging, plus `errorMessage()`, rendering an error with its cause
         chain
 
+    -   `src/server/sketchbook-util-pdf.ts`: the PDF export `pagesToPdf()` of one or more pages,
+        one PDF page each: vector from the SVG rendering (via `pdfkit` and `svg-to-pdfkit`,
+        embedding the fonts inlined by Excalidraw, decompressed from WOFF2 via `woff2-encoder`),
+        or else raster from the PNG rendering
+
     -   `src/server/sketchbook-util-version.ts`: the class `Version` with `current()` (from
         `package.json`) and `latest()` (NPM registry, via `update-notifier`, cached or direct)
 
@@ -148,15 +159,17 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
-        change events, theme), the floating overlay of the QR-Codes (direct and tunnel URL), and the
-        confirmations of a page removal and of a canvas clearing
+        change events, theme, page and book export as download), the floating overlay of the
+        QR-Codes (direct and tunnel URL), and the confirmations of a page removal and of a canvas
+        clearing
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo, info, tiles with
         drag and drop and in-place alias editing, add tab, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
-        the QR-Code and theme toggles at its top right, the clear button at its top left, the
-        Excalidraw tweaks) and the PNG rendering `renderPng()` of a scene
+        the QR-Code and theme toggles at its top right, the export menu toggle (page and book)
+        and the clear button at its top left, the Excalidraw tweaks) and the PNG and SVG
+        renderings `render{Png,Svg}()` of a scene
 
     -   `src/client/sketchbook-ui-theme.ts`: the light and dark theme (persisted in the browser) and
         the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement), exposed

@@ -11,7 +11,7 @@ import { execFileSync }               from "node:child_process"
 import { EventEmitter }               from "node:events"
 
 import { SHELF_ID, REMOTE_SESSION,
-    EMPTY_SCENE }                     from "../common/sketchbook-common.js"
+    EMPTY_SCENE, BLANK_SVG }          from "../common/sketchbook-common.js"
 import type { Page, Change }          from "../common/sketchbook-common.js"
 import { NAME }                       from "./sketchbook-api-url.js"
 import type { SketchbookRef }         from "./sketchbook-api-url.js"
@@ -20,8 +20,9 @@ import type { SketchbookRef }         from "./sketchbook-api-url.js"
 const BLANK_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC", "base64")
 
-/*  the signature of a PNG file  */
+/*  the signature of a PNG file, and the start of an SVG file (after an optional XML declaration)  */
 const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
+const SVG_START     = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/
 
 /*  the error of a store operation, classified for its callers  */
 export class SketchBookError extends Error {
@@ -51,7 +52,7 @@ export interface StoreChange extends Change {
 }
 
 /*  the files of a page, the page file pattern, and the base name of a page  */
-const EXTS      = [ "excalidraw", "png" ] as const
+const EXTS      = [ "excalidraw", "png", "svg" ] as const
 const PAGE_FILE = /^([1-9]\d*)(?:-([a-z][a-z0-9_-]{0,63}))?\.excalidraw$/
 const baseName  = (p: Page): string => p.alias !== undefined ? `${p.page}-${p.alias}` : String(p.page)
 
@@ -96,7 +97,7 @@ const renameExisting = async (src: string, dst: string): Promise<void> => {
 }
 
 /*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
-    holding its pages as "<n>[-<alias>].{excalidraw,png}" plus their index in "index.json"  */
+    holding its pages as "<n>[-<alias>].{excalidraw,png,svg}" plus their index in "index.json"  */
 export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     private locks                                = new Map<string, Promise<void>>()
     private projects: Map<string, string> | null = null
@@ -301,6 +302,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
                 await fs.promises.mkdir(dir, { recursive: true })
                 await writeAtomic(path.join(dir, "1.excalidraw"), EMPTY_SCENE)
                 await writeAtomic(path.join(dir, "1.png"), BLANK_PNG)
+                await writeAtomic(path.join(dir, "1.svg"), BLANK_SVG)
                 await this.index(dir)
                 pages = [ { page: 1 } ]
                 this.changed(ref, dir, 1, "create")
@@ -329,8 +331,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         return this.locked(dir, () => this.scanExisting(ref, dir))
     }
 
-    /*  read the scene or the rendering of a page  */
-    async readPage (ref: SketchbookRef, format: "excalidraw" | "png"): Promise<Buffer> {
+    /*  read the scene or a rendering of a page  */
+    async readPage (ref: SketchbookRef, format: "excalidraw" | "png" | "svg"): Promise<Buffer> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const page = this.find(ref, await this.scanExisting(ref, dir))
@@ -339,6 +341,23 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
                     throw new SketchBookError("missing", `${format} of page "${page.page}" of book "${ref.book}" not found`)
                 throw err
             })
+        })
+    }
+
+    /*  read the renderings (null if missing) of a page or, without a page or alias, of all pages  */
+    async readRenderings (ref: SketchbookRef): Promise<{ png: Buffer | null, svg: Buffer | null }[]> {
+        const dir = this.bookDir(ref)
+        return this.locked(dir, async () => {
+            const pages = await this.scanExisting(ref, dir)
+            const list  = ref.page === undefined && ref.alias === undefined ? pages : [ this.find(ref, pages) ]
+            const read  = (file: string): Promise<Buffer | null> =>
+                fs.promises.readFile(path.join(dir, file)).catch((err: NodeJS.ErrnoException) => {
+                    if (err.code === "ENOENT")
+                        return null
+                    throw err
+                })
+            return Promise.all(list.map(async (p) =>
+                ({ png: await read(`${baseName(p)}.png`), svg: await read(`${baseName(p)}.svg`) })))
         })
     }
 
@@ -354,8 +373,9 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     }
 
     /*  create or update a page, where a page number one beyond the last page
-        or an unknown alias appends a new page (creating a missing book)  */
-    async writePage (ref: SketchbookRef, excalidraw: string, png: Buffer): Promise<Page> {
+        or an unknown alias appends a new page (creating a missing book), and
+        a missing SVG rendering removes the then stale one of the page  */
+    async writePage (ref: SketchbookRef, excalidraw: string, png: Buffer, svg?: string): Promise<Page> {
         let scene: unknown
         try {
             scene = JSON.parse(excalidraw)
@@ -367,6 +387,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             throw new SketchBookError("invalid", "invalid Excalidraw JSON")
         if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
             throw new SketchBookError("invalid", "invalid PNG")
+        if (svg !== undefined && !SVG_START.test(svg))
+            throw new SketchBookError("invalid", "invalid SVG")
         if (ref.page === undefined && ref.alias === undefined)
             throw new SketchBookError("invalid", "page or alias required")
         if (ref.alias !== undefined && !NAME.test(ref.alias))
@@ -387,6 +409,10 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             }
             await writeAtomic(path.join(dir, `${baseName(page)}.excalidraw`), excalidraw)
             await writeAtomic(path.join(dir, `${baseName(page)}.png`), png)
+            if (svg !== undefined)
+                await writeAtomic(path.join(dir, `${baseName(page)}.svg`), svg)
+            else
+                await fs.promises.rm(path.join(dir, `${baseName(page)}.svg`), { force: true })
             await this.index(dir)
             this.changed(ref, dir, page.page, create ? "create" : "update")
             return page

@@ -93,8 +93,9 @@ excalidraw-dark-theme()
         background-color:              var(--island-bg-color)
 
 /*  the hidden main menu trigger of Excalidraw (keeping its place, so the properties panel
-    stays below it), and the button clearing the canvas above it, in a container in the
-    markup of Excalidraw, undoing its full-size layout, above the UI layer of Excalidraw  */
+    stays below it), and the export menu toggle and the button clearing the canvas above it,
+    side by side like the toggles at the top right, in a container in the markup of
+    Excalidraw, undoing its full-size layout, above the UI layer of Excalidraw  */
 .excalidraw .main-menu-trigger
     visibility:                        hidden
 .excalidraw.canvas-actions
@@ -107,6 +108,16 @@ excalidraw-dark-theme()
     height:                            auto
     overflow:                          visible
     z-index:                           calc(var(--zIndex-layerUI) + 1)
+    display:                           flex
+    gap:                               0.375rem
+
+    /*  the export menu below its toggle, in the markup of the dropdown menus of Excalidraw,
+        aligned at the left edge of its toggle  */
+    .export
+        position:                      relative
+        .dropdown-menu
+            left:                      0
+            width:                     max-content
 
 /*  the hover color of the menu buttons of Excalidraw (our clear button and our
     QR-Code and theme toggles), which it defines on its own, too  */

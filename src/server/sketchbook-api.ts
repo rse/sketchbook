@@ -4,14 +4,15 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import type { Page }                       from "../common/sketchbook-common.js"
+import type { Page, PageFormat }           from "../common/sketchbook-common.js"
 import { SketchBookStore }                 from "./sketchbook-api-store.js"
 import type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
 import type { SketchbookRef }              from "./sketchbook-api-url.js"
 import { Version }                         from "./sketchbook-util-version.js"
+import { pagesToPdf }                      from "./sketchbook-util-pdf.js"
 
-export type { Page }                       from "../common/sketchbook-common.js"
+export type { Page, PageFormat }           from "../common/sketchbook-common.js"
 export { parseSketchbookUri,
     formatSketchbookUri }                  from "./sketchbook-api-url.js"
 export type { SketchbookRef }              from "./sketchbook-api-url.js"
@@ -64,9 +65,14 @@ export class SketchBook {
         return this.use().listPages(ref)
     }
 
-    /*  read the scene or the rendering of a page  */
-    read (ref: SketchbookRef, format: "excalidraw" | "png"): Promise<Buffer> {
-        return this.use().readPage(ref, format)
+    /*  read the scene, a rendering, or the PDF export of a page (or, without a page or alias,
+        the PDF export of all pages of the book), where the latter is generated from the SVG
+        renderings (or, for a page without it, from its PNG rendering)  */
+    async read (ref: SketchbookRef, format: PageFormat): Promise<Buffer> {
+        const store = this.use()
+        if (format !== "pdf")
+            return store.readPage(ref, format)
+        return pagesToPdf(await store.readRenderings(ref))
     }
 
     /*  read the index of a book (as JSON text "index.json")  */
@@ -74,9 +80,9 @@ export class SketchBook {
         return this.use().readIndex(ref)
     }
 
-    /*  create or update a page  */
-    write (ref: SketchbookRef, excalidraw: string, png: Buffer): Promise<Page> {
-        return this.use().writePage(ref, excalidraw, png)
+    /*  create or update a page, with its scene and its renderings (PNG and optional SVG)  */
+    write (ref: SketchbookRef, excalidraw: string, png: Buffer, svg?: string): Promise<Page> {
+        return this.use().writePage(ref, excalidraw, png, svg)
     }
 
     /*  delete a page  */

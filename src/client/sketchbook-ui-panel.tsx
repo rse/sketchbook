@@ -16,13 +16,15 @@ import type { AppState, BinaryFiles,
 import type { ExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 import QRCode                                    from "qrcode"
 
-import { EMPTY_SCENE }                           from "../common/sketchbook-common"
+import { EMPTY_SCENE, BLANK_SVG }                from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
 import type { Theme }                            from "./sketchbook-ui-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
-import { Editor, blankPng, renderPng }           from "./sketchbook-ui-editor"
+import { Editor, blankPng, renderPng,
+    renderSvg }                                  from "./sketchbook-ui-editor"
+import type { ExportFormat }                     from "./sketchbook-ui-editor"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 1000
@@ -107,6 +109,16 @@ const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement 
         )}
     </div>
 )
+
+/*  offer a blob as a download under a file name  */
+const download = (blob: Blob, name: string): void => {
+    const url  = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href     = url
+    link.download = name
+    link.click()
+    window.setTimeout(() => { URL.revokeObjectURL(url) }, 60 * 1000)
+}
 
 /*  determine the new position of a page at "cur" after a move of the page at "from" to "to"  */
 const shiftedPage = (cur: number, from: number, to: number): number =>
@@ -215,8 +227,9 @@ export const Panel = (): ReactElement => {
             const page = currentRef.current
             const json = serializeAsJSON(editor.getSceneElements(), editor.getAppState(), editor.getFiles(), "local")
             const png  = await renderPng(editor)
+            const svg  = await renderSvg(editor)
             lastJson.current = json
-            await api.save(page, json, png)
+            await api.save(page, json, png, svg)
         }
         catch (err: unknown) {
             dirty.current = true
@@ -297,7 +310,7 @@ export const Panel = (): ReactElement => {
         await save()
         const page = pagesRef.current.length + 1
         const png  = await blankPng()
-        await perform(() => api.save(page, EMPTY_SCENE, png))
+        await perform(() => api.save(page, EMPTY_SCENE, png, BLANK_SVG))
         await refreshTiles(await refreshPages())
         show(page, await api.scene(page))
     }
@@ -342,6 +355,30 @@ export const Panel = (): ReactElement => {
         await refreshTiles(await refreshPages())
         currentRef.current = shiftedPage(currentRef.current, page, to)
         setCurrent(currentRef.current)
+    }
+
+    /*  export the current page (saved first) as a download, named after the book and the page,
+        where a page still lacking its SVG rendering (as saved before its introduction) is saved
+        once more, so the SVG and the PDF (generated from it) can be exported  */
+    const exportPage = async (format: ExportFormat): Promise<void> => {
+        await save()
+        const page = pagesRef.current.find((p) => p.page === currentRef.current)
+        if (page === undefined)
+            return
+        let blob = format === "png" ? null : await api.file(page.page, "svg").catch(() => null)
+        if (format !== "png" && blob === null) {
+            dirty.current = true
+            await save()
+        }
+        if (format !== "svg" || blob === null)
+            blob = await api.file(page.page, format)
+        download(blob, `${route.book}-${page.page}${page.alias !== undefined ? `-${page.alias}` : ""}.${format}`)
+    }
+
+    /*  export all pages of the book (with the current page saved first) as a PDF download  */
+    const exportBook = async (): Promise<void> => {
+        await save()
+        download(await api.pdf(), `${route.book}.pdf`)
     }
 
     /*  switch between the light and the dark theme (of both the sidebar and the editor)  */
@@ -489,6 +526,8 @@ export const Panel = (): ReactElement => {
                 qrActive={qrs !== null}
                 onApi={(editor) => { excalidraw.current = editor }}
                 onChange={onChange}
+                onExport={(format) => { run(() => exportPage(format)) }}
+                onExportBook={() => { run(exportBook) }}
                 onToggleQrs={() => {
                     if (qrs !== null)
                         setQrs(null)
