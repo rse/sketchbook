@@ -26,7 +26,9 @@ mcp` bridges them to stdio, starting the service detached on the fly
 and passing through `--addr`/`-a` and `--port`/`-p` (or `SKETCHBOOK_ADDR`
 and `SKETCHBOOK_PORT`, in all commands). With `--tunnel`/`-T`
 (and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`, `--tunnel-header`/`-H`), the service exposes
-itself externally through a pipenet tunnel (default server `pipenet.dev`).
+itself externally through a pipenet tunnel (default server `pipenet.dev`),
+where `sketchbook tunnel` serves an own pipenet tunnel server requiring a token on the tunnel
+registration (`--token`/`-k`, or `SKETCHBOOK_TUNNEL_TOKEN`).
 With `--service`/`-s <url>`, `sketchbook mcp` bridges to a remote service
 instead, and `--token`/`-k` (or `SKETCHBOOK_TOKEN`) authenticates on `/mcp`.
 Every command takes default options from `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`,
@@ -51,7 +53,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
         over the API) with the program and the registration of its top-level
         commands `open` (opening a book in the browser), `version`, `mcp`,
-        `service {start,stop,restart,status}`, and
+        `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each
         command module `sketchbook-cmd-<command>.ts` registers the arguments,
         options, actions, and sub-commands of its command through its static
@@ -104,6 +106,10 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
         uninstallation of the CLI itself (via `npm`, with `sudo` if necessary),
         through the static methods `SketchbookCmdSetup.{install,update,uninstall,
         enable,disable,status}()` of the `setup` sub-commands
+    -   `src/server/sketchbook-cmd-tunnel.ts`: the own pipenet tunnel server of the
+        `tunnel` command (`SketchbookCmdTunnel.serve()`, on the `ClientManager` of
+        `pipenet/server`), requiring the token on the tunnel registration and accepting
+        on its shared tunnel port only connections with the secret tunnel id `<name>:<hmac>`
     -   `src/server/sketchbook-cmd-version.ts`: the `version` command
         (`SketchbookCmdVersion.version()`), warning about a newer version
     -   `src/server/sketchbook-util-cli.ts`: the shared CLI helpers: the option

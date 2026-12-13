@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   FEATURE [code]: Own Tunnel Server
+    Adds `sketchbook tunnel`, a pipenet tunnel server requiring a token on the tunnel
+    registration and accepting only the tunnel connections of the registrant (secret tunnel id).
+
 -   IMPROVEMENT [code]: Error Messages in Boxes
     Shows error messages of the rich client in a box with white text on red (`#cc3333`),
     with a darker red and a slightly dimmed white in the dark theme.

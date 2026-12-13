@@ -136,6 +136,10 @@ $ sketchbook service restart
 
 $ sketchbook service status [-a|--addr <addr>] [-p|--port <port>]
 
+$ sketchbook tunnel -d|--domain <domain> -k|--token <token>
+    [-a|--addr <addr>] [-p|--port <port>] [-P|--tunnel-port <port>]
+    [-C|--tls-cert <file>] [-K|--tls-key <file>] [-s|--[no-]secure] [-l|--landing <url>]
+
 $ sketchbook setup install [-t|--tool <tool>] [-s|--scope <scope>]
 
 $ sketchbook setup update [-t|--tool <tool>] [-s|--scope <scope>]
@@ -216,8 +220,9 @@ on the tunnel server `<server>` (default: `pipenet.dev`), optionally
 under the requested tunnel name `<name>`, and logs the assigned public
 URL. With `--tunnel-header` (repeatable, default: environment variable
 `SKETCHBOOK_TUNNEL_HEADER`, with one header per line), it sends the HTTP headers
-`<name>: <value>` with the tunnel registration, e.g. credentials checked by a reverse proxy
-in front of an own tunnel server (as pipenet itself does not authenticate). All endpoints except `/mcp` and `/api`, which without `--token` accept local
+`<name>: <value>` with the tunnel registration, e.g. the token of an own tunnel server of
+`sketchbook tunnel` (`-H "Authorization: Bearer <token>"`), as pipenet itself does not
+authenticate. All endpoints except `/mcp` and `/api`, which without `--token` accept local
 requests only, are reachable through it. A failed tunnel is
 re-established automatically, and the re-opening of its dropped connections is throttled
 (spaced by a gap growing up to 10 seconds), to not flood the service.
@@ -254,6 +259,17 @@ and page PNG files of every opened book into
 `<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
 current through `/api/events`, lets `sketchbook_open` return the mirrored
 `index.json`, and removes the mirror on exit.
+
+The `tunnel` command serves an own pipenet tunnel server in the foreground, for the tunnels
+`<name>.<domain>` below its DNS names `<domain>` (option repeatable, with a wildcard DNS
+record). It listens for HTTP on `<addr>:<port>` (default: `0.0.0.0:80`), or for HTTPS with
+`--tls-cert` and `--tls-key` (a certificate covering `*.<domain>`, default port `443`), and
+for the tunnel connections on `<addr>:<tunnel-port>` (default: `41235`). With `--secure`, it
+announces HTTPS tunnel URLs behind a TLS-terminating reverse proxy. Unlike the pipenet
+server, it requires the token `<token>` (default: environment variable
+`SKETCHBOOK_TUNNEL_TOKEN`) as `Authorization: Bearer <token>` on the tunnel registration, and
+accepts only the tunnel connections of the registrant, through a secret tunnel id handed out
+on registration. Its tunnel connections are unencrypted TCP (as the pipenet client has no TLS).
 
 ### HTTP
 

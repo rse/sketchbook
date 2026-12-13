@@ -11,6 +11,7 @@ import { SketchbookCmdMcp }            from "./sketchbook-cmd-mcp.js"
 import { SketchbookCmdOpen }           from "./sketchbook-cmd-open.js"
 import { SketchbookCmdService }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdSetup }          from "./sketchbook-cmd-setup.js"
+import { SketchbookCmdTunnel }         from "./sketchbook-cmd-tunnel.js"
 import { SketchbookCmdVersion }        from "./sketchbook-cmd-version.js"
 import { writeStdout, writeStderr }    from "./sketchbook-util-cli.js"
 import { loadEnvFile, injectEnvFlags,
@@ -52,6 +53,8 @@ try {
         .description("serve the SketchBook commands as MCP tools over stdio (via the service)"))
     SketchbookCmdService.register(program.command("service")
         .description("manage the SketchBook backing service"))
+    SketchbookCmdTunnel.register(program.command("tunnel")
+        .description("serve a pipenet tunnel server, which requires a token on the tunnel registration"))
     SketchbookCmdSetup.register(program.command("setup")
         .description("install, update, or uninstall the SketchBook CLI and plugin"))
     SketchbookCmdVersion.register(program.command("version")
