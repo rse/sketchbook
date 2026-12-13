@@ -98,7 +98,10 @@ Installation
 ------------
 
 ```bash
+# install SketchBook program
 $ npm install -g @rse/sketchbook
+
+# hook SketchBook MCP server into Claude Code CLI
 $ sketchbook setup install
 ```
 
