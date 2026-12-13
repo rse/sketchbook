@@ -30,6 +30,7 @@ light-theme()
     --c-signal:        var(--color-signal-24)
     --c-warning:       var(--color-signal-12)
     --c-error:         #cc3333
+    --c-error-text:    #ffffff
     color-scheme:      light
 
 /*  the semantic colors of the dark theme, where the tiles are inverted like
@@ -54,7 +55,8 @@ dark-theme()
     --c-title-text:    var(--c-accent)
     --c-signal:        var(--color-signal-20)
     --c-warning:       var(--color-signal-28)
-    --c-error:         #ff6666
+    --c-error:         #992626
+    --c-error-text:    #f2f2f2
     color-scheme:      dark
 
 /*  the selection and highlight colors of Excalidraw in the light theme, mapped onto the accent ramp  */
@@ -351,9 +353,15 @@ html, body, #root
             font-size:      14.4px
         .prefix
             font-weight:    normal
+    /*  the error message, as a box like the book name, in error color  */
     .error
         margin-top:     8px
-        color:          var(--c-error)
+        padding:        7px
+        border:         1px solid var(--c-error)
+        border-radius:  6px
+        background:     var(--c-error)
+        overflow-wrap:  anywhere
+        color:          var(--c-error-text)
 
 /*  the footer with the version, copyright, and license, at the bottom of the panel, below the
     scrolling tiles, with the bottom distance of the Excalidraw controls  */

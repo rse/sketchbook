@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code]: Error Messages in Boxes
+    Shows error messages of the rich client in a box with white text on red (`#cc3333`),
+    with a darker red and a slightly dimmed white in the dark theme.
+
 -   FEATURE [code]: Headers of Tunnel Registration
     Adds `--tunnel-header`/`-H` (or `SKETCHBOOK_TUNNEL_HEADER`) to send HTTP headers with the
     pipenet tunnel registration, e.g. credentials for a reverse proxy in front of an own server.
