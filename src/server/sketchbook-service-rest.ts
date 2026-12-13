@@ -19,7 +19,7 @@ import { log, errorMessage }             from "./sketchbook-util-log.js"
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
 
 /*  the media types of the page formats  */
-const MEDIA_TYPE: Record<PageFormat, string> = {
+export const MEDIA_TYPE: Record<PageFormat, string> = {
     excalidraw: "application/json",
     png:        "image/png",
     svg:        "image/svg+xml",

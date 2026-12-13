@@ -16,6 +16,7 @@ import type { SketchBook }               from "./sketchbook-api.js"
 import { parseSketchbookUri,
     formatSketchbookUri }                from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
+import { MEDIA_TYPE }                    from "./sketchbook-service-rest.js"
 import { clientUrl }                     from "./sketchbook-service-session.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
@@ -142,6 +143,78 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     })
 
+    /*  provide the tool to export a page as PNG, SVG, or PDF, or (without a page or alias) all
+        pages of a sketchbook as one PDF, as an embedded resource, where only the stdio bridge
+        "sketchbook mcp" writes it into the local file of "output" (and hence strips it)  */
+    server.registerTool("sketchbook_export", {
+        title:       "SketchBook Export",
+        description: "Export a page of a sketchbook as PNG, SVG, or PDF, or, without a page, all pages " +
+            "of the sketchbook as one PDF. With \"output\", write the export into this local file and " +
+            "return the canonical sketchbook URI and the absolute path of the file, else return the export " +
+            "as an embedded resource (SVG as text, PNG and PDF as Base64 blob).",
+        inputSchema: {
+            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", " +
+                "where a page is required for PNG and SVG"),
+            format: z.enum([ "png", "svg", "pdf" ]).optional().describe("export format (default: \"pdf\")"),
+            output: z.string().optional().describe("path of the local file to write the export into, " +
+                "relative to the working directory of the agent tool (default: return the export)")
+        }
+    }, async (args) => {
+        try {
+            if (args.output !== undefined)
+                throw new Error("exporting into a local file requires the stdio bridge \"sketchbook mcp\"")
+            const { uri, ref } = await resolve(args.uri)
+            const format = args.format ?? "pdf"
+            if (ref.page === undefined && ref.alias === undefined && format !== "pdf")
+                throw new Error(`export format "${format}" requires a page in the URI`)
+            const data     = await sketchbook.read(ref, format)
+            const resource = format === "svg" ?
+                { uri, mimeType: MEDIA_TYPE[format], text: data.toString("utf8") } :
+                { uri, mimeType: MEDIA_TYPE[format], blob: data.toString("base64") }
+            return { content: [ { type: "resource" as const, resource } ] }
+        }
+        catch (err: unknown) {
+            return errorResult(err)
+        }
+    })
+
+    /*  provide the tool to import an SVG or PNG image into a page, replacing its content, where
+        only the stdio bridge "sketchbook mcp" reads the local file of "input" (and hence strips it)  */
+    server.registerTool("sketchbook_import", {
+        title:       "SketchBook Import",
+        description: "Import an SVG or PNG image into a page of a sketchbook, replacing its content " +
+            "(an SVG converted into native Excalidraw shapes), where the image is either read from " +
+            "the local file \"input\", or given as \"data\" (SVG as text, PNG as Base64) plus \"format\". " +
+            "The replacement is irreversible, so use it only on an explicit request.",
+        inputSchema: {
+            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>]#<page>|#<alias>\", " +
+                "or a short form \"<book>#<page>\", \"<shelf>/<book>#<page>\", or \"#<page>\", " +
+                "where the page is required and its content is replaced"),
+            input: z.string().optional().describe("path of the local SVG or PNG file to import " +
+                "(\"*.svg\" or \"*.png\"), relative to the working directory of the agent tool"),
+            data: z.string().optional().describe("image to import, instead of \"input\": " +
+                "SVG as text, or PNG as Base64"),
+            format: z.enum([ "svg", "png" ]).optional().describe("format of \"data\"")
+        }
+    }, async (args) => {
+        try {
+            if (args.input !== undefined)
+                throw new Error("importing from a local file requires the stdio bridge \"sketchbook mcp\"")
+            if (args.data === undefined || args.format === undefined)
+                throw new Error("import requires either \"input\", or \"data\" plus \"format\"")
+            const { uri, ref } = await resolve(args.uri)
+            if (ref.page === undefined && ref.alias === undefined)
+                throw new Error("import requires a page in the URI")
+            const data = Buffer.from(args.data, args.format === "svg" ? "utf8" : "base64")
+            await sketchbook.import(ref, data, args.format)
+            return { content: [ { type: "text" as const, text: `imported: ${uri}` } ] }
+        }
+        catch (err: unknown) {
+            return errorResult(err)
+        }
+    })
+
     /*  provide the tool to remove a page or (without a page or alias) an entire sketchbook  */
     server.registerTool("sketchbook_remove", {
         title:       "SketchBook Remove",
@@ -202,11 +275,12 @@ export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
         return h.abandon
     }
 
-    /*  route the MCP requests (POST with a JSON payload, GET and DELETE without one)  */
+    /*  route the MCP requests (POST with a JSON payload, large enough for the Base64 data
+        of an image import, GET and DELETE without one)  */
     server.route({
         method:  "POST",
         path:    "/mcp",
-        options: { payload: { parse: true, allow: "application/json" } },
+        options: { payload: { parse: true, allow: "application/json", maxBytes: 70 * 1024 * 1024 } },
         handler: (request, h) => handler(request, h, request.payload)
     })
     server.route({

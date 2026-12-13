@@ -1,11 +1,14 @@
 ---
 name: sketchbook
-argument-hint: "[sk:[//<shelf>][/<book>][#<page>|#<alias>]]"
+argument-hint: "[open] [<uri>] | export <uri> [<file>] | import <uri> <file> | convert <uri> [<file>]"
 description: >-
     Open a SketchBook book of Excalidraw pages for sketching concepts together
-    with the user, and keep the renderings of all its pages in the context. Use
-    when the user calls "/sketchbook", wants to "sketch", "handdraw", "draw", or
-    "paint" an aspect, or refers to a URI starting with "sk:".
+    with the user, and keep the renderings of all its pages in the context, or
+    export a page as an SVG, PNG, or PDF file, or import an SVG or PNG file into
+    a page, or convert the sketch of a page into a fresh high-fidelity SVG file.
+    Use when the user calls "/sketchbook", wants to "sketch", "handdraw",
+    "draw", or "paint" an aspect, wants to "export", "import", or "convert" a
+    sketch, or refers to a URI starting with "sk:".
 ---
 
 SketchBook
@@ -13,8 +16,9 @@ SketchBook
 
 The user sketches in the *rich client* (an Excalidraw editor in the browser),
 and you *see* the sketches: every page of the opened book is a rendered PNG file
-in its book directory. You never draw yourself: the SketchBook MCP tools are
-*read-only* towards the page content.
+in its book directory. You never draw into the pages yourself: the SketchBook
+MCP tools are *read-only* towards the page content, except for the import of an
+image into a page on the explicit request of the user.
 
 A *sketchbook URI* has the syntax `sk:[//<shelf>][/<book>][#<page>|#<alias>]`,
 where the shelf is `temp` (the default: non-persistent, private to this
@@ -38,6 +42,46 @@ together with it, and which you *arm* by reading it with the `Read` tool and
 then writing back its unchanged content with the `Write` tool, once only, as
 it stays armed afterwards. Never write `index.json` or any page file.
 
+Commands
+--------
+
+The skill takes a sub-command as the first word of its arguments:
+
+-   `open [<uri>]`: open a book, show its rich client URL, and keep the
+    renderings of all its pages in your context (see *Procedure: Open*).
+    This is also the default, if the first word is a URI instead.
+
+-   `export <uri> [<file>]`: export a page as its SVG or PNG rendering of the
+    rich client, or a page or (without a page) a book as PDF, into a file, whose
+    extension selects the format (see *Procedure: Export*).
+
+-   `import <uri> <file>`: import an SVG or PNG file, whose extension selects
+    the format, into a page, replacing its content (see *Procedure: Import*).
+
+-   `convert <uri> [<file>]`: convert the sketch of a page into a fresh,
+    high-fidelity SVG file, drawn by you from scratch (see *Procedure: Convert*).
+
+Set <args>$ARGUMENTS</args>. If <args/> is empty, display the following help
+<template/> (see *Output*) and stop:
+
+<template>
+**SketchBook**: `/sketchbook open   [<sk-uri>]` (*open a book for sketching*)
+**SketchBook**: `/sketchbook convert <sk-uri> [<name>.svg]` (*convert a page into high-fidelity SVG*)
+**SketchBook**: `/sketchbook export  <sk-uri> [<name>.{svg,png,pdf}]` (*export a page or book*)
+**SketchBook**: `/sketchbook import  <sk-uri>  <name>.{svg,png}` (*import an image onto a page*)
+</template>
+
+If the first word of <args/> is `open`, `export`, `import`, or `convert`, set
+<cmd/> to this word and <args/> to the remaining words, else set
+<cmd>open</cmd>. Then follow the procedure of <cmd/>.
+
+In the procedures `export`, `import`, and `convert`, set <arg/> and <file/> to
+the first and second word of <args/>, and set <uri/> to the canonical form
+`sk://<shelf/>/<book/>#<page/>` of <arg/>, where <shelf/> defaults to `temp`,
+<book/> to `default`, and <page/> (a page number or alias) to `1`. If <arg/> is
+empty, ask the user for the URI. Pass <file/> to the MCP tools as an absolute
+path, resolved against your working directory.
+
 Output
 ------
 
@@ -50,10 +94,10 @@ exactly in their given order and form, each on its own line. Do not paraphrase,
 summarize, or extend them, and output nothing else related to this SketchBook
 processing, neither before nor after them.
 
-Procedure
----------
+Procedure: Open
+---------------
 
-1.  Set <arg>$ARGUMENTS</arg>. If <arg/> is empty, set <arg>sk://temp/default</arg>.
+1.  Set <arg/> to <args/>. If <arg/> is empty, set <arg>sk://temp/default</arg>.
 
 2.  Call the MCP tool `sketchbook_open(uri: "<arg/>")`.
 
@@ -133,3 +177,90 @@ Procedure
         watch file `index.watch.json` again: arming it once in step 3 suffices.
 
     Display these reports in the final response of the turn (see *Output*).
+
+Procedure: Export
+-----------------
+
+1.  If <file/> is empty, set <file/> to `<book/>-<page/>.svg`. Set <format/> to
+    the lower-cased extension of <file/>, which has to be `svg`, `png`, or `pdf`,
+    else report the unsupported file to the user and stop. For `pdf` and an
+    <arg/> without a page, drop the page from <uri/>, to export the whole book.
+
+2.  Call the MCP tool `sketchbook_export(uri: "<uri/>", format: "<format/>",
+    output: "<file/>")`, which writes the export into the local file <file/>. If
+    it fails, report its error to the user and stop.
+
+    Only if it fails as it requires the stdio bridge `sketchbook mcp` (e.g., for
+    a remote MCP connector), call it again without `output` for `svg`, and write
+    the SVG text of the returned resource into <file/> with the `Write` tool.
+
+3.  Display the following output <template/> in the final response (see
+    *Output*), where <FORMAT/> is the upper-cased <format/>:
+
+    <template>
+    **SketchBook**: URI ▶ <uri/> (*reference*)
+    **SketchBook**: <FORMAT/> ▶ <file/> (*export*)
+    </template>
+
+Procedure: Import
+-----------------
+
+1.  If <file/> is empty, ask the user for the file. If <arg/> has no page, ask the
+    user for the page, as the import irreversibly replaces its content. Set
+    <format/> to the lower-cased extension of <file/>, which has to be `svg` or
+    `png`, else report the unsupported file to the user and stop.
+
+2.  Call the MCP tool `sketchbook_import(uri: "<uri/>", input: "<file/>")`, which
+    reads the local file <file/> and replaces the content of the page by it (an
+    SVG converted into native Excalidraw shapes). If it fails, report its error
+    to the user and stop.
+
+    Only if it fails as it requires the stdio bridge `sketchbook mcp` (e.g., for
+    a remote MCP connector), read an `svg` file with the `Read` tool, and call it
+    again with `data` (the SVG text) and `format: "svg"` instead of `input`.
+
+3.  Display the following output <template/> in the final response (see
+    *Output*), where <FORMAT/> is the upper-cased <format/>:
+
+    <template>
+    **SketchBook**: URI ▶ <uri/> (*reference*)
+    **SketchBook**: <FORMAT/> ◀ <file/> (*import*)
+    </template>
+
+    If the book is opened (see *Procedure: Open*), its re-synchronization
+    reports the updated page as usual.
+
+Procedure: Convert
+------------------
+
+1.  If <file/> is empty, set <file/> to `<book/>-<page/>.svg`.
+
+2.  Call the MCP tool `sketchbook_read(uri: "<uri/>", scene: true)`, which
+    returns the current rendering of the page, plus its scene as Excalidraw
+    JSON. Never rely on an earlier rendering in your context.
+
+3.  Comprehend the sketch: take its visual intent from the rendering, and the
+    exact positions, sizes, colors, texts, and arrow bindings of its elements from
+    the scene, where you interpret `freedraw` elements by their meaning (e.g.,
+    handwriting as text, scribbled outlines as boxes, scribbled fills as solid fills).
+
+4.  Write a fresh, self-contained, high-fidelity SVG file <file/> from scratch with
+    the `Write` tool, which preserves the layout, proportions, colors, and all texts of
+    the sketch, but replaces its hand-drawn strokes by clean geometry: straight and
+    orthogonal lines, aligned and equally sized boxes, arrowheads via markers,
+    real `<text>` elements in a sans-serif font stack (centered in their shapes),
+    a `viewBox` of the aspect ratio of the sketch, and a white background.
+
+5.  If your agent tool has a shell with an SVG rasterizer (e.g., `ase util rasterize`,
+    `rsvg-convert`, etc), rasterize <file/> into a scratch PNG file <tmp/> (for this, use
+    `ase util rasterize -f png -o "<tmp/>" "<file/>"`, or `rsvg-convert -f png -o "<tmp/>"
+    "<file/>"`), read it with the `Read` tool, compare it against the rendering of the page,
+    fix every deviation (e.g., missing elements, overlapping texts, or detached arrows) in
+    <file/>, and finally remove the scratch file. Then display the following output <template/>
+    in the final response (see *Output*):
+
+    <template>
+    **SketchBook**: URI ▶ <uri/> (*reference*)
+    **SketchBook**: SVG ▶ <file/> (*conversion*)
+    </template>
+

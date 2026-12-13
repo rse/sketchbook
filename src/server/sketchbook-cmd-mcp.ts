@@ -4,13 +4,17 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import * as fs                           from "node:fs"
+import * as path                         from "node:path"
+
 import { StdioServerTransport }          from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { ErrorCode, isJSONRPCRequest,
     isJSONRPCResultResponse,
     isJSONRPCErrorResponse }             from "@modelcontextprotocol/sdk/types.js"
-import type { JSONRPCMessage, JSONRPCResultResponse,
-    CallToolResult, RequestId }          from "@modelcontextprotocol/sdk/types.js"
+import type { JSONRPCMessage, JSONRPCRequest,
+    JSONRPCResultResponse, CallToolResult,
+    RequestId }                          from "@modelcontextprotocol/sdk/types.js"
 
 import type { Command }                  from "commander"
 
@@ -51,6 +55,29 @@ const mirrorOpenResult = async (mirror: SketchbookMirror, msg: JSONRPCResultResp
     }
     catch (err: unknown) {
         const error = `ERROR: failed to mirror book locally: ${errorMessage(err)}`
+        return { ...msg, result: { isError: true, content: [ { type: "text", text: error } ] } }
+    }
+}
+
+/*  write the exported resource of a result of "sketchbook_export" into the local file
+    "output", and let the result report the URI and the file instead (or fail if it
+    cannot be written)  */
+const writeExportResult = async (output: string, msg: JSONRPCResultResponse): Promise<JSONRPCMessage> => {
+    try {
+        const result = msg.result as CallToolResult
+        const item   = result.content[0]
+        if (result.isError || item?.type !== "resource")
+            return msg
+        const resource = item.resource
+        const data = "blob" in resource ?
+            Buffer.from(resource.blob, "base64") :
+            Buffer.from(resource.text, "utf8")
+        await fs.promises.writeFile(output, data)
+        const info = { uri: resource.uri, output }
+        return { ...msg, result: { content: [ { type: "text", text: JSON.stringify(info, null, 4) } ] } }
+    }
+    catch (err: unknown) {
+        const error = `ERROR: failed to write export locally: ${errorMessage(err)}`
         return { ...msg, result: { isError: true, content: [ { type: "text", text: error } ] } }
     }
 }
@@ -99,16 +126,29 @@ export class SketchbookCmdMcp {
 
         /*  the local mirror of the books of a remote service, as the agent cannot read the
             "index.json" and page renderings of a book on the file system of the service  */
-        const mirror = local ? null : new SketchbookMirror(base, headers, session)
-        const opens  = new Set<RequestId>()
+        const mirror  = local ? null : new SketchbookMirror(base, headers, session)
+        const opens   = new Set<RequestId>()
+
+        /*  the local output files of the pending calls of "sketchbook_export"  */
+        const outputs = new Map<RequestId, string>()
 
         /*  relay a message of the service to stdio, letting the result of "sketchbook_open"
-            point to the mirrored "index.json" of the book (or fail if it cannot be mirrored)  */
+            point to the mirrored "index.json" of the book (or fail if it cannot be mirrored),
+            and writing the export of a result of "sketchbook_export" into its local file  */
         const relay = async (msg: JSONRPCMessage): Promise<JSONRPCMessage> => {
             const id = isJSONRPCResultResponse(msg) || isJSONRPCErrorResponse(msg) ? msg.id : undefined
-            if (mirror === null || id === undefined || !opens.delete(id) || !isJSONRPCResultResponse(msg))
+            if (id === undefined)
                 return msg
-            return mirrorOpenResult(mirror, msg)
+            const open   = opens.delete(id)
+            const output = outputs.get(id)
+            outputs.delete(id)
+            if (!isJSONRPCResultResponse(msg))
+                return msg
+            if (open && mirror !== null)
+                return mirrorOpenResult(mirror, msg)
+            if (output !== undefined)
+                return writeExportResult(output, msg)
+            return msg
         }
 
         /*  the connection to the service, established on demand and dropped on failure
@@ -154,19 +194,56 @@ export class SketchbookCmdMcp {
             }
         }
 
-        /*  wire the stdio side, answering a failed request with an error,
-            as an unanswered request lets the agent tool hang  */
-        server.onmessage = (msg: JSONRPCMessage) => {
-            if (mirror !== null && isJSONRPCRequest(msg) && msg.method === "tools/call"
-                && msg.params?.name === "sketchbook_open")
+        /*  prepare a tool call: track a call of "sketchbook_open" for mirroring, take the local
+            output file (relative to the working directory) off a call of "sketchbook_export", and
+            pass on the content of the local input file of a call of "sketchbook_import" instead  */
+        const prepare = async (msg: JSONRPCRequest): Promise<JSONRPCRequest> => {
+            const name = msg.params?.name
+            const args = msg.params?.arguments as Record<string, unknown> | undefined
+            if (mirror !== null && name === "sketchbook_open")
                 opens.add(msg.id)
+            else if (name === "sketchbook_export" && typeof args?.output === "string") {
+                const { output, ...rest } = args
+                outputs.set(msg.id, path.resolve(output))
+                return { ...msg, params: { ...msg.params, arguments: rest } }
+            }
+            else if (name === "sketchbook_import" && typeof args?.input === "string") {
+                const { input, ...rest } = args
+                const m = input.match(/\.(svg|png)$/i)
+                if (m === null)
+                    throw new Error(`unsupported file "${input}": expected "*.svg" or "*.png"`)
+                const format = m[1].toLowerCase()
+                const data   = await fs.promises.readFile(path.resolve(input))
+                const text   = format === "svg" ? data.toString("utf8") : data.toString("base64")
+                return { ...msg, params: { ...msg.params, arguments: { ...rest, format, data: text } } }
+            }
+            return msg
+        }
+
+        /*  send a message to the service, answering a failed request with an error,
+            as an unanswered request lets the agent tool hang  */
+        const send = (msg: JSONRPCMessage): void => {
             forward(msg).catch((err: unknown) => {
                 log.write("error", `mcp: ${errorMessage(err)}`)
                 if (isJSONRPCRequest(msg)) {
                     opens.delete(msg.id)
+                    outputs.delete(msg.id)
                     const error = { code: ErrorCode.InternalError, message: `sketchbook service unavailable: ${errorMessage(err)}` }
                     server.send({ jsonrpc: "2.0", id: msg.id, error }).catch(() => {})
                 }
+            })
+        }
+
+        /*  wire the stdio side, preparing the tool calls first (answering a failed preparation
+            with a tool error result)  */
+        server.onmessage = (msg: JSONRPCMessage) => {
+            if (!isJSONRPCRequest(msg) || msg.method !== "tools/call") {
+                send(msg)
+                return
+            }
+            prepare(msg).then(send, (err: unknown) => {
+                const result = { isError: true, content: [ { type: "text", text: `ERROR: ${errorMessage(err)}` } ] }
+                server.send({ jsonrpc: "2.0", id: msg.id, result }).catch(() => {})
             })
         }
         server.onerror = (err: Error) => { log.write("error", `mcp: stdio: ${errorMessage(err)}`) }

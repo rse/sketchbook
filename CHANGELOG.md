@@ -5,6 +5,14 @@ ChangeLog
 0.9.3 (2026-12-13)
 ------------------
 
+-   FEATURE [code, docs]: MCP Tools `sketchbook_export` and `sketchbook_import`
+    Export a page or book and import an image like the CLI, where the stdio bridge writes and
+    reads the local files `output` and `input`, else as embedded resource and `data`.
+
+-   FEATURE [othr, docs]: Sub-Commands of Skill `/sketchbook`
+    Splits the skill into `open`, `export`, `import` (format by file extension), and `convert`
+    (high-fidelity SVG redrawn by the agent), and shows their synopsis without arguments.
+
 -   FEATURE [code, docs]: Import of SVG and PNG Images into Pages
     Replaces a page by an image via `POST /api/{shelf}/{book}/{page}`, `sketchbook import`, and
     an import button in the rich client, converting SVGs into native Excalidraw shapes.

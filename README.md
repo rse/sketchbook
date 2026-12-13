@@ -43,7 +43,9 @@ per user.
 Interface (API), and a Model-Context-Protocol (MCP) interface &mdash; so humans, programs, and
 AI agents all reach the same functionality. **SketchBook** plugs into *Claude Code*, *GitHub
 Copilot CLI*, or *OpenAI Codex CLI* as a skill and MCP server based plugin, where the skill command
-`/sketchbook` opens a sketchbook and keeps its pages in the context of the agent. Through a tunnel
+`/sketchbook open` opens a sketchbook and keeps its pages in the context of the agent, while
+`/sketchbook export`, `/sketchbook import`, and `/sketchbook convert` exchange pages with SVG,
+PNG, and PDF files. Through a tunnel
 and a token, even remote agents (like the *PowerPoint* *Claude* plugin) can join.
 
 Sketchbooks
@@ -427,13 +429,28 @@ Tools:
     page, the `index.json` of the book followed by the URI and rendering of every page,
     for clients without access to the page PNG files, e.g., remote ones.
 
+-   `sketchbook_export(uri, format?, output?)`:
+    Export a page as PNG, SVG, or PDF (default), or, without a page, the whole book as PDF,
+    like `sketchbook export`, into the local file `output` (written by the stdio bridge
+    `sketchbook mcp`), or else return it as an embedded resource.
+
+-   `sketchbook_import(uri, input? | data?, format?)`:
+    Irreversibly replace the content of a page by an SVG or PNG image, like `sketchbook import`,
+    read from the local file `input` (by the stdio bridge `sketchbook mcp`), or else given as
+    `data` (SVG as text, PNG as Base64) plus `format`.
+
 -   `sketchbook_remove(uri)`:
     Irreversibly remove a page (except the only one of a book), or, without a page, the entire
     book with all its pages.
 
 The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP
-service and provides the skill `/sketchbook [<sketchbook-uri>]`, which opens a book, shows its
-rich client URL, and keeps the renderings of all its pages in the context of the agent:
+service and provides the skill `/sketchbook`, which without arguments shows the synopsis of its
+commands: `/sketchbook open [<sketchbook-uri>]` opens a book, shows its rich client URL, and
+keeps the renderings of all its pages in the context of the agent, `/sketchbook export <uri>
+[<file>]` exports a page as SVG or PNG, or a page or book as PDF (via `sketchbook_export`),
+`/sketchbook import <uri> <file>` imports an SVG or PNG file into a page (via
+`sketchbook_import`), where the file extension selects the format, and `/sketchbook convert
+<uri> [<file>]` lets the agent redraw a page as a fresh high-fidelity SVG file:
 
 ```bash
 $ sketchbook setup install [--tool claude|copilot|codex]

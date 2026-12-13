@@ -10,8 +10,12 @@ on the API. Its subject are Excalidraw *sketchbooks*: books of pages, addressed 
 `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png,svg}` plus `index.json`, sketched by humans
 in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`, change events on the
 WebSocket `/api/events`), and seen by agents through the MCP tools `sketchbook_open`,
-`sketchbook_read`, and `sketchbook_remove` and the plugin skill `/sketchbook` (which reads
-`index.json` and the PNG files, or else falls back to `sketchbook_read`).
+`sketchbook_read`, `sketchbook_export`, `sketchbook_import`, and `sketchbook_remove` and the
+plugin skill `/sketchbook` (whose `open` reads `index.json` and the PNG files, or else falls
+back to `sketchbook_read`, whose `export` and `import` exchange a page with a file through
+`sketchbook_export` and `sketchbook_import`, its format selected by its extension, whose
+`convert` redraws a page as a high-fidelity SVG, and which without arguments shows the synopsis
+of these commands).
 
 A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`), or a
 project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
@@ -88,7 +92,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the `mcp` command
         (`SketchbookCmdMcp.serve()`), which starts the service detached on demand, and for a remote
-        service lets `sketchbook_open` return the `index.json` of a local mirror of the book
+        service lets `sketchbook_open` return the `index.json` of a local mirror of the book, and
+        which writes the export of `sketchbook_export` into its local `output` file and passes the
+        content of the local `input` file of `sketchbook_import` on as its `data`
 
     -   `src/server/sketchbook-util-mirror.ts`: the local mirror `SketchbookMirror` of the books of
         a remote service (`index.json` and page PNGs, copied verbatim through `/api`, kept current
@@ -113,8 +119,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
         registered by `registerMcp()`, with the tools `sketchbook_open`, `sketchbook_read` (the
-        page renderings, for clients without file access), and `sketchbook_remove` (a page or
-        book), all thin wrappers over the API
+        page renderings, for clients without file access), `sketchbook_export` (a page as PNG,
+        SVG, or PDF, or a book as PDF, as an embedded resource), `sketchbook_import` (an SVG or
+        PNG image into a page), and `sketchbook_remove` (a page or book), all thin wrappers over
+        the API
 
     -   `src/server/sketchbook-service-session.ts`: the session ids (header `Sketchbook-Session`,
         fixed session `REMOTE`), the session determination of a request (`sessionResolver()`, header
