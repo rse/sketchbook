@@ -2,6 +2,21 @@
 ChangeLog
 =========
 
+0.9.1 (2026-12-13)
+------------------
+
+-   IMPROVEMENT [code, docs, infr]: Version Hint on Open Command
+    Lets `sketchbook open`, the regular command, warn about a newer version like
+    `sketchbook version` does, as known from the cached background check.
+
+-   IMPROVEMENT [docs]: Command Descriptions after Synopses in README
+    Places the description of each CLI command directly after its own synopsis, instead of
+    all descriptions after one big synopsis block.
+
+-   IMPROVEMENT [othr]: Skill Output Labels
+    Separates the page and the state in the reports of `/sketchbook` through `,` and `▷`
+    (like `URI ▶ <uri>, page <n> ▷ updated`).
+
 0.9.0 (2026-12-13)
 ------------------
 
