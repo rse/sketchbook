@@ -130,13 +130,15 @@ actions()
 /*  the logo at the top of the sidebar, its artwork (box "3.7 3.8 248.9 56.9" in the viewBox
     "0 0 255 64.8" of the exported SVG) aligned with the info below it, with the top distance
     of the Excalidraw controls ("--editor-container-padding" of 16px) above and below it,
-    by enlarging and shifting the image by the empty insets around its artwork  */
+    by enlarging and shifting the image by the empty insets around its artwork
+    (and leading back to the dashboard by a click)  */
 .logo
     --w:            calc(100% - 2 * var(--pad))
     flex:           0 0 auto
     display:        block
     width:          calc(var(--w) * 255 / 248.9)
     margin:         calc(16px - var(--w) * 3.8 / 248.9) 0 calc(16px - var(--w) * 4.1 / 248.9) calc(var(--pad) - var(--w) * 3.7 / 248.9)
+    cursor:         pointer
 
 /*  the info about the book, with its name as a box aligned with the tiles below it
     (and the same gap to them as between them)  */

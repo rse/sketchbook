@@ -95,6 +95,14 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         })
     })
 
+    /*  list all books of all shelves, the most recently modified first
+        (taking precedence over the shelf route below, as a literal path segment)  */
+    server.route({
+        method:  "GET",
+        path:    "/api/books",
+        handler: api(async () => sketchbook.catalog())
+    })
+
     /*  list the books of a shelf  */
     server.route({
         method:  "GET",
@@ -130,6 +138,20 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         path:    "/api/{shelf}/{book}",
         handler: api(async (request, h) => {
             await sketchbook.remove(await refOf(request))
+            return h.response().code(204)
+        })
+    })
+
+    /*  rename a book within its shelf  */
+    server.route({
+        method:  "PATCH",
+        path:    "/api/{shelf}/{book}",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: api(async (request, h) => {
+            const body = (request.payload ?? {}) as { book?: unknown }
+            if (typeof body.book !== "string")
+                throw new SketchBookError("invalid", "expected { book: <string> }")
+            await sketchbook.renameBook(await refOf(request), body.book)
             return h.response().code(204)
         })
     })
@@ -218,7 +240,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     })
 
     /*  push the changes of a book to the WebSocket peers which subscribed
-        to it (by a message "{ shelf, book }")  */
+        to it (by a message "{ shelf, book }") or to all books (by a message "{ all: true }")  */
     server.route({
         method:  "POST",
         path:    "/api/events",
@@ -240,18 +262,18 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         handler: api(async (request, h) => {
             const { initially, ws, ctx: wsCtx } = request.websocket()
             if (!initially) {
-                const sub = (request.payload ?? {}) as { shelf?: unknown, book?: unknown }
-                if (!isShelf(sub.shelf) || typeof sub.book !== "string")
-                    throw new SketchBookError("invalid", "expected { shelf, book }")
-                const ref = { shelf: await shelfOf(request, sub.shelf), book: sub.book }
+                const sub = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, all?: unknown }
+                if (sub.all !== true && (!isShelf(sub.shelf) || typeof sub.book !== "string"))
+                    throw new SketchBookError("invalid", "expected { shelf, book } or { all: true }")
+                const ref = sub.all === true ? null : { shelf: await shelfOf(request, sub.shelf), book: sub.book as string }
 
                 /*  subscribe only while still connected, as the disconnect may have happened meanwhile  */
                 if (ws.readyState !== ws.OPEN)
                     return h.response().code(204)
                 const unwatch = wsCtx.unwatch as (() => void) | undefined
                 unwatch?.()
-                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op, from }) => {
-                    const change: Change = { shelf, book, page, op, from }
+                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op, from, to }) => {
+                    const change: Change = { shelf, book, page, op, from, to }
                     if (ws.readyState === ws.OPEN)
                         ws.send(JSON.stringify(change))
                 })

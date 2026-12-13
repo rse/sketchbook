@@ -190,9 +190,10 @@ The service listens for HTTP on
 `/mcp`, the rich client at `/`, and its CRUD API at `/api`. With `--timeout`,
 it stops itself after that many seconds of inactivity (default: `0`, i.e., never),
 where a connected rich client counts as activity. It records its process ID in
-`~/.sketchbook/service-<port>.pid`. Unless in the foreground, it finally prints the URLs of the MCP
-endpoint locally, directly (unless through a loopback address), and through the tunnel (while
-established), but never the token.
+`~/.sketchbook/service-<port>.pid`. Unless in the foreground, it finally prints the URLs of the
+dashboard of the rich client (carrying a fresh ticket with a token) and of the MCP endpoint locally,
+directly (unless through a loopback address), and through the tunnel (while established), but
+never the token.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 temporary shelves (default: a unique temporary directory, removed when the service stops), of
@@ -254,7 +255,7 @@ $ sketchbook service restart
 
 The `service restart` command stops a running service and starts it detached again, with the
 given options of `service start` (as the options of the running service are not known), and
-prints its MCP endpoints like `service start`.
+prints its MCP endpoints and dashboard URLs like `service start`.
 
 ```bash
 $ sketchbook service status [-a|--addr <addr>] [-p|--port <port>] [-k|--token <token>]
@@ -263,9 +264,9 @@ $ sketchbook service status [-a|--addr <addr>] [-p|--port <port>] [-k|--token <t
 The `service status` command reports whether the service on `<addr>:<port>` is running, not
 responding, occupied by a foreign service, or not running, with exit code `0` if it is running,
 else `1`. A service not responding is awaited up to 10 seconds by `open` and `mcp`, instead of
-starting another. For a running service, it prints its MCP endpoints like `service start`, where
-a service requiring a token reports them only with `--token` (default: environment variable
-`SKETCHBOOK_TOKEN`).
+starting another. For a running service, it prints its MCP endpoints and dashboard URLs like
+`service start`, where a service requiring a token reports them only with `--token` (default:
+environment variable `SKETCHBOOK_TOKEN`).
 
 ```bash
 $ sketchbook tunnel -d|--domain <domain> -k|--token <token>
@@ -345,16 +346,26 @@ The rich client is served at `http[s]://<server>:<port>/` with the hash route
 It uses relative URLs only, so it also works
 inside an iframe behind an HTTP proxy.
 
+A route without shelf, book, and page (the base URL itself, or `#////<ticket>`) shows the
+*dashboard* instead: tabs `temp`, `user`, and `project` (the last chosen one remembered), each
+with the preview tiles of the books of all shelves of that kind, the most recently modified first
+and kept current live. A tile opens its book in the editor, and is renamed or removed by its
+actions, while the add tab creates and opens a new book. The sidebar logo leads back to it.
+
 The CRUD API takes an explicit shelf id or a shelf keyword as `{shelf}`, where the keywords are
 resolved relative to the session of the header `Sketchbook-Session` (default: `REMOTE`) and the
 project directory bound to it by the header `Sketchbook-Project`:
 
+-   `GET /api/books`: list all books of all shelves (the temporary shelves of all sessions, the
+    user shelf, and all registered project shelves) as `[ { kind, shelf, label, book, modified } ]`,
+    the most recently modified first.
 -   `GET /api/{shelf}`: list the books of a shelf.
 -   `POST /api/{shelf}/{book}`: open a book (creating it if missing or empty), reporting the
     explicit id of its shelf in the response header `Sketchbook-Shelf`, and the base URL of
     an established tunnel in the response header `Sketchbook-Tunnel`.
 -   `GET /api/{shelf}/{book}`: list the pages as `[ { page, alias? } ]`.
 -   `DELETE /api/{shelf}/{book}`: delete a book with all its pages.
+-   `PATCH /api/{shelf}/{book}` with `{ book }`: rename a book within its shelf.
 -   `GET /api/{shelf}/{book}/index.json`: read the index `index.json` of a book.
 -   `GET /api/{shelf}/{book}.pdf`: read all pages of a book as one multi-page PDF.
 -   `GET /api/{shelf}/{book}/{page}.{excalidraw,png,svg,pdf}`: read a page, where the vector
@@ -367,9 +378,9 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   `POST /api/ticket`: mint a ticket for the rich client URLs as `{ ticket }` (`null` without
     a token).
 -   `POST /api/login` with `{ ticket }`: redeem a ticket (or the token) for a session cookie.
--   WebSocket `/api/events`: after a message `{ shelf, book }`, receive every
-    change of the book as `{ shelf, book, page, op }` (with `op` `remove` and `page` `0` for
-    the removal of the entire book).
+-   WebSocket `/api/events`: after a message `{ shelf, book }` (or `{ all: true }`), receive every
+    change of the book (or of all books) as `{ shelf, book, page, op }` (with `op` `remove` and
+    `page` `0` for the removal of the entire book, plus its new name `to` for its renaming).
 
 Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf), and
 `409` (shelf `project` unavailable, alias already used, or last page).

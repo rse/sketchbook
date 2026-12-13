@@ -23,6 +23,7 @@ import chalk                             from "chalk"
 import { Option }                        from "commander"
 import type { Command }                  from "commander"
 
+import { clientHash }                    from "../common/sketchbook-common.js"
 import type { Info }                     from "../common/sketchbook-common.js"
 import { SketchBook }                    from "./sketchbook-api.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
@@ -479,9 +480,9 @@ export class SketchbookCmdService {
         }
     }
 
-    /*  report the MCP endpoints of a running service (locally, directly unless through a loopback
-        address, and through its tunnel while established), but never its token
-        (empty if not determinable, e.g. over TLS)  */
+    /*  report the dashboard URLs and the MCP endpoints of a running service (locally, directly
+        unless through a loopback address, and through its tunnel while established), but never
+        its token (empty if not determinable, e.g. over TLS)  */
     static async endpoints (opts: Pick<ServiceOptions, "addr" | "port" | "token">): Promise<string> {
         const headers: Record<string, string> = opts.token ? { Authorization: `Bearer ${opts.token}` } : {}
         const response = await fetch(serviceUrl(opts, "/api/info"),
@@ -493,11 +494,19 @@ export class SketchbookCmdService {
             return ""
         const line = (key: string, value: string, hint: string): string =>
             `SketchBook: ${key} ▶ ${chalk.blue(value)}${chalk.dim(` (${hint})`)}\n`
-        const local  = serviceUrl(opts, "/mcp").href
-        const direct = info.directUrl !== null ? new URL("mcp", info.directUrl).href : local
-        return line("URL", local, "MCP, local") +
-            (direct !== local ? line("URL", direct, "MCP, direct") : "") +
-            (info.tunnelUrl !== null ? line("URL", new URL("mcp", info.tunnelUrl).href, "MCP, tunnel") : "")
+        const urls = (path: string, kind: string, hash = ""): string => {
+            const local  = serviceUrl(opts, `/${path}`).href
+            const direct = info.directUrl !== null ? new URL(path, info.directUrl).href : local
+            return line("URL", local + hash, `${kind}, local`) +
+                (direct !== local ? line("URL", direct + hash, `${kind}, direct`) : "") +
+                (info.tunnelUrl !== null ? line("URL", new URL(path, info.tunnelUrl).href + hash, `${kind}, tunnel`) : "")
+        }
+
+        /*  let the dashboard URLs carry a fresh ticket of a service with a token  */
+        const minted = await fetch(serviceUrl(opts, "/api/ticket"), { method: "POST", headers, signal: AbortSignal.timeout(2000) })
+            .then((res) => res.ok ? res.json() as Promise<{ ticket: string | null }> : null).catch(() => null)
+        const hash   = typeof minted?.ticket === "string" ? clientHash("", "", "", minted.ticket) : ""
+        return urls("", "dashboard", hash) + urls("mcp", "MCP")
     }
 
     /*  ensure the service runs, by spawning "sketchbook service start" detached (with the service

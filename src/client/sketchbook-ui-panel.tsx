@@ -16,7 +16,7 @@ import type { AppState, BinaryFiles,
 import type { ExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 import QRCode                                    from "qrcode"
 
-import { EMPTY_SCENE, BLANK_SVG }                from "../common/sketchbook-common"
+import { EMPTY_SCENE, BLANK_SVG, clientHash }    from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
@@ -44,8 +44,8 @@ interface QrCode {
 
 /*  a confirmation dialog, in the markup of the confirmation dialogs of Excalidraw (like the one
     clearing the canvas), so it is styled like them, closed by the Escape key (not passed to
-    Excalidraw) or a click outside of it  */
-const ConfirmDialog = (props: {
+    Excalidraw) or a click outside of it (shared with the dashboard)  */
+export const ConfirmDialog = (props: {
     theme:     Theme
     title:     string
     children:  ReactNode
@@ -386,8 +386,8 @@ export const Panel = (): ReactElement => {
         setGone(true)
     }
 
-    /*  remove the entire book (after its confirmation), where no save may follow
-        the removal, as it would re-create the book  */
+    /*  remove the entire book (after its confirmation) and go back to the dashboard,
+        where no save may follow the removal, as it would re-create the book  */
     const removeBook = async (): Promise<void> => {
         setRemoving(false)
         removed.current = true
@@ -399,7 +399,8 @@ export const Panel = (): ReactElement => {
             removed.current = false
             throw err
         }
-        vanish()
+        dirty.current = false
+        window.location.hash = "#/"
     }
 
     /*  set or (if empty) remove the alias of a page  */
@@ -454,9 +455,15 @@ export const Panel = (): ReactElement => {
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
         foreign deletion or move shifting the current page, and reload a foreign change of the current page,
         but only if no local edit is pending (otherwise the next autosave overwrites it),
-        and ignore all changes once the book is removed  */
+        follow a renaming of the book (dropping a pending local edit, as its save would re-create
+        the book under its old name), and ignore all changes once the book is removed  */
     const onEvent = async (change: Change | null): Promise<void> => {
-        if (change?.op === "remove")
+        if (change?.op === "remove" && change.to !== undefined && !removed.current) {
+            removed.current = true
+            dirty.current   = false
+            window.location.hash = clientHash(route.shelf, change.to, String(currentRef.current))
+        }
+        else if (change?.op === "remove" && !removed.current)
             vanish()
         if (removed.current)
             return

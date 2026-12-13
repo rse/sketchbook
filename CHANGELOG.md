@@ -9,6 +9,10 @@ ChangeLog
     Probes the tunnel every 10s through its `/probe` to keep it alive behind idle-dropping proxies,
     and re-establishes it after two failed probes, e.g., when a quick restart lost its registration.
 
+-   FEATURE [code, docs]: Dashboard of All Books in Rich Client
+    Shows at the base URL (also `#////<ticket>`) live preview tiles of all books per shelf kind,
+    to open, create, rename (`PATCH /api/{shelf}/{book}`), and remove books; URL on `service start`.
+
 -   FEATURE [code, docs]: Removal of Books
     Removes a page or an entire book via `DELETE /api/{shelf}/{book}`, `sketchbook_remove`,
     `sketchbook remove <uri>`, and the rich client, which then blocks autosaves and drops mirrors.

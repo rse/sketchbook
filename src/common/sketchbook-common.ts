@@ -46,6 +46,17 @@ export interface Change {
     to?:   string
 }
 
+/*  a book in the catalog of all books of all shelves: the kind and explicit id of its shelf,
+    the label of its shelf (session id or project name, empty for the user shelf), its name,
+    and the time of its last modification (in milliseconds since the epoch)  */
+export interface BookEntry {
+    kind:     "temp" | "user" | "project"
+    shelf:    string
+    label:    string
+    book:     string
+    modified: number
+}
+
 /*  the information about the service for the rich client and the CLI, with its base URLs for other
     devices: directly (unless through a loopback address) and through the tunnel (while established)  */
 export interface Info {

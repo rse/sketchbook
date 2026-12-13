@@ -4,15 +4,17 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import type { Page, PageFormat }           from "../common/sketchbook-common.js"
-import { SketchBookStore }                 from "./sketchbook-api-store.js"
+import type { Page, PageFormat,
+    BookEntry }                            from "../common/sketchbook-common.js"
+import { SketchBookStore }               from "./sketchbook-api-store.js"
 import type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
 import type { SketchbookRef }              from "./sketchbook-api-url.js"
 import { Version }                         from "./sketchbook-util-version.js"
 import { pagesToPdf }                      from "./sketchbook-util-pdf.js"
 
-export type { Page, PageFormat }           from "../common/sketchbook-common.js"
+export type { Page, PageFormat,
+    BookEntry }                            from "../common/sketchbook-common.js"
 export { parseSketchbookUri,
     formatSketchbookUri }                  from "./sketchbook-api-url.js"
 export type { SketchbookRef }              from "./sketchbook-api-url.js"
@@ -60,6 +62,11 @@ export class SketchBook {
         return this.use().listBooks(shelf)
     }
 
+    /*  list all books of all shelves, the most recently modified first  */
+    catalog (): Promise<BookEntry[]> {
+        return this.use().catalog()
+    }
+
     /*  list the pages of a book  */
     pages (ref: SketchbookRef): Promise<Page[]> {
         return this.use().listPages(ref)
@@ -99,17 +106,22 @@ export class SketchBook {
         return this.use().renamePage(ref, alias)
     }
 
+    /*  rename a book within its shelf  */
+    renameBook (ref: SketchbookRef, name: string): Promise<void> {
+        return this.use().renameBook(ref, name)
+    }
+
     /*  move a page to another position  */
     move (ref: SketchbookRef, to: number): Promise<Page> {
         return this.use().movePage(ref, to)
     }
 
-    /*  watch the changes of a book, returning the function to stop watching  */
-    watch (ref: SketchbookRef, listener: (change: StoreChange) => void): () => void {
+    /*  watch the changes of a book (or, with null, of all books), returning the function to stop watching  */
+    watch (ref: SketchbookRef | null, listener: (change: StoreChange) => void): () => void {
         const store   = this.use()
-        const dir     = store.bookDir(ref)
+        const dir     = ref !== null ? store.bookDir(ref) : null
         const handler = (change: StoreChange): void => {
-            if (change.dir === dir)
+            if (dir === null || change.dir === dir)
                 listener(change)
         }
         store.on("change", handler)

@@ -44,10 +44,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 -   `src/server/`: the TypeScript sources of the Node.js side
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
-        `open()`, `books()`, `pages()`, `read()`, `index()`, `write()`, `remove()`, `rename()`,
-        `move()`, `watch()`) and the `version` constant, taken from `Version.current()`, where
-        `read()` also generates the PDF export of a page (or, without a page, of the whole book),
-        and `remove()` deletes a page (or, without a page, the whole book)
+        `open()`, `books()`, `catalog()`, `pages()`, `read()`, `index()`, `write()`, `remove()`,
+        `rename()`, `renameBook()`, `move()`, `watch()`) and the `version` constant, taken from
+        `Version.current()`, where `read()` also generates the PDF export of a page (or, without a
+        page, of the whole book), `remove()` deletes a page (or, without a page, the whole book),
+        `catalog()` lists all books of all shelves, and `watch()` without a book watches all books
 
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
         (shelf resolution, registry of the project shelves, per-book mutex, atomic writes,
@@ -93,13 +94,13 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
-        the `service` sub-commands, the report of the MCP endpoints of a running service
+        the `service` sub-commands, the report of the MCP endpoints and dashboard URLs of a running service
         (`SketchbookCmdService.endpoints()`, via `/api/info`), and the shared address and
         port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
 
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
-        pages, thin wrapper over the API) and the WebSocket `/api/events` (change events of a book),
-        registered by `registerRest()`
+        pages, thin wrapper over the API) and the WebSocket `/api/events` (change events of a book
+        or of all books), registered by `registerRest()`
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
         registered by `registerMcp()`, with the tools `sketchbook_open`, `sketchbook_read` (the
@@ -167,17 +168,23 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
 
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts and the UI
-        font "Source Sans 3" (of the sidebar and the Excalidraw UI)
+        font "Source Sans 3" (of the sidebar and the Excalidraw UI), and rendering the dashboard
+        for a route without a book, else the panel
+
+    -   `src/client/sketchbook-ui-dashboard.{tsx,styl}`: the dashboard `Dashboard` at the base URL
+        (tabs `temp`, `user`, and `project` with the live preview tiles of all books of all their
+        shelves, newest first, opening, renaming, and removing books, and the add tab creating one)
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
         change events, theme, page and book export as download), the floating overlay of the
         QR-Codes (direct and tunnel URL), the confirmations of a page or book removal and of a
-        canvas clearing, and the notice of a removed book (offering its re-creation)
+        canvas clearing (an own book removal returning to the dashboard), and the notice of a book
+        removed by another client (offering its re-creation)
 
-    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo, info with
-        the book removal action, tiles with
-        drag and drop and in-place alias editing, add tab, footer)
+    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo leading to the
+        dashboard, info with the book removal action, tiles with drag and drop and in-place alias
+        editing, add tab, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the QR-Code and theme toggles at its top right, the export menu toggle (page and book)

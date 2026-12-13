@@ -12,7 +12,8 @@ import { EventEmitter }               from "node:events"
 
 import { SHELF_ID, REMOTE_SESSION,
     EMPTY_SCENE, BLANK_SVG }          from "../common/sketchbook-common.js"
-import type { Page, Change }          from "../common/sketchbook-common.js"
+import type { Page, Change,
+    BookEntry }                       from "../common/sketchbook-common.js"
 import { NAME }                       from "./sketchbook-api-url.js"
 import type { SketchbookRef }         from "./sketchbook-api-url.js"
 
@@ -263,8 +264,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     }
 
     /*  emit a change of a book  */
-    private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"], from?: number): void {
-        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, from, dir }
+    private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"], from?: number, to?: string): void {
+        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, from, to, dir }
         this.emit("change", change)
     }
 
@@ -311,6 +312,33 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         const entries = await ifExists(fs.promises.readdir(root, { withFileTypes: true })) ?? []
         return entries.filter((entry) => entry.isDirectory() && NAME.test(entry.name))
             .map((entry) => entry.name).sort()
+    }
+
+    /*  list all books of all shelves (the temporary shelves of all sessions, the user shelf, and
+        all registered project shelves), the most recently modified first, where the modification
+        time is the one of the index of a book (as it is rewritten on every change of a page)  */
+    async catalog (): Promise<BookEntry[]> {
+        const sessions = await ifExists(fs.promises.readdir(this.dirs.temp)) ?? []
+
+        /*  re-load a possibly stale registry, to find the registrations of other processes  */
+        this.projects = null
+        const projects = this.registry()
+        const shelves  = [ ...sessions.map((session) => `T-${session}`).filter((shelf) => SHELF_ID.test(shelf)),
+            "user", ...projects.keys() ]
+        const lists = await Promise.all(shelves.map(async (shelf) => {
+            const kind: BookEntry["kind"] = shelf.startsWith("T-") ? "temp" : shelf.startsWith("P-") ? "project" : "user"
+            const project = projects.get(shelf) ?? ""
+            const label   = kind === "temp" ? shelf.slice(2) : kind === "user" ? "" :
+                path.basename(path.basename(project) === ".sketchbook" ? path.dirname(project) : project)
+            const books   = await this.listBooks(shelf)
+            return Promise.all(books.map(async (book): Promise<BookEntry | null> => {
+                const dir  = path.join(this.booksDir(shelf), book)
+                const stat = await ifExists(fs.promises.stat(path.join(dir, "index.json"))) ?? await ifExists(fs.promises.stat(dir))
+                return stat !== null ? { kind, shelf, label, book, modified: Math.floor(stat.mtimeMs) } : null
+            }))
+        }))
+        return lists.flat().filter((entry): entry is BookEntry => entry !== null)
+            .sort((a, b) => b.modified - a.modified)
     }
 
     /*  list the pages of a book  */
@@ -430,6 +458,27 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             this.changed(ref, dir, 0, "remove")
             await fs.promises.rm(trash, { recursive: true, force: true })
         })
+    }
+
+    /*  rename a book within its shelf, reported to the watchers of the book
+        as its removal (with its new name)  */
+    async renameBook (ref: SketchbookRef, name: string): Promise<void> {
+        const dir = this.bookDir(ref)
+        const to  = this.bookDir({ ...ref, book: name })
+        if (to === dir) {
+            await this.listPages(ref)
+            return
+        }
+
+        /*  lock both books in a fixed order, as opposite concurrent renamings would deadlock otherwise  */
+        const [ first, second ] = [ dir, to ].sort()
+        await this.locked(first, () => this.locked(second, async () => {
+            await this.scanExisting(ref, dir)
+            if (fs.existsSync(to))
+                throw new SketchBookError("conflict", `book "${name}" already exists`)
+            await fs.promises.rename(dir, to)
+            this.changed(ref, dir, 0, "remove", undefined, name)
+        }))
     }
 
     /*  set (or with null remove) the alias of a page, which is unique per book  */

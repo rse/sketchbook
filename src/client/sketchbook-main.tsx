@@ -11,7 +11,10 @@ import "@fontsource-variable/source-sans-3"
 import "./sketchbook-ui-panel.styl"
 import "./sketchbook-ui-sidebar.styl"
 import "./sketchbook-ui-editor.styl"
+import "./sketchbook-ui-dashboard.styl"
+import { parseRoute }               from "./sketchbook-api"
 import { Panel }                    from "./sketchbook-ui-panel"
+import { Dashboard }                from "./sketchbook-ui-dashboard"
 import { applyRamps, applyPalette,
     applyTheme, initialTheme }      from "./sketchbook-ui-theme"
 
@@ -32,6 +35,7 @@ applyRamps()
 applyPalette()
 applyTheme(initialTheme())
 
-/*  render the rich client  */
-createRoot(document.getElementById("root") as HTMLElement).render(<Panel />)
+/*  render the rich client: the dashboard for a route without a book, else the panel of the book  */
+createRoot(document.getElementById("root") as HTMLElement).render(
+    parseRoute(window.location.hash).dashboard ? <Dashboard /> : <Panel />)
 

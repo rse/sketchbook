@@ -7,17 +7,19 @@
 import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
 import type { Page, PageFormat, Info,
-    Change }                           from "../common/sketchbook-common"
+    Change, BookEntry }                from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
-    and an all-digit page designation is a page number, otherwise a page alias  */
+    an all-digit page designation is a page number, otherwise a page alias, and a route without
+    shelf, book, and page (but optionally with a ticket) is the one of the dashboard  */
 export interface Route {
-    shelf:   string
-    book:    string
-    page?:   number
-    alias?:  string
-    ticket?: string
+    shelf:     string
+    book:      string
+    page?:     number
+    alias?:    string
+    ticket?:   string
+    dashboard: boolean
 }
 
 /*  decode a segment of the location hash, keeping a malformed one verbatim  */
@@ -38,7 +40,8 @@ export const parseRoute = (hash: string): Route => {
         shelf: segments[0] || DEFAULT_SHELF,
         book:  segments[1] || DEFAULT_BOOK,
         ...(/^\d+$/.test(page) ? { page: Number(page) } : { alias: page }),
-        ticket: segments[3] || undefined
+        ticket:    segments[3] || undefined,
+        dashboard: segments.slice(0, 3).every((segment) => segment === "")
     }
 }
 
@@ -104,6 +107,18 @@ export class Api {
         return this.request(method, path, body)
     }
 
+    /*  access the API for another book (after the same ticket redemption)  */
+    of (shelf: string, book: string): Api {
+        const api = new Api({ shelf, book, dashboard: false })
+        api.ready = this.ready
+        return api
+    }
+
+    /*  list all books of all shelves, the most recently modified first  */
+    async catalog (): Promise<BookEntry[]> {
+        return (await this.call("GET", "books")).json() as Promise<BookEntry[]>
+    }
+
     /*  open the book, creating it with its initial page if it is missing or empty  */
     async open (): Promise<Page[]> {
         return (await this.call("POST", this.book)).json() as Promise<Page[]>
@@ -154,6 +169,11 @@ export class Api {
         await this.call("DELETE", this.book)
     }
 
+    /*  rename the book within its shelf  */
+    async renameBook (name: string): Promise<void> {
+        await this.call("PATCH", this.book, { book: name })
+    }
+
     /*  rename and/or move a page  */
     async patch (page: number, body: { alias?: string | null, page?: number }): Promise<Page> {
         return (await this.call("PATCH", `${this.book}/${page}`, body)).json() as Promise<Page>
@@ -165,9 +185,9 @@ export class Api {
         return ticket ?? undefined
     }
 
-    /*  subscribe to the changes of the book, once the ticket is redeemed, re-connecting on
-        connection loss, but not on a rejection by the access guard (where the session cookie
-        authenticates the WebSocket, as it carries no headers)  */
+    /*  subscribe to the changes of the book (or, on the dashboard, of all books), once the ticket
+        is redeemed, re-connecting on connection loss, but not on a rejection by the access guard
+        (where the session cookie authenticates the WebSocket, as it carries no headers)  */
     events (onChange: (change: Change) => void, onConnect: () => void): () => void {
         let ws     = null as WebSocket | null
         let closed = false
@@ -178,7 +198,8 @@ export class Api {
             url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
             const socket = new WebSocket(url)
             socket.onopen = () => {
-                socket.send(JSON.stringify({ shelf: this.route.shelf, book: this.route.book }))
+                socket.send(JSON.stringify(this.route.dashboard ? { all: true } :
+                    { shelf: this.route.shelf, book: this.route.book }))
                 onConnect()
             }
             socket.onmessage = (ev: MessageEvent<string>) => {

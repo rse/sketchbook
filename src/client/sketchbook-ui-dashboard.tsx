@@ -1,0 +1,241 @@
+/*
+**  SketchBook - Easy Concept Sketching
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import { useEffect, useMemo, useRef, useState }  from "react"
+import { flushSync }                             from "react-dom"
+import type { ReactElement }                     from "react"
+
+import { clientHash }                            from "../common/sketchbook-common"
+import type { BookEntry }                        from "../common/sketchbook-common"
+import { Api, parseRoute }                       from "./sketchbook-api"
+import { ConfirmDialog }                         from "./sketchbook-ui-panel"
+import { initialTheme }                          from "./sketchbook-ui-theme"
+import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
+import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
+
+/*  the shelf kinds of the tabs  */
+const KINDS = [ "temp", "user", "project" ] as const
+type Kind = typeof KINDS[number]
+
+/*  the storage key of the last chosen tab, and its storage, if the browser grants access to it  */
+const TAB_KEY = "sketchbook-tab"
+const storage = ((): Storage | null => {
+    try {
+        return window.localStorage
+    }
+    catch {
+        return null
+    }
+})()
+
+/*  determine the initial tab: the last chosen one, or else the one of the temporary shelves  */
+const initialTab = (): Kind =>
+    KINDS.find((kind) => kind === storage?.getItem(TAB_KEY)) ?? "temp"
+
+/*  the URL of the preview of a book (the rendering of its first page), changing with its modification  */
+const previewUrl = (entry: BookEntry): string =>
+    `api/${encodeURIComponent(entry.shelf)}/${encodeURIComponent(entry.book)}/1.png?v=${entry.modified}`
+
+/*  open the editor of a book at its first page (through a reload on the changed route)  */
+const openBook = (shelf: string, book: string): void => {
+    window.location.hash = clientHash(shelf, book, "1")
+}
+
+/*  the dashboard of the rich client: the tabs of the shelf kinds, each with the tiles of the books
+    on its shelves (the most recently modified first, kept current by the change events of all
+    books), which open their book in the editor by a click, are renamed in place, and removed,
+    plus the add tab, creating and opening a new book on the shelf of the kind for the caller  */
+export const Dashboard = (): ReactElement => {
+    const route = useMemo(() => parseRoute(window.location.hash), [])
+    const api   = useMemo(() => new Api(route), [ route ])
+
+    const [ books,   setBooks   ] = useState<BookEntry[]>([])
+    const [ tab,     setTab     ] = useState<Kind>(initialTab)
+    const [ version, setVersion ] = useState("")
+    const [ error,   setError   ] = useState("")
+    const [ editing, setEditing ] = useState<string | null>(null)
+    const [ removal, setRemoval ] = useState<BookEntry | null>(null)
+    const [ name,    setName    ] = useState("")
+    const [ theme ]                = useState(initialTheme)
+
+    /*  the input field of the name of a book during its in-place editing, and whether
+        the books are listed or, after that, have to be listed again  */
+    const nameInput = useRef<HTMLInputElement | null>(null)
+    const listing   = useRef(false)
+    const relisting = useRef(false)
+
+    /*  run an action, reporting its failure  */
+    const run = (action: () => Promise<void>): void => {
+        action().then(() => { setError("") }).catch((err: unknown) => {
+            setError(err instanceof Error ? err.message : String(err))
+        })
+    }
+
+    /*  list the books, coalescing the changes during a listing into one subsequent listing  */
+    const relist = async (): Promise<void> => {
+        if (listing.current) {
+            relisting.current = true
+            return
+        }
+        listing.current = true
+        try {
+            setBooks(await api.catalog())
+        }
+        finally {
+            listing.current = false
+            if (relisting.current) {
+                relisting.current = false
+                run(relist)
+            }
+        }
+    }
+
+    /*  list the books, subscribe to the changes of all books, and reload on a changed route  */
+    useEffect(() => {
+        run(async () => {
+            await relist()
+            setVersion((await api.info()).version)
+        })
+        const unsubscribe = api.events(() => { run(relist) }, () => { run(relist) })
+        const onRoute = (): void => { window.location.reload() }
+        window.addEventListener("hashchange", onRoute)
+        return () => {
+            unsubscribe()
+            window.removeEventListener("hashchange", onRoute)
+        }
+    }, [])
+
+    /*  select a tab, remembering it  */
+    const select = (kind: Kind): void => {
+        storage?.setItem(TAB_KEY, kind)
+        setTab(kind)
+    }
+
+    /*  start the in-place editing of the name of a book, rendering and focusing its input field
+        synchronously within the tap or click, as touch devices (especially iOS) show their
+        on-screen keyboard only for a focus within a user gesture  */
+    const editName = (key: string): void => {
+        flushSync(() => { setEditing(key) })
+        nameInput.current?.focus()
+    }
+
+    /*  rename a book (unless its name is empty or unchanged)  */
+    const rename = async (entry: BookEntry, to: string): Promise<void> => {
+        if (to === "" || to === entry.book)
+            return
+        await api.of(entry.shelf, entry.book).renameBook(to)
+        await relist()
+    }
+
+    /*  remove a book (after its confirmation)  */
+    const remove = async (entry: BookEntry): Promise<void> => {
+        setRemoval(null)
+        await api.of(entry.shelf, entry.book).removeBook()
+        await relist()
+    }
+
+    /*  create a new book on the shelf of the current tab (opening an existing one) and open it  */
+    const create = async (): Promise<void> => {
+        const book = name.trim()
+        if (book === "")
+            return
+        await api.of(tab, book).open()
+        openBook(tab, book)
+    }
+
+    /*  render the header (logo and tabs), the tiles of the books of the current tab,
+        the add tab, the footer, and the confirmation of a removal  */
+    const shown = books.filter((entry) => entry.kind === tab)
+    return (
+        <div className="dashboard">
+            <div className="dashboard-header">
+                <img className="brand" src={theme === "dark" ? logoDark : logoLight} alt="SketchBook" />
+                <div className="shelf-tabs">
+                    {KINDS.map((kind) => (
+                        <button key={kind} className={kind === tab ? "current" : ""} onClick={() => { select(kind) }}>
+                            {kind} <span className="count">({books.filter((entry) => entry.kind === kind).length})</span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {error !== "" && <div className="dashboard-error">ERROR: {error}</div>}
+            <div className="book-tiles">
+                {shown.map((entry) => {
+                    const key = `${entry.shelf}/${entry.book}`
+                    return (
+                        <div key={key} className="book-tile" onClick={() => { openBook(entry.shelf, entry.book) }}>
+                            <img src={previewUrl(entry)} alt={`book ${entry.book}`} loading="lazy" draggable={false} />
+                            {editing === key ? (
+                                <div className="label">
+                                    <input
+                                        ref={nameInput}
+                                        className="name"
+                                        defaultValue={entry.book}
+                                        placeholder="book"
+                                        onClick={(ev) => { ev.stopPropagation() }}
+                                        onKeyDown={(ev) => {
+                                            if (ev.key === "Enter")
+                                                ev.currentTarget.blur()
+                                            else if (ev.key === "Escape") {
+                                                ev.currentTarget.value = entry.book
+                                                ev.currentTarget.blur()
+                                            }
+                                        }}
+                                        onBlur={(ev) => {
+                                            const to = ev.currentTarget.value.trim()
+                                            setEditing(null)
+                                            run(() => rename(entry, to))
+                                        }}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="label">
+                                    {entry.book}
+                                    {entry.label !== "" && <span className="hint"> · {entry.label}</span>}
+                                </div>
+                            )}
+                            <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
+                                <button title="rename book" onClick={() => { editName(key) }}>✎</button>
+                                <button title="remove book" onClick={() => { setRemoval(entry) }}>✕</button>
+                            </div>
+                        </div>
+                    )
+                })}
+                <div className="book-add">
+                    <input
+                        value={name}
+                        placeholder="new book"
+                        onChange={(ev) => { setName(ev.currentTarget.value) }}
+                        onKeyDown={(ev) => {
+                            if (ev.key === "Enter")
+                                run(create)
+                        }}
+                    />
+                    <button title="create and open book" onClick={() => { run(create) }}>+</button>
+                </div>
+            </div>
+            <div className="dashboard-footer">
+                <b>SketchBook</b> {version}<br />
+                Copyright &copy; 2026 Dr. Ralf S. Engelschall<br />
+                Licensed under Apache-2.0
+            </div>
+
+            {/*  the confirmation of the removal of a book  */}
+            {removal !== null && (
+                <ConfirmDialog
+                    theme={theme}
+                    title="Remove book"
+                    onCancel={() => { setRemoval(null) }}
+                    onConfirm={() => { run(() => remove(removal)) }}
+                >
+                    This will irreversibly remove the book &quot;{removal.book}&quot; with all its pages.
+                    Are you sure?
+                </ConfirmDialog>
+            )}
+        </div>
+    )
+}
+

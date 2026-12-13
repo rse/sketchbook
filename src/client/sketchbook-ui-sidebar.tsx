@@ -95,7 +95,13 @@ export const Sidebar = (props: {
     /*  render the logo, the info, the tiles, the add tab, and the footer  */
     return (
         <div className="sidebar">
-            <img className="logo" src={props.theme === "dark" ? logoDark : logoLight} alt="SketchBook" />
+            <img
+                className="logo"
+                src={props.theme === "dark" ? logoDark : logoLight}
+                alt="SketchBook"
+                title="open dashboard"
+                onClick={() => { window.location.hash = "#/" }}
+            />
             <div className="info">
                 <div className="book">
                     <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
