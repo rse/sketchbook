@@ -62,7 +62,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cmd-open.ts`: the opening of a book in the rich client for the `open`
         command (`SketchbookCmdOpen.open()`), creating it through `/api` of a local (started on
-        demand) or remote service
+        demand) or remote service, and finally warning about a newer version
 
     -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the `mcp` command
         (`SketchbookCmdMcp.serve()`), which starts the service detached on demand, and for a remote

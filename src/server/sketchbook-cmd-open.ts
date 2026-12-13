@@ -10,6 +10,7 @@ import type { Command }                                 from "commander"
 
 import { SketchbookCmdService, serviceUrl,
     addrOption, portOption }                            from "./sketchbook-cmd-service.js"
+import { SketchbookCmdVersion }                         from "./sketchbook-cmd-version.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
 import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
@@ -29,8 +30,8 @@ export interface OpenOptions {
 
 /*  the open command of SketchBook  */
 export class SketchbookCmdOpen {
-    /*  register the CLI command "open" (within a fresh session,
-        bound to the project directory of the working directory)  */
+    /*  register the CLI command "open" (within a fresh session, bound to the project
+        directory of the working directory, warning about a newer version)  */
     static register (command: Command): void {
         command
             .argument("[uri]", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
@@ -47,6 +48,9 @@ export class SketchbookCmdOpen {
                     writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (reference)")}\n` +
                         `SketchBook: URL ▶ ${chalk.blue(link)}${chalk.dim(" (editor, direct)")}\n` +
                         (tunnel !== null ? `SketchBook: URL ▶ ${chalk.blue(tunnel)}${chalk.dim(" (editor, tunnel)")}\n` : "")))
+
+                /*  warn about a newer version (from the cached background check), as this is the regular command  */
+                await SketchbookCmdVersion.version()
             })
     }
 

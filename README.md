@@ -113,7 +113,8 @@ The `open` command opens the book `<sketchbook-uri>` (default shelf:
 like the `mcp` command (starting it on the fly), prints the canonical sketchbook URI
 (`SketchBook: URI ▶ <uri>`) and the rich client URL (`SketchBook: URL ▶ <url>`), plus, while
 the service has an established tunnel, the rich client URL through it in a second `URL` line,
-and opens the first URL in the default browser unless `--no-open` is given.
+and opens the first URL in the default browser unless `--no-open` is given. Like the `version`
+command, it finally warns about a newer version, as known from the cached background check.
 
 ```bash
 $ sketchbook version [-c|--[no-]check]
