@@ -44,9 +44,9 @@ export class SketchbookCmdOpen {
             .option("--no-open", "do not open the rich client in the default browser")
             .action(async (uri: string | undefined, opts: OpenOptions) => {
                 await SketchbookCmdOpen.open(uri, opts, (canonical, link, tunnel) =>
-                    writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}\n` +
-                        `SketchBook: URL ▶ ${chalk.blue(link)}\n` +
-                        (tunnel !== null ? `SketchBook: URL ▶ ${chalk.blue(tunnel)}\n` : "")))
+                    writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (reference)")}\n` +
+                        `SketchBook: URL ▶ ${chalk.blue(link)}${chalk.dim(" (editor, direct)")}\n` +
+                        (tunnel !== null ? `SketchBook: URL ▶ ${chalk.blue(tunnel)}${chalk.dim(" (editor, tunnel)")}\n` : "")))
             })
     }
 

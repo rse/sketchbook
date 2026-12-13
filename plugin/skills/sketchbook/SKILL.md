@@ -58,9 +58,9 @@ Procedure
     where the second URL line is shown only if the `tunnel` field exists:
 
     <template>
-    **SketchBook**: URI ▶ <uri/>
-    **SketchBook**: URL ▶ <url/>
-    **SketchBook**: URL ▶ <tunnel/>
+    **SketchBook**: URI ▶ <uri/> (*reference*)
+    **SketchBook**: URL ▶ <url/> (*editor, direct*)
+    **SketchBook**: URL ▶ <tunnel/> (*editor, tunnel*)
     </template>
 
 3.  Read the watch file `index.watch.json` (the copy of <index/>) with the `Read` tool,

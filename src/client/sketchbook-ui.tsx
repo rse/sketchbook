@@ -668,7 +668,7 @@ export const App = () => {
                 </div>
                 <div className="footer">
                     <b>SketchBook</b> {info?.version ?? ""}<br />
-                    Copyright &copy; Dr. Ralf S. Engelschall<br />
+                    Copyright &copy; 2026 Dr. Ralf S. Engelschall<br />
                     Licensed under Apache-2.0
                 </div>
             </div>

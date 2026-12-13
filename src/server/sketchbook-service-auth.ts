@@ -37,13 +37,15 @@ export class ServiceAuth {
         this.cookie       = `sketchbook-${port}`
     }
 
-    /*  mint a ticket (after dropping the expired ones)  */
+    /*  mint a ticket "X-<id>" of 16 random upper-case letters and digits, as the ids of the
+        temporary and project shelves (after dropping the expired ones)  */
     ticket (): string {
         const now = Date.now()
         for (const [ ticket, expires ] of this.tickets)
             if (expires <= now)
                 this.tickets.delete(ticket)
-        const ticket = crypto.randomBytes(18).toString("base64url")
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        const ticket   = "X-" + Array.from({ length: 16 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("")
         this.tickets.set(ticket, now + TICKET_TTL)
         return ticket
     }

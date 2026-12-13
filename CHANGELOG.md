@@ -36,6 +36,17 @@ ChangeLog
     Adds `sketchbook tunnel`, a pipenet tunnel server requiring a token on the tunnel
     registration and accepting only the tunnel connections of the registrant (secret tunnel id).
 
+-   IMPROVEMENT [code]: Labeled Output of Open Command and Skill
+    Marks the URI and URLs of `sketchbook open` and `/sketchbook` with a dimmed or italic
+    `(reference)`, `(editor, direct)`, and `(editor, tunnel)`.
+
+-   IMPROVEMENT [code]: Shelf-Like Tickets in Rich Client URLs
+    Mints the tickets of the rich client URLs as `X-<id>` of 16 upper-case letters and digits,
+    like the ids of the shelves `T-<id>` and `P-<id>`, instead of Base64.
+
+-   IMPROVEMENT [code]: Unbroken Copyright Line in Panel Footer
+    Adds the year 2026 to the copyright of the panel footer and reduces its font size to 10px.
+
 -   IMPROVEMENT [code]: Error Messages in Boxes
     Shows error messages of the rich client in a box with white text on red (`#cc3333`),
     with a darker red and a slightly dimmed white in the dark theme.

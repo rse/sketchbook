@@ -363,12 +363,14 @@ html, body, #root
         color:          var(--c-error-text)
 
 /*  the footer with the version, copyright, and license, at the bottom of the panel, below the
-    scrolling tiles, with the bottom distance of the Excalidraw controls  */
+    scrolling tiles, with the bottom distance of the Excalidraw controls, and small enough
+    to keep the copyright line unbroken  */
 .footer
     flex:           0 0 auto
     padding:        8px var(--pad) 16px var(--pad)
     text-align:     center
-    font-size:      12px
+    white-space:    nowrap
+    font-size:      10px
     line-height:    1.4
     color:          var(--c-text-soft)
 
