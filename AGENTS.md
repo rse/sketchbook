@@ -119,9 +119,9 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
-    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (logo, info, tiles, add tab), the canvas
-        (autosave, live preview in the tile, and the QR-Code and theme toggles at its top
-        right), and the floating overlay of the QR-Code
+    -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (logo, info, tiles, add tab, footer),
+        the canvas (autosave, live preview in the tile, and the QR-Code and theme toggles at its
+        top right), the floating overlay of the QR-Code, and the confirmation of a page removal
     -   `src/client/sketchbook-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its
         complement), exposed as CSS variables `--color-<ramp>-{1..32}` and as the

@@ -41,6 +41,7 @@ export interface Change {
 
 /*  the information about the service for the rich client  */
 export interface Info {
+    version:    string
     projectDir: string | null
     publicUrl:  string
     loopback:   boolean

@@ -187,7 +187,7 @@ html, body, #root
     --pad:          12px
     position:       relative
     z-index:        1
-    flex:           0 0 180px
+    flex:           0 0 198px
     display:        flex
     flex-direction: column
     background:     var(--c-panel)
@@ -345,6 +345,16 @@ html, body, #root
     .error
         margin-top:     8px
         color:          var(--c-error)
+
+/*  the footer with the version, copyright, and license, at the bottom of the panel, below the
+    scrolling tiles, with the bottom distance of the Excalidraw controls  */
+.footer
+    flex:           0 0 auto
+    padding:        8px var(--pad) 16px var(--pad)
+    text-align:     center
+    font-size:      10px
+    line-height:    1.4
+    color:          var(--c-text-soft)
 
 /*  the QR-Code of the book, in a centered floating overlay above the dimmed screen
     (closed by a click anywhere), scaled up without blurring its modules  */

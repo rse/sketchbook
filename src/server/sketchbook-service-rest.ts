@@ -78,7 +78,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             const { project } = sessionOf(request)
             const url  = ctx.publicUrl()
             const host = new URL(url).hostname
-            return { projectDir: project ?? ctx.projectDir, publicUrl: url,
+            return { version: sketchbook.version(), projectDir: project ?? ctx.projectDir, publicUrl: url,
                 loopback: /^127\./.test(host) || host === "[::1]" || host === "localhost" } satisfies Info
         })
     })

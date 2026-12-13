@@ -506,6 +506,11 @@ export const App = () => {
                     ))}
                     <button className="add" title="add page" onClick={() => { run(add) }}>+</button>
                 </div>
+                <div className="footer">
+                    <b>SketchBook</b> {info?.version ?? ""}<br />
+                    Copyright &copy; Dr. Ralf S. Engelschall<br />
+                    Licensed under Apache-2.0
+                </div>
             </div>
             <div className="canvas">
                 {scene !== null && (
