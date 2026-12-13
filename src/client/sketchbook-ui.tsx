@@ -5,7 +5,7 @@
 */
 
 import { useEffect, useMemo, useRef, useState }  from "react"
-import type { DragEvent }                        from "react"
+import type { CSSProperties, DragEvent }         from "react"
 import { Excalidraw, MainMenu, exportToBlob,
     hashElementsVersion, serializeAsJSON }       from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
@@ -94,6 +94,7 @@ export const App = () => {
     const [ dragged, setDragged ] = useState<number | null>(null)
     const [ target,  setTarget  ] = useState<number | null>(null)
     const [ editing, setEditing ] = useState<number | null>(null)
+    const [ removal, setRemoval ] = useState<Page | null>(null)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -261,10 +262,9 @@ export const App = () => {
         show(page, await api.scene(page))
     }
 
-    /*  remove a page and select its successor (or else its predecessor)  */
+    /*  remove a page (after its confirmation) and select its successor (or else its predecessor)  */
     const remove = async (page: number): Promise<void> => {
-        if (!window.confirm(`Remove page ${page}?`))
-            return
+        setRemoval(null)
         await save()
         local.current++
         await api.remove(page)
@@ -434,14 +434,15 @@ export const App = () => {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [ theme ])
 
-    /*  render the panel, the canvas, and the overlay of the QR-Code  */
+    /*  render the panel, the canvas, the overlay of the QR-Code, and the removal confirmation  */
     return (
         <div className="app">
             <div className="panel">
+                <img className="logo" src={theme === "dark" ? logoDark : logoLight} alt="SketchBook" />
                 <div className="info">
                     <div className="book">
-                        <div className="shelf">&lt;{shelfKind(route.shelf)}&gt;</div>
-                        {route.book}
+                        <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(route.shelf)}</div>
+                        <span className="prefix">Book:</span> {route.book}
                     </div>
                     {error !== "" && <div className="error">ERROR: {error}</div>}
                 </div>
@@ -497,7 +498,7 @@ export const App = () => {
                                 <button
                                     title="remove"
                                     disabled={pages.length === 1}
-                                    onClick={() => { run(() => remove(p.page)) }}
+                                    onClick={() => { setRemoval(p) }}
                                 >✕
                                 </button>
                             </div>
@@ -505,7 +506,6 @@ export const App = () => {
                     ))}
                     <button className="add" title="add page" onClick={() => { run(add) }}>+</button>
                 </div>
-                <img className="logo" src={theme === "dark" ? logoDark : logoLight} alt="SketchBook" />
             </div>
             <div className="canvas">
                 {scene !== null && (
@@ -562,6 +562,58 @@ export const App = () => {
                                 so the QR-Code is unreachable from other devices
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/*  the confirmation of the removal of a page, in the markup of the confirmation dialogs
+                of Excalidraw (like the one clearing the canvas), so it is styled like them, closed by
+                the Escape key (not passed to Excalidraw) or a click outside of it  */}
+            {removal !== null && (
+                <div className={`excalidraw excalidraw-modal-container${theme === "dark" ? " theme--dark" : ""}`}>
+                    <div
+                        className="Modal Dialog confirm-dialog"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="remove-dialog-title"
+                        onKeyDown={(ev) => {
+                            if (ev.key === "Escape") {
+                                ev.nativeEvent.stopImmediatePropagation()
+                                ev.stopPropagation()
+                                setRemoval(null)
+                            }
+                        }}
+                    >
+                        <div className="Modal__background" onClick={() => { setRemoval(null) }}></div>
+                        <div className="Modal__content" style={{ "--max-width": "550px" } as CSSProperties} tabIndex={0}>
+                            <div className="Island">
+                                <h2 id="remove-dialog-title" className="Dialog__title">
+                                    <span className="Dialog__titleContent">Remove page</span>
+                                </h2>
+                                <p>
+                                    This will remove page {removal.page}
+                                    {removal.alias !== undefined ? ` (${removal.alias})` : ""}.
+                                    Are you sure?
+                                </p>
+                                <div className="confirm-dialog-buttons">
+                                    <button
+                                        className="Dialog__action-button"
+                                        type="button"
+                                        onClick={() => { setRemoval(null) }}
+                                    >
+                                        <div>Cancel</div>
+                                    </button>
+                                    <button
+                                        className="Dialog__action-button Dialog__action-button--danger"
+                                        type="button"
+                                        autoFocus={true}
+                                        onClick={() => { run(() => remove(removal.page)) }}
+                                    >
+                                        <div>Confirm</div>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
