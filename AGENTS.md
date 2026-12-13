@@ -1,191 +1,217 @@
 
 ## About
 
-**SketchBook - Easy Concept Sketching** is the opinionated tooling of *Dr.
-Ralf S. Engelschall* for *easy sketching your concepts* -- through an
-API class `SketchBook`, a CLI `sketchbook <cmd>`, and an MCP service
-`sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are
-based entirely on the API. Its subject are Excalidraw *sketchbooks*: books
-of pages, addressed by URIs `sk:[//<shelf>][/<book>][#<page>|#<alias>]`
-(rich client: `#/<shelf>/<book>/<page-or-alias>/<ticket>`),
-stored as `<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.json`,
-sketched by humans in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`,
-change events on the WebSocket `/api/events`), and seen by agents through the MCP tool
-`sketchbook_open` and the plugin skill `/sketchbook` (which reads `index.json` and the PNG files).
-A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`),
-or a project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in
-`~/.sketchbook/projects.json`), where the keywords `temp` and `project` resolve to the ones of
-the caller's session and its project directory (header `Sketchbook-Project`, unless pinned
-by `--project-dir`). The CLI command `open` opens a book in the browser.
-The MCP tools are served over HTTP by the backing service `sketchbook
-service start` (which detaches, unless `--foreground`/`-f`, also
-serves the web, i.e., the rich client, and is
-controlled by `sketchbook service {stop,restart,status}` through its PID file
-`~/.sketchbook/service-<port>.pid`), and `sketchbook
-mcp` bridges them to stdio, starting the service detached on the fly
-and passing through `--addr`/`-a` and `--port`/`-p` (or `SKETCHBOOK_ADDR`
-and `SKETCHBOOK_PORT`, in all commands). With `--tunnel`/`-T`
-(and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`, `--tunnel-header`/`-H`,
-`--tunnel-token`), the service exposes
-itself externally through a pipenet tunnel (default server `pipenet.dev`),
-where `sketchbook tunnel` serves an own pipenet tunnel server requiring a token on the tunnel
-registration (`--token`/`-k`, or `SKETCHBOOK_TUNNEL_TOKEN`).
-With `--service`/`-s <url>`, `sketchbook mcp` bridges to a remote service
-instead, and `--token`/`-k` (or `SKETCHBOOK_TOKEN`) authenticates on `/mcp`.
-Every command takes default options from `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`,
-and all `SKETCHBOOK_*` variables can be set in `~/.sketchbook/.env` (dotenvx).
-The service serves HTTPS with `--tls-cert`/`-C` and `--tls-key`/`-K`,
-or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
-`--letsencrypt-domain`/`-D`) on a public IP address.
+**SketchBook - Easy Concept Sketching** is the opinionated tooling of *Dr. Ralf S. Engelschall* for
+*easy sketching your concepts* -- through an API class `SketchBook`, a CLI `sketchbook <cmd>`, and
+an MCP service `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are based entirely
+on the API. Its subject are Excalidraw *sketchbooks*: books of pages, addressed by URIs
+`sk:[//<shelf>][/<book>][#<page>|#<alias>]` (rich client:
+`#/<shelf>/<book>/<page-or-alias>/<ticket>`), stored as
+`<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png}` plus `index.json`, sketched by humans in a
+React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`, change events on the WebSocket
+`/api/events`), and seen by agents through the MCP tool `sketchbook_open` and the plugin skill
+`/sketchbook` (which reads `index.json` and the PNG files).
+
+A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`), or a
+project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
+where the keywords `temp` and `project` resolve to the ones of the caller's session and its project
+directory (header `Sketchbook-Project`, unless pinned by `--project-dir`). The CLI command `open`
+opens a book in the browser.
+
+The MCP tools are served over HTTP by the backing service `sketchbook service start` (which
+detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
+by `sketchbook service {stop,restart,status}` through its PID file
+`~/.sketchbook/service-<port>.pid`), and `sketchbook mcp` bridges them to stdio, starting the
+service detached on the fly and passing through `--addr`/`-a` and `--port`/`-p` (or
+`SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT`, in all commands).
+
+With `--tunnel`/`-T` (and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`, `--tunnel-header`/`-H`,
+`--tunnel-token`), the service exposes itself externally through a pipenet tunnel (default server
+`pipenet.dev`), where `sketchbook tunnel` serves an own pipenet tunnel server requiring a token on
+the tunnel registration (`--token`/`-k`, or `SKETCHBOOK_TUNNEL_TOKEN`). With `--service`/`-s <url>`,
+`sketchbook mcp` bridges to a remote service instead, and `--token`/`-k` (or `SKETCHBOOK_TOKEN`)
+authenticates on `/mcp`.
+
+Every command takes default options from `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`, and all `SKETCHBOOK_*`
+variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS with
+`--tls-cert`/`-C` and `--tls-key`/`-K`, or with a Let's Encrypt certificate via `--letsencrypt`/`-L`
+(and `--letsencrypt-domain`/`-D`) on a public IP address.
 
 ## Repository Layout
 
 -   `src/server/`: the TypeScript sources of the Node.js side
-    -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook`
-        (methods `version()`, `open()`, `books()`, `pages()`, `read()`, `index()`,
-        `write()`, `remove()`, `rename()`, `move()`, `watch()`) and the
-        `version` constant, taken from `Version.current()`
-    -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore`
-        behind the API facade (shelf resolution, registry of the project shelves,
-        per-book mutex, atomic writes, containment checks, `change` events)
-    -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef`
-        of the API, the sketchbook URI parser (also of the short forms) and formatter
-        (of the canonical form), and the page designation parser
-    -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper
-        over the API) with the program and the registration of its top-level
-        commands `open` (opening a book in the browser), `version`, `mcp`,
-        `service {start,stop,restart,status}`, `tunnel`, and
-        `setup {install,update,uninstall,enable,disable,status}`, where each
-        command module `sketchbook-cmd-<command>.ts` registers the arguments,
-        options, actions, and sub-commands of its command through its static
-        method `SketchbookCmd<Command>.register()`
-    -   `src/server/sketchbook-cmd-open.ts`: the opening of a book in the rich
-        client for the `open` command (`SketchbookCmdOpen.open()`), creating it through
-        `/api` of a local (started on demand) or remote service
-    -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the
-        `mcp` command (`SketchbookCmdMcp.serve()`), which starts the service
-        detached on demand, and for a remote service lets `sketchbook_open` return
-        the `index.json` of a local mirror of the book
-    -   `src/server/sketchbook-util-mirror.ts`: the local mirror `SketchbookMirror`
-        of the books of a remote service (`index.json` and page PNGs, copied
-        verbatim through `/api`, kept current through `/api/events` via `ws`)
+
+    -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
+        `open()`, `books()`, `pages()`, `read()`, `index()`, `write()`, `remove()`, `rename()`,
+        `move()`, `watch()`) and the `version` constant, taken from `Version.current()`
+
+    -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
+        (shelf resolution, registry of the project shelves, per-book mutex, atomic writes,
+        containment checks, `change` events)
+
+    -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef` of the API, the
+        sketchbook URI parser (also of the short forms) and formatter (of the canonical form), and
+        the page designation parser
+
+    -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
+        program and the registration of its top-level commands `open` (opening a book in the
+        browser), `version`, `mcp`, `service {start,stop,restart,status}`, `tunnel`, and
+        `setup {install,update,uninstall,enable,disable,status}`, where each command module
+        `sketchbook-cmd-<command>.ts` registers the arguments, options, actions, and sub-commands of
+        its command through its static method `SketchbookCmd<Command>.register()`
+
+    -   `src/server/sketchbook-cmd-open.ts`: the opening of a book in the rich client for the `open`
+        command (`SketchbookCmdOpen.open()`), creating it through `/api` of a local (started on
+        demand) or remote service
+
+    -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the `mcp` command
+        (`SketchbookCmdMcp.serve()`), which starts the service detached on demand, and for a remote
+        service lets `sketchbook_open` return the `index.json` of a local mirror of the book
+
+    -   `src/server/sketchbook-util-mirror.ts`: the local mirror `SketchbookMirror` of the books of
+        a remote service (`index.json` and page PNGs, copied verbatim through `/api`, kept current
+        through `/api/events` via `ws`)
+
     -   `src/server/sketchbook-cmd-service.ts`: the Hapi-based HTTP backing service
-        (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access
-        guard of `/mcp` and `/api` (local `Host` only, or token or session cookie), the endpoints
-        `GET /probe` (the identity probe, without token) and `/` (rich client), the
-        registration of the `/api` and `/mcp` endpoints, the idle timeout, and the
-        optional pipenet tunnel, plus its lifecycle control
-        `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
-        file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or
-        `absent`) of the `service` sub-commands, and the shared address and port
-        options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
-    -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API
-        of books and pages, thin wrapper over the API) and the WebSocket `/api/events`
-        (change events of a book), registered by `registerRest()`
-    -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless
-        Streamable HTTP), registered by `registerMcp()`, with the tool
-        `sketchbook_open` (thin wrapper over the API, plus the disabled
-        `sketchbook_read`, FIXME: to be removed)
-    -   `src/server/sketchbook-service-session.ts`: the session ids (header
-        `Sketchbook-Session`, fixed session `REMOTE`), the session determination of a
-        request (`sessionResolver()`, header `Sketchbook-Project`), and the rich client
-        URL builder
-    -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a
-        service with a token (bearer token, or on `/api` the `HttpOnly` session cookie), the
-        tickets of the rich client URLs (reusable for 10 minutes), and the endpoints
-        `POST /api/login` (redeeming a ticket for the cookie) and `POST /api/ticket`
-    -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via
-        `acme-client`) certificate issuing for the service (`acme()`), with HTTP-01
-        challenge on port 80 and caching in `~/.sketchbook/acme/`
-    -   `src/server/sketchbook-util-pipenet.ts`: the self-re-establishing pipenet
-        tunnel `PipenetTunnel` (with increasing delay on failures) exposing the
-        service externally, the throttling of the connection re-openings of pipenet
-        (patching `TunnelCluster.prototype.open`), and the default tunnel server `TUNNEL_SERVER`
-    -   `src/server/sketchbook-cmd-setup.ts`: the installation of the plugin into
-        Claude Code, Copilot CLI, or Codex CLI (through their CLIs, via `execa`),
-        from the marketplace bundled in the package, plus the update and
-        uninstallation of the CLI itself (via `npm`, with `sudo` if necessary),
-        through the static methods `SketchbookCmdSetup.{install,update,uninstall,
-        enable,disable,status}()` of the `setup` sub-commands
-    -   `src/server/sketchbook-cmd-tunnel.ts`: the own pipenet tunnel server of the
-        `tunnel` command (`SketchbookCmdTunnel.serve()`, on the `ClientManager` of
-        `pipenet/server`), requiring the token on the tunnel registration and accepting
-        on its shared tunnel port only connections with the secret tunnel id `<name>:<hmac>`
+        (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access guard of
+        `/mcp` and `/api` (local `Host` only, or token or session cookie), the endpoints
+        `GET /probe` (the identity probe, without token) and `/` (rich client), the registration of
+        the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
+        lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
+        file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
+        the `service` sub-commands, and the shared address and port options (`addrOption()`,
+        `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
+
+    -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
+        pages, thin wrapper over the API) and the WebSocket `/api/events` (change events of a book),
+        registered by `registerRest()`
+
+    -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
+        registered by `registerMcp()`, with the tool `sketchbook_open` (thin wrapper over the API,
+        plus the disabled `sketchbook_read`, FIXME: to be removed)
+
+    -   `src/server/sketchbook-service-session.ts`: the session ids (header `Sketchbook-Session`,
+        fixed session `REMOTE`), the session determination of a request (`sessionResolver()`, header
+        `Sketchbook-Project`), and the rich client URL builder
+
+    -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a service with
+        a token (bearer token, or on `/api` the `HttpOnly` session cookie), the tickets of the rich
+        client URLs (reusable for 10 minutes), and the endpoints `POST /api/login` (redeeming a
+        ticket for the cookie) and `POST /api/ticket`
+
+    -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via `acme-client`)
+        certificate issuing for the service (`acme()`), with HTTP-01 challenge on port 80 and
+        caching in `~/.sketchbook/acme/`
+
+    -   `src/server/sketchbook-util-pipenet.ts`: the self-re-establishing pipenet tunnel
+        `PipenetTunnel` (with increasing delay on failures) exposing the service externally, the
+        throttling of the connection re-openings of pipenet (patching
+        `TunnelCluster.prototype.open`), and the default tunnel server `TUNNEL_SERVER`
+
+    -   `src/server/sketchbook-cmd-setup.ts`: the installation of the plugin into Claude Code,
+        Copilot CLI, or Codex CLI (through their CLIs, via `execa`), from the marketplace bundled in
+        the package, plus the update and uninstallation of the CLI itself (via `npm`, with `sudo` if
+        necessary), through the static methods
+        `SketchbookCmdSetup.{install,update,uninstall,enable,disable,status}()` of the `setup`
+        sub-commands
+
+    -   `src/server/sketchbook-cmd-tunnel.ts`: the own pipenet tunnel server of the `tunnel` command
+        (`SketchbookCmdTunnel.serve()`, on the `ClientManager` of `pipenet/server`), requiring the
+        token on the tunnel registration and accepting on its shared tunnel port only connections
+        with the secret tunnel id `<name>:<hmac>`
+
     -   `src/server/sketchbook-cmd-version.ts`: the `version` command
         (`SketchbookCmdVersion.version()`), warning about a newer version
-    -   `src/server/sketchbook-util-cli.ts`: the shared CLI helpers: the option
-        value parsers, the token option (env `SKETCHBOOK_TOKEN`), the tunnel header and token
-        options (env `SKETCHBOOK_TUNNEL_{HEADER,TOKEN}`), and the flushing
-        writers of stdout and stderr
-    -   `src/server/sketchbook-util-env.ts`: the loading of the `SKETCHBOOK_*` variables
-        of the environment file `~/.sketchbook/.env` (`loadEnvFile()`, via `@dotenvx/dotenvx`),
-        and the injection of the default options of a command `sketchbook <xxx> [<yyy>]` from
+
+    -   `src/server/sketchbook-util-cli.ts`: the shared CLI helpers: the option value parsers, the
+        token option (env `SKETCHBOOK_TOKEN`), the tunnel header and token options (env
+        `SKETCHBOOK_TUNNEL_{HEADER,TOKEN}`), and the flushing writers of stdout and stderr
+
+    -   `src/server/sketchbook-util-env.ts`: the loading of the `SKETCHBOOK_*` variables of the
+        environment file `~/.sketchbook/.env` (`loadEnvFile()`, via `@dotenvx/dotenvx`), and the
+        injection of the default options of a command `sketchbook <xxx> [<yyy>]` from
         `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS` (`injectEnvFlags()`, split via `shell-quote`)
-    -   `src/server/sketchbook-util-log.ts`: the logger class `Log` (levels
-        `error`, `warning`, `info`, `debug`, on stderr or into a file) and the
-        shared instance `log`, used by all modules for consistent logging,
-        plus `errorMessage()`, rendering an error with its cause chain
-    -   `src/server/sketchbook-util-version.ts`: the class `Version` with
-        `current()` (from `package.json`) and `latest()` (NPM registry, via
-        `update-notifier`, cached or direct)
+
+    -   `src/server/sketchbook-util-log.ts`: the logger class `Log` (levels `error`, `warning`,
+        `info`, `debug`, on stderr or into a file) and the shared instance `log`, used by all
+        modules for consistent logging, plus `errorMessage()`, rendering an error with its cause
+        chain
+
+    -   `src/server/sketchbook-util-version.ts`: the class `Version` with `current()` (from
+        `package.json`) and `latest()` (NPM registry, via `update-notifier`, cached or direct)
+
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
-    -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
-        and the UI font "Source Sans 3" (of the sidebar and the Excalidraw UI)
-    -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level
-        component holding the sidebar and the editor (the book state, autosave, live preview
-        in the tile, change events, theme), the floating overlay of the QR-Codes (direct and
-        tunnel URL), and the confirmations of a page removal and of a canvas clearing
-    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo, info,
-        tiles with drag and drop and in-place alias editing, add tab, footer)
-    -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw
-        canvas, the QR-Code and theme toggles at its top right, the clear button at its top
-        left, the Excalidraw tweaks) and the PNG rendering `renderPng()` of a scene
-    -   `src/client/sketchbook-ui-theme.ts`: the light and dark theme (persisted in the browser)
-        and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its
-        complement), exposed as CSS variables `--color-<ramp>-{1..32}` and as the
-        Excalidraw stroke and background palettes (`window.SKETCHBOOK_PALETTE`)
-    -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api`
-        (relative URLs only)
--   `src/common/sketchbook-common.ts`: the information shared by server and client
-    (shelf keywords and ids, session ids, the rich client URL hash, page, change, and
-    info types, and the empty scene)
+
+    -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts and the UI
+        font "Source Sans 3" (of the sidebar and the Excalidraw UI)
+
+    -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
+        holding the sidebar and the editor (the book state, autosave, live preview in the tile,
+        change events, theme), the floating overlay of the QR-Codes (direct and tunnel URL), and the
+        confirmations of a page removal and of a canvas clearing
+
+    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo, info, tiles with
+        drag and drop and in-place alias editing, add tab, footer)
+
+    -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
+        the QR-Code and theme toggles at its top right, the clear button at its top left, the
+        Excalidraw tweaks) and the PNG rendering `renderPng()` of a scene
+
+    -   `src/client/sketchbook-ui-theme.ts`: the light and dark theme (persisted in the browser) and
+        the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement), exposed
+        as CSS variables `--color-<ramp>-{1..32}` and as the Excalidraw stroke and background
+        palettes (`window.SKETCHBOOK_PALETTE`)
+
+    -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api` (relative URLs only)
+
+-   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
+    and ids, session ids, the rich client URL hash, page, change, and info types, and the empty
+    scene)
+
 -   `etc/`: the build configuration
+
     -   `etc/stx.conf`: the `@rse/stx` build targets
-    -   `etc/tsconfig.json`: the TypeScript compiler configuration of
-        `src/server/` and `src/common/`
-    -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, bundling
-        it into a single JavaScript file in the flat `dst/client/`, copying the
-        current Excalidraw fonts flat into it (with their URIs flattened), and patching
-        the Excalidraw color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`
+
+    -   `etc/tsconfig.json`: the TypeScript compiler configuration of `src/server/` and
+        `src/common/`
+
+    -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, bundling it into a single
+        JavaScript file in the flat `dst/client/`, copying the current Excalidraw fonts flat into it
+        (with their URIs flattened), and patching the Excalidraw color pickers to take their
+        palettes from `window.SKETCHBOOK_PALETTE`
+
     -   `etc/eslint.mjs`: the ESLint configuration of `src/`
+
     -   `etc/version.mjs`: the version bumping of `package.json`,
-        `plugin/{.claude-plugin,.github/plugin,.codex-plugin}/plugin.json`,
-        and `web/package.json`
-    -   `etc/sketchbook-logo-{light,dark}.{svg,ai}`, `etc/sketchbook-icon.svg`: the logo
-        (for light and dark backgrounds, with its Illustrator sources) and the icon
-        (also the favicon of the rich client)
--   `plugin/`: the agent tool plugin, registering the MCP service
-    `sketchbook mcp` (`plugin/.mcp.json`) and providing the skill
-    `/sketchbook` (`plugin/skills/sketchbook/SKILL.md`), with the
-    manifests of Claude Code (`plugin/.claude-plugin/`), Copilot CLI
-    (`plugin/.github/plugin/`), and Codex CLI (`plugin/.codex-plugin/`),
-    listed by the marketplaces `.claude-plugin/marketplace.json` (Claude
-    Code and Codex CLI) and `.github/plugin/marketplace.json` (Copilot CLI),
-    which are bundled in the npm package for `sketchbook setup install`
+        `plugin/{.claude-plugin,.github/plugin,.codex-plugin}/plugin.json`, and `web/package.json`
+
+    -   `etc/sketchbook-logo-{light,dark}.{svg,ai}`, `etc/sketchbook-icon.svg`: the logo (for light
+        and dark backgrounds, with its Illustrator sources) and the icon (also the favicon of the
+        rich client)
+
+-   `plugin/`: the agent tool plugin, registering the MCP service `sketchbook mcp`
+    (`plugin/.mcp.json`) and providing the skill `/sketchbook`
+    (`plugin/skills/sketchbook/SKILL.md`), with the manifests of Claude Code
+    (`plugin/.claude-plugin/`), Copilot CLI (`plugin/.github/plugin/`), and Codex CLI
+    (`plugin/.codex-plugin/`), listed by the marketplaces `.claude-plugin/marketplace.json` (Claude
+    Code and Codex CLI) and `.github/plugin/marketplace.json` (Copilot CLI), which are bundled in
+    the npm package for `sketchbook setup install`
+
 -   `web/`: the project website (a separate project, see below)
--   `.github/workflows/static.yml`: the GitHub Actions workflow building
-    the website (`npm start build` in `web/`, with `SITE_URL` set) and
-    deploying `web/dst/` to GitHub Pages on every push to `master`
-    touching `web/`
--   `dst/`: the compiled output (`main` is `dst/server/sketchbook-api.js`,
-    `bin` `sketchbook` is `dst/server/sketchbook-cli.js`, the rich client is
-    `dst/client/`) -- never edit it; it is regenerated
+
+-   `.github/workflows/static.yml`: the GitHub Actions workflow building the website
+    (`npm start build` in `web/`, with `SITE_URL` set) and deploying `web/dst/` to GitHub Pages on
+    every push to `master` touching `web/`
+
+-   `dst/`: the compiled output (`main` is `dst/server/sketchbook-api.js`, `bin` `sketchbook` is
+    `dst/server/sketchbook-cli.js`, the rich client is `dst/client/`) -- never edit it; it is
+    regenerated
 
 ## Build System
 
-Build orchestration uses `@rse/stx`, not plain npm scripts. The only npm
-script is `npm start`, which invokes stx with `etc/stx.conf`:
+Build orchestration uses `@rse/stx`, not plain npm scripts. The only npm script is `npm start`,
+which invokes stx with `etc/stx.conf`:
 
 ```
 npm start build            # lint + build-cmd + build-client
@@ -204,13 +230,11 @@ No test target is defined.
 
 ## Website
 
-The project website under `web/` is a *separate* project with its own
-`package.json` and `node_modules/`, so it never enters the npm package of
-the tool (`files` is `dst` only). Its infrastructure is taken over from
-the SpecBook website: an Astro static site (`output: "static"`,
-`outDir: "dst"`), styled with Tailwind 4 through `@tailwindcss/vite`,
-oriented at `@rse/stx` again (`cd web && npm start <target>` with
-`web/etc/stx.conf`):
+The project website under `web/` is a *separate* project with its own `package.json` and
+`node_modules/`, so it never enters the npm package of the tool (`files` is `dst` only). Its
+infrastructure is taken over from the SpecBook website: an Astro static site (`output: "static"`,
+`outDir: "dst"`), styled with Tailwind 4 through `@tailwindcss/vite`, oriented at `@rse/stx` again
+(`cd web && npm start <target>` with `web/etc/stx.conf`):
 
 ```
 npm start build      # lint + astro build
@@ -221,38 +245,31 @@ npm start clean      # remove dst
 npm start distclean  # also remove node_modules and package-lock.json
 ```
 
-The Astro configuration (`web/etc/astro.config.mjs`) adds a sitemap and a
-`robots.txt`, and a post-build integration which strips the Vite content
-hashes off the emitted `dst/_astro/` assets and rewrites all references
-to them. The `site` URL defaults to `https://sketchbook.tools` and is
+The Astro configuration (`web/etc/astro.config.mjs`) adds a sitemap and a `robots.txt`, and a
+post-build integration which strips the Vite content hashes off the emitted `dst/_astro/` assets and
+rewrites all references to them. The `site` URL defaults to `https://sketchbook.tools` and is
 overridable through the `SITE_URL` environment variable.
 
-The sources are organized as `web/src/pages/index.astro` (the single
-page, for now just the title and the setup section),
-`web/src/layouts/BaseLayout.astro` (head, header, footer, and the
-page-level features), `web/src/components/` (`Section-*` for the page
-sections, `Widget-*` for the reusable pieces, `Modal-*` for the
-overlays, and `Feature-*` for the behavioral, markup-less scripts), and
+The sources are organized as `web/src/pages/index.astro` (the single page, for now just the title
+and the setup section), `web/src/layouts/BaseLayout.astro` (head, header, footer, and the page-level
+features), `web/src/components/` (`Section-*` for the page sections, `Widget-*` for the reusable
+pieces, `Modal-*` for the overlays, and `Feature-*` for the behavioral, markup-less scripts), and
 `web/src/data/site.ts` (the site configuration).
 
-The color theme of `web/src/styles/theme.css` is the *light* white/blue
-one of the SpecBook website. The website is deliberately *light-only*:
-there is no dark token set and no theme switcher.
+The color theme of `web/src/styles/theme.css` is the *light* white/blue one of the SpecBook website.
+The website is deliberately *light-only*: there is no dark token set and no theme switcher.
 
 ## Code Style
 
-Strict TypeScript conventions are enforced in `src/`: no semicolons
-(except inside `for`), double quotes, K&R braces, no braces around
-single-statement `if`/`while` blocks, vertically-aligned operators
-on similar consecutive lines, `/* ... */` block comments with two
-leading/trailing spaces, parens around all arrow parameters, and line
-breaks before `else`/`catch`/`finally`. Match existing formatting
-exactly when editing.
+Strict TypeScript conventions are enforced in `src/`: no semicolons (except inside `for`), double
+quotes, K&R braces, no braces around single-statement `if`/`while` blocks, vertically-aligned
+operators on similar consecutive lines, `/* ... */` block comments with two leading/trailing spaces,
+parens around all arrow parameters, and line breaks before `else`/`catch`/`finally`. Match existing
+formatting exactly when editing.
 
 ## CHANGELOG.md entries
 
-Entries to CHANGELOG.md are minimally 2 and maximally 3 lines long.
-The first line is always just the classification and the summary. The
-description then is just 1 or 2 lines. All lines have to be line-wrapped
-at column 100.
+Entries to CHANGELOG.md are minimally 2 and maximally 3 lines long. The first line is always just
+the classification and the summary. The description then is just 1 or 2 lines. All lines have to be
+line-wrapped at column 100.
 
