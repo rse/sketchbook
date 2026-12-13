@@ -38,6 +38,18 @@ together with it, and which you *arm* by reading it with the `Read` tool and
 then writing back its unchanged content with the `Write` tool, once only, as
 it stays armed afterwards. Never write `index.json` or any page file.
 
+Output
+------
+
+Your agent tool may collapse any text output *between* tool calls into a short
+summary, so the user never sees it verbatim. Hence, never output a <template/>
+before or between tool calls. Instead, collect the <template/>s of this
+procedure while calling the tools, and display them, with their placeholders
+filled in, only in the *final response* of the turn, after the last tool call,
+exactly in their given order and form, each on its own line. Do not paraphrase,
+summarize, or extend them, and output nothing else related to this SketchBook
+processing, neither before nor after them.
+
 Procedure
 ---------
 
@@ -54,8 +66,9 @@ Procedure
     `tunnel`, and `index` fields of the returned JSON text.
 
     Show the URI and the URL (as a clickable link) to the user by displaying the
-    following output <template/>, so they can sketch the page contents in the browser,
-    where the second URL line is shown only if the `tunnel` field exists:
+    following output <template/> in the final response (see *Output*), so they can
+    sketch the page contents in the browser, where the second URL line is shown
+    only if the `tunnel` field exists:
 
     <template>
     **SketchBook**: URI ▶ <uri/> (*reference*)
@@ -112,4 +125,4 @@ Procedure
     -   Remember the just read index as the new *previous state*. Do not arm the
         watch file `index.watch.json` again: arming it once in step 3 suffices.
 
-    Do not output anything else related to this SketchBook processing.
+    Display these reports in the final response of the turn (see *Output*).
