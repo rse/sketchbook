@@ -114,12 +114,12 @@ $ sketchbook version [-c|--[no-]check]
 $ sketchbook mcp [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
-    [-H|--tunnel-header <header>]
+    [-H|--tunnel-header <header>] [--tunnel-token <token>]
 
 $ sketchbook service start [-f|--[no-]foreground]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
-    [-H|--tunnel-header <header>]
+    [-H|--tunnel-header <header>] [--tunnel-token <token>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
@@ -129,7 +129,7 @@ $ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
 $ sketchbook service restart
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
-    [-H|--tunnel-header <header>]
+    [-H|--tunnel-header <header>] [--tunnel-token <token>]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
@@ -220,10 +220,11 @@ on the tunnel server `<server>` (default: `pipenet.dev`), optionally
 under the requested tunnel name `<name>`, and logs the assigned public
 URL. With `--tunnel-header` (repeatable, default: environment variable
 `SKETCHBOOK_TUNNEL_HEADER`, with one header per line), it sends the HTTP headers
-`<name>: <value>` with the tunnel registration, e.g. the token of an own tunnel server of
-`sketchbook tunnel` (`-H "Authorization: Bearer <token>"`), as pipenet itself does not
-authenticate. All endpoints except `/mcp` and `/api`, which without `--token` accept local
-requests only, are reachable through it. A failed tunnel is
+`<name>: <value>` with the tunnel registration. With `--tunnel-token` (default: environment
+variable `SKETCHBOOK_TUNNEL_TOKEN`), it sends the token of an own tunnel server of
+`sketchbook tunnel`, as `Authorization: Bearer <token>`, overriding such a given header, as
+pipenet itself does not authenticate. All endpoints except `/mcp` and `/api`, which without
+`--token` accept local requests only, are reachable through it. A failed tunnel is
 re-established automatically, and the re-opening of its dropped connections is throttled
 (spaced by a gap growing up to 10 seconds), to not flood the service.
 

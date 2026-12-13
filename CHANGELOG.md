@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   FEATURE [code]: Token of Tunnel Registration
+    Adds `--tunnel-token` (or `SKETCHBOOK_TUNNEL_TOKEN`, as of `sketchbook tunnel`) to send the
+    token of an own tunnel server as `Authorization: Bearer <token>` with the tunnel registration.
+
 -   FEATURE [code]: Own Tunnel Server
     Adds `sketchbook tunnel`, a pipenet tunnel server requiring a token on the tunnel
     registration and accepting only the tunnel connections of the registrant (secret tunnel id).

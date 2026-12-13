@@ -25,7 +25,8 @@ controlled by `sketchbook service {stop,restart,status}` through its PID file
 mcp` bridges them to stdio, starting the service detached on the fly
 and passing through `--addr`/`-a` and `--port`/`-p` (or `SKETCHBOOK_ADDR`
 and `SKETCHBOOK_PORT`, in all commands). With `--tunnel`/`-T`
-(and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`, `--tunnel-header`/`-H`), the service exposes
+(and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`, `--tunnel-header`/`-H`,
+`--tunnel-token`), the service exposes
 itself externally through a pipenet tunnel (default server `pipenet.dev`),
 where `sketchbook tunnel` serves an own pipenet tunnel server requiring a token on the tunnel
 registration (`--token`/`-k`, or `SKETCHBOOK_TUNNEL_TOKEN`).
@@ -113,8 +114,8 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/server/sketchbook-cmd-version.ts`: the `version` command
         (`SketchbookCmdVersion.version()`), warning about a newer version
     -   `src/server/sketchbook-util-cli.ts`: the shared CLI helpers: the option
-        value parsers, the token option (env `SKETCHBOOK_TOKEN`), the tunnel header option
-        (env `SKETCHBOOK_TUNNEL_HEADER`), and the flushing
+        value parsers, the token option (env `SKETCHBOOK_TOKEN`), the tunnel header and token
+        options (env `SKETCHBOOK_TUNNEL_{HEADER,TOKEN}`), and the flushing
         writers of stdout and stderr
     -   `src/server/sketchbook-util-env.ts`: the loading of the `SKETCHBOOK_*` variables
         of the environment file `~/.sketchbook/.env` (`loadEnvFile()`, via `@dotenvx/dotenvx`),
