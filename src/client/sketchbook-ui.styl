@@ -7,23 +7,20 @@
 /*  the semantic colors of the light theme, mapped onto the color ramps
     "--color-{grey,accent,signal}-{1..32}" (dark to light): a grey base (but the panel,
     the book title, and the tiles in the island color of Excalidraw, the panel with its island
-    shadow, like its toolbar and buttons, the tiles in it with a stronger one, and the book
-    title and the add tab inset), some aspects in accent color, and the current selection in
-    signal color  */
+    shadow, like its toolbar and buttons, and the boxes in it with a light grey border), some
+    aspects in accent color, and the current selection in signal color  */
 light-theme()
     --c-panel:         #ffffff
     --c-panel-border:  var(--color-grey-25)
     --c-shadow:        unquote("0 0 0.93px 0 rgba(0, 0, 0, 0.17), 0 0 3.13px 0 rgba(0, 0, 0, 0.08), 0 7px 14px 0 rgba(0, 0, 0, 0.05)")
-    --c-box-shadow:    unquote("0 0 1px 0 rgba(0, 0, 0, 0.40), 0 2px 5px 0 rgba(0, 0, 0, 0.24), 0 5px 12px 0 rgba(0, 0, 0, 0.20)")
+    --c-box-border:    var(--color-grey-28)
     --c-tile:          #ffffff
-    --c-tile-border:   transparent
     --c-button-border: var(--color-grey-26)
     --c-tile-filter:   none
     --c-tile-blend:    multiply
     --c-qr-filter:     none
     --c-text:          var(--color-grey-10)
     --c-text-soft:     var(--color-grey-17)
-    --c-inset-shadow:  unquote("inset 0 0 1px 0 rgba(0, 0, 0, 0.30), inset 0 1px 4px 0 rgba(0, 0, 0, 0.16)")
     --c-accent:        var(--color-accent-12)
     --c-accent-soft:   var(--color-accent-18)
     --c-select:        var(--color-accent-31)
@@ -41,16 +38,14 @@ dark-theme()
     --c-panel:         #232329
     --c-panel-border:  var(--color-grey-5)
     --c-shadow:        unquote("0 0 0.93px 0 rgba(0, 0, 0, 0.17), 0 0 3.13px 0 rgba(0, 0, 0, 0.08), 0 7px 14px 0 rgba(0, 0, 0, 0.05)")
-    --c-box-shadow:    unquote("0 0 1px 0 rgba(0, 0, 0, 0.75), 0 2px 5px 0 rgba(0, 0, 0, 0.55), 0 5px 12px 0 rgba(0, 0, 0, 0.45)")
+    --c-box-border:    var(--color-grey-14)
     --c-tile:          var(--color-grey-7)
-    --c-tile-border:   transparent
     --c-button-border: var(--color-grey-13)
     --c-tile-filter:   unquote("invert(93%) hue-rotate(180deg)")
     --c-tile-blend:    screen
     --c-qr-filter:     unquote("invert(100%)")
     --c-text:          var(--color-grey-27)
     --c-text-soft:     var(--color-grey-21)
-    --c-inset-shadow:  unquote("inset 0 0 1px 0 rgba(0, 0, 0, 0.60), inset 0 1px 4px 0 rgba(0, 0, 0, 0.40)")
     --c-accent:        var(--color-accent-24)
     --c-accent-soft:   var(--color-accent-20)
     --c-select:        var(--color-accent-9)
@@ -219,39 +214,19 @@ html, body, #root
     flex-direction: column
     gap:            12px
 .tile
-    --shadow:       0 0 transparent
     position:       relative
     flex:           0 0 auto
-    border:         2px solid var(--c-tile-border)
+    border:         1px solid var(--c-box-border)
     border-radius:  6px
     background:     var(--c-tile)
-    box-shadow:     var(--shadow)
     cursor:         pointer
 
-    /*  the other tiles, inset into the panel, by an overlay above the opaque rendering
-        (covering also their transparent border, so the shadow starts at their edge),
-        but on hover standing out of it like the current tile, in the colors of the selected
-        tool in the toolbar of Excalidraw (blending the paper of the rendering into them)  */
-    &:not(.current):hover
-        --shadow:       var(--c-box-shadow)
+    /*  the current tile (and any other one on hover), in the colors of the selected tool
+        in the toolbar of Excalidraw (blending the paper of the rendering into them)  */
+    &.current, &:hover
         background:     var(--c-select)
         img
             mix-blend-mode: var(--c-tile-blend)
-    &:not(.current):not(:hover)::after
-        content:        ""
-        position:       absolute
-        inset:          -2px
-        border-radius:  6px
-        box-shadow:     var(--c-inset-shadow)
-        pointer-events: none
-
-    /*  the current tile, standing out of the panel, whose thicker border grows
-        outwards, keeping the size of its content  */
-    &.current
-        --shadow:       var(--c-box-shadow)
-        border-width:   3px
-        margin:         -1px
-        border-color:   var(--c-accent)
 
     /*  the dragged tile and the drop target, marked on the side the dragged page lands on  */
     &.dragged
@@ -259,9 +234,9 @@ html, body, #root
     &.drop
         border-color:   var(--c-accent-soft)
     &.drop-before
-        box-shadow:     0 (-5px) 0 0 var(--c-accent-soft), var(--shadow)
+        box-shadow:     0 (-5px) 0 0 var(--c-accent-soft)
     &.drop-after
-        box-shadow:     0 5px 0 0 var(--c-accent-soft), var(--shadow)
+        box-shadow:     0 5px 0 0 var(--c-accent-soft)
     img
         display:        block
         width:          100%
@@ -283,7 +258,6 @@ html, body, #root
         of the selected tool in the toolbar of Excalidraw  */
     .actions
         position:       absolute
-        z-index:        1
         bottom:         4px
         right:          4px
         display:        none
@@ -305,20 +279,17 @@ html, body, #root
     &:hover .actions, &.current .actions
         display:        flex
 
-/*  the add tab, inset into the panel (with the size it had with its former border),
-    but on hover standing out of it like the tiles, in their hover color  */
+/*  the add tab, a box like the tiles, on hover in their hover color  */
 .add
     flex:           0 0 auto
-    padding:        8px
-    border:         none
+    padding:        7px
+    border:         1px solid var(--c-box-border)
     border-radius:  6px
     background:     var(--c-panel)
-    box-shadow:     var(--c-inset-shadow)
     font-size:      18px
     color:          var(--c-accent)
     cursor:         pointer
     &:hover
-        box-shadow:     var(--c-box-shadow)
         background:     var(--c-select)
 
 /*  the logo at the top of the panel, its artwork (box "3.7 3.8 248.9 56.9" in the viewBox
@@ -340,10 +311,10 @@ html, body, #root
     text-align:     center
     font-size:      12px
     .book
-        padding:        8px 8px
+        padding:        7px
+        border:         1px solid var(--c-box-border)
         border-radius:  6px
         background:     var(--c-title)
-        box-shadow:     var(--c-inset-shadow)
         overflow-wrap:  anywhere
         font-size:      19.2px
         font-weight:    bold
