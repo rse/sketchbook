@@ -35,6 +35,12 @@ applyRamps()
 applyPalette()
 applyTheme(initialTheme())
 
+/*  mark a Home Screen web app, for its opaque top strip (see stylesheet), where iOS/iPadOS
+    signals it through "navigator.standalone" only (as the client has no web app manifest)  */
+if (window.matchMedia("(display-mode: standalone)").matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true)
+    document.documentElement.dataset.standalone = "true"
+
 /*  render the rich client: the dashboard for a route without a book, else the panel of the book  */
 createRoot(document.getElementById("root") as HTMLElement).render(
     parseRoute(window.location.hash).dashboard ? <Dashboard /> : <Panel />)

@@ -78,23 +78,23 @@ html, body, #root
     font-family: var(--c-font)
 
 /*  the opaque strip at the top of a Home Screen web app (iOS/iPadOS 26+), from which the system
-    takes the color of its status bar, instead of blurring the top of the page in white  */
+    takes the color of its status bar, and which takes its blurring of the top of the page  */
 .statusbar
     display:        none
-@media (display-mode: standalone)
+:root[data-standalone]
     .statusbar
         display:        block
         position:       fixed
         top:            0
         left:           0
         right:          0
-        height:         12px
+        height:         32px
         z-index:        9999
         background:     var(--c-island)
         pointer-events: none
     #root
         box-sizing:     border-box
-        padding-top:    12px
+        padding-top:    32px
 
 /*  the panel, which takes the entire viewport, with the sidebar and the editor side by side  */
 .panel
