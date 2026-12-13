@@ -119,6 +119,7 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
 -   `src/client/`: the rich client (React plus `@excalidraw/excalidraw`, own
     `src/client/tsconfig.json` with DOM and JSX), bundled by Vite into `dst/client/`
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
+        and the UI font "Source Sans 3" (of the panel and the Excalidraw UI)
     -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (logo, info, tiles, add tab, footer),
         the canvas (autosave, live preview in the tile, and the QR-Code and theme toggles at its
         top right), the floating overlay of the QR-Code, and the confirmation of a page removal

@@ -7,6 +7,7 @@
 import { createRoot }               from "react-dom/client"
 
 import "@excalidraw/excalidraw/index.css"
+import "@fontsource-variable/source-sans-3"
 import "./sketchbook-ui.styl"
 import { App }                      from "./sketchbook-ui"
 import { applyRamps, applyPalette,
