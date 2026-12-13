@@ -5,13 +5,9 @@ ChangeLog
 0.9.2 (2026-12-13)
 ------------------
 
--   FEATURE [code, docs]: SVG and PDF Exports of Pages
-    Stores an SVG rendering per page, generates a vector PDF from it on `/api`, and lets
-    the rich client download the current page as PNG, SVG, or PDF through an export menu.
-
--   FEATURE [code, docs]: Book PDF Export and Export Command
-    Exports all pages of a book as one multi-page PDF (`/api/{shelf}/{book}.pdf`, export menu),
-    and adds `sketchbook export [-f png|svg|pdf] [-o <file>] <uri>` for pages and books.
+-   FEATURE [code, docs, infr]: SVG and PDF Exports of Pages and Books
+    Stores an SVG rendering per page, generates vector PDFs of pages and whole books on `/api`,
+    adds an export menu to the rich client, and `sketchbook export [-f png|svg|pdf] <uri>`.
 
 -   IMPROVEMENT [code]: Darker and Lighter Accent and Signal Colors
     Adds a darker and a lighter variant of the accent and signal colors to the stroke and
