@@ -38,6 +38,16 @@ declare global {
 /*  the storage key of the explicitly chosen theme  */
 const THEME_KEY = "sketchbook-theme"
 
+/*  the storage of the explicitly chosen theme, if the browser grants access to it  */
+const storage = ((): Storage | null => {
+    try {
+        return window.localStorage
+    }
+    catch {
+        return null
+    }
+})()
+
 /*  expose the ramps as the CSS variables "--color-<ramp>-{1..32}" (dark to light),
     onto which the stylesheet maps its semantic colors of each theme  */
 export const applyRamps = (): void => {
@@ -47,7 +57,7 @@ export const applyRamps = (): void => {
 
 /*  determine the theme: the explicitly chosen one, or else the one preferred by the browser  */
 export const initialTheme = (): Theme => {
-    const theme = window.localStorage.getItem(THEME_KEY)
+    const theme = storage?.getItem(THEME_KEY)
     if (theme === "light" || theme === "dark")
         return theme
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
@@ -57,7 +67,7 @@ export const initialTheme = (): Theme => {
 export const applyTheme = (theme: Theme, chosen = false): void => {
     document.documentElement.dataset.theme = theme
     if (chosen)
-        window.localStorage.setItem(THEME_KEY, theme)
+        storage?.setItem(THEME_KEY, theme)
 }
 
 /*  the color at a step (1: darkest, 32: lightest) of a ramp  */

@@ -11,6 +11,9 @@ import type Hapi                         from "@hapi/hapi"
 /*  the validity of a ticket in milliseconds  */
 const TICKET_TTL = 10 * 60 * 1000
 
+/*  the maximum number of sessions (where the oldest ones are evicted)  */
+const SESSIONS_MAX = 1000
+
 /*  the digest of a secret, for comparing it in constant time  */
 const digest = (data: string): Buffer =>
     crypto.createHash("sha256").update(data).digest()
@@ -86,6 +89,8 @@ export class ServiceAuth {
                     || crypto.timingSafeEqual(digest(ticket), this.tokenDigest)))
                     return h.response({ error: "invalid or expired ticket" }).code(401)
                 const session = crypto.randomBytes(32).toString("base64url")
+                if (this.sessions.size >= SESSIONS_MAX)
+                    this.sessions.delete(this.sessions.values().next().value ?? "")
                 this.sessions.add(session)
                 return h.response().code(204).header("Set-Cookie", `${this.cookie}=${session}; Path=/; ` +
                     `HttpOnly; SameSite=Strict${this.secure(request) ? "; Secure" : ""}`)
@@ -98,3 +103,4 @@ export class ServiceAuth {
         })
     }
 }
+

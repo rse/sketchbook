@@ -68,9 +68,8 @@ export class SketchbookCmdMcp {
     static async serve (opts: McpOptions): Promise<void> {
         const server = new StdioServerTransport()
         const local  = opts.service === "local"
-        const url    = local ? serviceUrl(opts, "/mcp") : new URL(opts.service)
-        if (!local)
-            url.pathname = `${url.pathname.replace(/\/+$/, "")}/mcp`
+        const base   = local ? serviceUrl(opts, "/") : new URL(opts.service.replace(/\/*$/, "/"))
+        const url    = new URL("mcp", base)
         const session = sessionId()
         const headers: Record<string, string> = { "Sketchbook-Session": session }
         const project = local ? projectDirOf(process.cwd()) : null
@@ -82,7 +81,7 @@ export class SketchbookCmdMcp {
 
         /*  the local mirror of the books of a remote service, as the agent cannot read the
             "index.json" and page renderings of a book on the file system of the service  */
-        const mirror = local ? null : new SketchbookMirror(new URL(opts.service.replace(/\/*$/, "/")), headers, session)
+        const mirror = local ? null : new SketchbookMirror(base, headers, session)
         const opens  = new Set<RequestId>()
 
         /*  relay a message of the service to stdio, letting the result of "sketchbook_open"
@@ -91,11 +90,11 @@ export class SketchbookCmdMcp {
             const id = isJSONRPCResultResponse(msg) || isJSONRPCErrorResponse(msg) ? msg.id : undefined
             if (mirror === null || id === undefined || !opens.delete(id) || !isJSONRPCResultResponse(msg))
                 return msg
-            const result = msg.result as CallToolResult
-            const text   = result.content[0]?.type === "text" ? result.content[0].text : null
-            if (result.isError || text === null)
-                return msg
             try {
+                const result = msg.result as CallToolResult
+                const text   = result.content[0]?.type === "text" ? result.content[0].text : null
+                if (result.isError || text === null)
+                    return msg
                 const info = JSON.parse(text) as { shelf: string, book: string, index: string }
                 info.index = await mirror.open(info.shelf, info.book)
                 return { ...msg, result: { ...result, content: [ { type: "text", text: JSON.stringify(info, null, 4) } ] } }

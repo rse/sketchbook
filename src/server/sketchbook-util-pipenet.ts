@@ -35,8 +35,11 @@ tunnelProto._getInfo = function (this: Tunnel, body: unknown): { maxConn: number
     seconds) and reset by any used or longer living one, as the tunnel server drops most used
     ones right after their request (FIXME: to be removed once pipenet backs off itself)  */
 interface Throttle {
-    pending: number, timer: ReturnType<typeof setTimeout> | null, gap: number,
-    opened: WeakMap<object, number>, dead: WeakSet<object>
+    pending: number
+    timer:   ReturnType<typeof setTimeout> | null
+    gap:     number
+    opened:  WeakMap<object, number>
+    dead:    WeakSet<object>
 }
 const throttles   = new WeakMap<TunnelCluster, Throttle>()
 const clusterOpen = TunnelCluster.prototype.open

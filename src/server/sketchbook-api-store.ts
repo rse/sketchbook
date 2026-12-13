@@ -98,14 +98,12 @@ const renameExisting = async (src: string, dst: string): Promise<void> => {
 /*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
     holding its pages as "<n>[-<alias>].{excalidraw,png}" plus their index in "index.json"  */
 export class SketchBookStore extends EventEmitter {
-    private dirs:     StoreDirs
-    private locks    = new Map<string, Promise<void>>()
-    private projects = null as Map<string, string> | null
+    private locks                                = new Map<string, Promise<void>>()
+    private projects: Map<string, string> | null = null
 
-    constructor (dirs: StoreDirs) {
+    constructor (private dirs: StoreDirs) {
         super()
         this.setMaxListeners(0)
-        this.dirs = dirs
     }
 
     /*  the file of the registry of the project shelves (their ids and project directories)  */
@@ -135,12 +133,16 @@ export class SketchBookStore extends EventEmitter {
     private async registerProject (dir: string): Promise<string> {
         const shelf = projectShelf(dir)
         return this.locked(this.registryFile, async () => {
+            /*  re-load a possibly stale registry, to keep the registrations of other processes  */
+            if (!this.registry().has(shelf))
+                this.projects = null
             const projects = this.registry()
             const known    = projects.get(shelf)
             if (known === undefined) {
-                projects.set(shelf, dir)
                 await fs.promises.mkdir(this.dirs.user, { recursive: true })
-                await writeAtomic(this.registryFile, `${JSON.stringify(Object.fromEntries(projects), null, 4)}\n`)
+                await writeAtomic(this.registryFile,
+                    `${JSON.stringify({ ...Object.fromEntries(projects), [shelf]: dir }, null, 4)}\n`)
+                projects.set(shelf, dir)
             }
             else if (known !== dir)
                 throw new SketchBookError("conflict", `project shelf "${shelf}" already used by "${known}"`)
@@ -368,7 +370,7 @@ export class SketchBookStore extends EventEmitter {
             let page = pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
             const create = page === undefined
             if (page === undefined) {
-                if (ref.page !== undefined && ref.page === pages.length + 1)
+                if (ref.page === pages.length + 1)
                     page = { page: ref.page }
                 else if (ref.page === undefined && ref.alias !== undefined)
                     page = { page: pages.length + 1, alias: ref.alias }

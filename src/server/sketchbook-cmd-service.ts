@@ -10,6 +10,7 @@ import * as path                         from "node:path"
 import type { Server as TLSServer }      from "node:tls"
 import { spawn }                         from "node:child_process"
 import { fileURLToPath }                 from "node:url"
+import { setTimeout as sleep }           from "node:timers/promises"
 
 import Hapi                              from "@hapi/hapi"
 import Inert                             from "@hapi/inert"
@@ -446,7 +447,7 @@ export class SketchbookCmdService {
         let state   = await SketchbookCmdService.status(opts)
         const until = Date.now() + 10 * 1000
         while (state === "unresponsive" && Date.now() < until) {
-            await new Promise((resolve) => setTimeout(resolve, 250))
+            await sleep(250)
             state = await SketchbookCmdService.status(opts)
         }
         if (state === "running")
@@ -507,18 +508,18 @@ export class SketchbookCmdService {
         let reason     = "failed to start within timeout"
         const deadline = Date.now() + (opts.letsencrypt ? 120 * 1000 : 5000)
         while (Date.now() < deadline) {
-            await new Promise((resolve) => setTimeout(resolve, 100))
+            await sleep(100)
             const gone = exited
             if (ready) {
                 release()
                 return true
             }
-            const state = await SketchbookCmdService.status(opts)
-            if (state === "running") {
+            const probed = await SketchbookCmdService.status(opts)
+            if (probed === "running") {
                 release()
                 return !gone
             }
-            if (state === "foreign") {
+            if (probed === "foreign") {
                 reason = `lost port ${opts.port} to a foreign service`
                 break
             }
@@ -559,7 +560,7 @@ export class SketchbookCmdService {
         /*  await the service to no longer accept, up to 5 seconds  */
         const deadline = Date.now() + 5000
         while (Date.now() < deadline) {
-            await new Promise((resolve) => setTimeout(resolve, 100))
+            await sleep(100)
             if (await SketchbookCmdService.status(opts) === "absent")
                 return true
         }

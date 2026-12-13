@@ -67,7 +67,8 @@ export class SketchbookCmdOpen {
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
-        const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}`, base), { method: "POST", headers })
+        const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}`, base),
+            { method: "POST", headers, signal: AbortSignal.timeout(30 * 1000) })
         if (!response.ok) {
             const data = await response.json().catch(() => null) as { error?: string } | null
             throw new Error(`failed to open book "${ref.book}": ${data?.error ?? `HTTP ${response.status}`}`)
@@ -78,7 +79,8 @@ export class SketchbookCmdOpen {
         /*  link the book through a ticket of the service instead of its token, as the link is shown  */
         let ticket: string | undefined
         if (opts.token) {
-            const minted = await fetch(new URL("api/ticket", base), { method: "POST", headers })
+            const minted = await fetch(new URL("api/ticket", base),
+                { method: "POST", headers, signal: AbortSignal.timeout(30 * 1000) })
             if (!minted.ok)
                 throw new Error(`failed to mint ticket: HTTP ${minted.status}`)
             ticket = ((await minted.json()) as { ticket: string | null }).ticket ?? undefined

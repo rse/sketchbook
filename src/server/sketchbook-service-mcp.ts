@@ -131,7 +131,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
 export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
     /*  handle an MCP request within its session, through a fresh transport and MCP server  */
     const handler = async (request: Hapi.Request, h: Hapi.ResponseToolkit, body?: unknown) => {
-        let context: { session: string, project?: string }
+        let context: ReturnType<SessionOf>
         try {
             context = ctx.sessionOf(request)
         }

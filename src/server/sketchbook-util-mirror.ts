@@ -127,7 +127,7 @@ export class SketchbookMirror {
             const url      = new URL(`api/${encodeURIComponent(b.shelf)}/${encodeURIComponent(b.book)}/${file}`, this.base)
             const response = await fetch(url, { headers: this.headers, signal: AbortSignal.timeout(30 * 1000) })
             if (!response.ok)
-                throw new Error(`failed to fetch "${file}" of book "${b.book}": HTTP ${response.status}`)
+                throw new Error(`failed to fetch "${file}" of book "${b.shelf}/${b.book}": HTTP ${response.status}`)
             return Buffer.from(await response.arrayBuffer())
         }
         const data   = await get("index.json")
@@ -137,9 +137,11 @@ export class SketchbookMirror {
         const known  = new Map(local.map((entry) => [ pngFile(entry), entry.hash ]))
         const wanted = new Set(remote.filter((entry) => entry.hash !== null).map((entry) => pngFile(entry)))
         await fs.promises.mkdir(b.dir, { recursive: true })
-        for (const entry of remote)
-            if (entry.hash !== null && (known.get(pngFile(entry)) !== entry.hash || !fs.existsSync(path.join(b.dir, pngFile(entry)))))
-                await writeAtomic(path.join(b.dir, pngFile(entry)), await get(pngFile(entry)))
+        for (const entry of remote) {
+            const name = pngFile(entry)
+            if (entry.hash !== null && (known.get(name) !== entry.hash || !fs.existsSync(path.join(b.dir, name))))
+                await writeAtomic(path.join(b.dir, name), await get(name))
+        }
         for (const name of await fs.promises.readdir(b.dir))
             if (name.endsWith(".png") && !wanted.has(name))
                 await fs.promises.rm(path.join(b.dir, name), { force: true })

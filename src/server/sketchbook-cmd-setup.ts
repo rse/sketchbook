@@ -245,6 +245,8 @@ const devOpt   = (description: string): Option => {
     const env = process.env.SKETCHBOOK_SETUP_DEV ?? ""
     return new Option("-d, --dev", description).default(env !== "" && env !== "0" && env.toLowerCase() !== "false")
 }
+
+/*  the target scope: the given one, or else the auto-detected one of the plugin installation  */
 const scopeOf  = async (opts: { tool: SetupTool, scope?: SetupScope }): Promise<SetupScope> =>
     opts.scope ?? await detectPluginScope(opts.tool)
 
@@ -325,10 +327,10 @@ export class SketchbookCmdSetup {
         const op   = `update${dev ? "[dev]" : ""}`
         await ensureTool("npm")
         await ensureTool(spec.cli)
-        await stopServiceQuietly(op)
         if (dev) {
             /*  the local plugin files are already current, but carry no version change
                 in the plugin manifest, so re-install the plugin to refresh its copy  */
+            await stopServiceQuietly(op)
             log.write("info", `setup: ${op}: re-building SketchBook in ${pkgdir}`)
             await run("npm", [ "install" ], { cwd: pkgdir })
             await run("npm", [ "start", "build" ], { cwd: pkgdir })
@@ -345,6 +347,7 @@ export class SketchbookCmdSetup {
                 log.write("info", `setup: ${op}: SketchBook already at latest version ${current}`)
                 return
             }
+            await stopServiceQuietly(op)
 
             /*  update the CLI (via an explicit version, as "npm update -g" never crosses a major version)  */
             log.write("info", `setup: ${op}: updating SketchBook CLI: ${current} -> ${latest}`)

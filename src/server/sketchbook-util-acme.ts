@@ -55,7 +55,7 @@ export const acme = async (addr: string, domains: string[]): Promise<Certificate
     const cacheFile = path.join(CACHE_DIR, `${addr.replaceAll(":", "_")}.json`)
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 })
     try {
-        const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { names: string[], cert: string, key: string }
+        const cached      = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { names: string[], cert: string, key: string }
         const certificate = certificateOf(cached.cert, cached.key)
         if (cached.names.join(",") === names.join(",") && Date.now() < certificate.renewAt.getTime())
             return certificate
@@ -64,7 +64,7 @@ export const acme = async (addr: string, domains: string[]): Promise<Certificate
         /*  ignore a missing or corrupt cache file, as it is replaced by a freshly issued certificate  */
     }
 
-    /*  register (or re-use) the ACME account of the cached account key  */
+    /*  register (or reuse) the ACME account of the cached account key  */
     const accountFile = path.join(CACHE_DIR, "account.pem")
     if (!fs.existsSync(accountFile))
         fs.writeFileSync(accountFile, await acmeClient.crypto.createPrivateEcdsaKey(), { mode: 0o600 })
@@ -85,7 +85,7 @@ export const acme = async (addr: string, domains: string[]): Promise<Certificate
     /*  answer the HTTP-01 challenges through a temporary listener on port 80 of the address  */
     const keyAuthorizations = new Map<string, string>()
     const responder = http.createServer((req, res) => {
-        const token = /^\/\.well-known\/acme-challenge\/([^/?]+)$/.exec(req.url ?? "")?.[1]
+        const token            = /^\/\.well-known\/acme-challenge\/([^/?]+)$/.exec(req.url ?? "")?.[1]
         const keyAuthorization = token !== undefined ? keyAuthorizations.get(token) : undefined
         if (keyAuthorization === undefined)
             res.writeHead(404).end()

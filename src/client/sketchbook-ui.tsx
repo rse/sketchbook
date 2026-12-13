@@ -109,8 +109,6 @@ const blankPng = (): Promise<Blob> => new Promise((resolve, reject) => {
     }, "image/png")
 })
 
-/*  the rich client: a panel with the info, the page tiles, and the add tab,
-    next to the Excalidraw canvas of the current page, which is saved automatically  */
 /*  a confirmation dialog, in the markup of the confirmation dialogs of Excalidraw (like the one
     clearing the canvas), so it is styled like them, closed by the Escape key (not passed to
     Excalidraw) or a click outside of it  */
@@ -161,6 +159,29 @@ const ConfirmDialog = (props: {
     </div>
 )
 
+/*  the overlay of the QR-Codes of the book (or of a warning without any), closed by a click  */
+const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement => (
+    <div className="overlay" title="close QR-Codes" onClick={props.onClose}>
+        {props.qrs.map((q) => (
+            <div className="qr-card" key={q.label}>
+                <div className="label">{q.label}</div>
+                <img className="qr" src={q.image} alt={`QR-Code of the book (${q.label})`} />
+                <div className="url">{q.url}</div>
+            </div>
+        ))}
+        {props.qrs.length === 0 && (
+            <div className="qr-card">
+                <div className="warning">
+                    WARNING: service listens on a loopback address only and has no tunnel,
+                    so the book is unreachable from other devices
+                </div>
+            </div>
+        )}
+    </div>
+)
+
+/*  the rich client: a panel with the info, the page tiles, and the add tab,
+    next to the Excalidraw canvas of the current page, which is saved automatically  */
 export const App = () => {
     const route = useMemo(() => parseRoute(window.location.hash), [])
     const api   = useMemo(() => new Api(route), [ route ])
@@ -222,19 +243,19 @@ export const App = () => {
         const urls = await Promise.all(list.map(async (p) => [ p.page, URL.createObjectURL(await api.png(p.page)) ] as const))
         setTiles((old) => {
             /*  keep only the tiles of existing pages, releasing those of pages gone meanwhile  */
-            const tiles: Record<number, string> = {}
+            const next: Record<number, string> = {}
             for (const [ page, url ] of Object.entries(old)) {
                 if (Number(page) <= pagesRef.current.length)
-                    tiles[Number(page)] = url
+                    next[Number(page)] = url
                 else
                     URL.revokeObjectURL(url)
             }
             for (const [ page, url ] of urls) {
-                if (tiles[page] !== undefined)
-                    URL.revokeObjectURL(tiles[page])
-                tiles[page] = url
+                if (next[page] !== undefined)
+                    URL.revokeObjectURL(next[page])
+                next[page] = url
             }
-            return tiles
+            return next
         })
     }
 
@@ -253,8 +274,10 @@ export const App = () => {
         lastJson.current   = json
         currentRef.current = page
         setCurrent(page)
-        setScene((old) => ({ key: (old?.key ?? 0) + 1, data: {
-            elements: data.elements ?? [], appState: data.appState ?? {}, files: data.files ?? {}, scrollToContent: true } }))
+        setScene((old) => ({
+            key:  (old?.key ?? 0) + 1,
+            data: { elements: data.elements ?? [], appState: data.appState ?? {}, files: data.files ?? {}, scrollToContent: true }
+        }))
     }
 
     /*  save the current page (scene and rendering), if a local edit is pending  */
@@ -514,10 +537,10 @@ export const App = () => {
         devices (fetched anew, as the tunnel can come and go and change its URL meanwhile),
         carrying a fresh ticket of the service instead of its token  */
     const showQrs = async (): Promise<void> => {
-        const info   = await api.info()
+        const latest = await api.info()
         const ticket = await api.ticket()
-        setInfo(info)
-        const bases = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
+        setInfo(latest)
+        const bases = [ { label: "Direct", url: latest.directUrl }, { label: "Tunnel", url: latest.tunnelUrl } ]
         setQrs(await Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
             .map(async ({ label, url }) => ({
                 label,
@@ -543,8 +566,8 @@ export const App = () => {
         as Alt alters the character on macOS), which it disables itself with the theme given  */
     useEffect(() => {
         const onKey = (ev: KeyboardEvent): void => {
-            const target = ev.target as HTMLElement | null
-            if (target !== null && (target.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(target.tagName)))
+            const el = ev.target
+            if (el instanceof HTMLElement && (el.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(el.tagName)))
                 return
             if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && ev.code === "KeyD") {
                 ev.preventDefault()
@@ -559,8 +582,8 @@ export const App = () => {
         no option to disable this tool), before it reaches Excalidraw  */
     useEffect(() => {
         const onKey = (ev: KeyboardEvent): void => {
-            const target = ev.target as HTMLElement | null
-            if (target !== null && (target.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(target.tagName)))
+            const el = ev.target
+            if (el instanceof HTMLElement && (el.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(el.tagName)))
                 return
             if (ev.key === "k" && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
                 ev.preventDefault()
@@ -571,7 +594,7 @@ export const App = () => {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [])
 
-    /*  render the panel, the canvas, the overlay of the QR-Code, and the removal confirmation  */
+    /*  render the panel, the canvas, the overlay of the QR-Codes, and the confirmations  */
     return (
         <div className="app">
             <div className="panel">
@@ -665,7 +688,12 @@ export const App = () => {
                                     <button
                                         className={qrs !== null ? "dropdown-menu-button active" : "dropdown-menu-button"}
                                         title={qrs !== null ? "hide QR-Codes" : "show QR-Codes"}
-                                        onClick={() => { if (qrs !== null) setQrs(null); else run(showQrs) }}
+                                        onClick={() => {
+                                            if (qrs !== null)
+                                                setQrs(null)
+                                            else
+                                                run(showQrs)
+                                        }}
                                     >
                                         {QR_ICON}
                                     </button>
@@ -692,7 +720,7 @@ export const App = () => {
                     <div className={`excalidraw canvas-actions${theme === "dark" ? " theme--dark" : ""}`}>
                         <button
                             className="dropdown-menu-button"
-                            title="Reset the canvas"
+                            title="clear canvas"
                             onClick={() => { setClearing(true) }}
                         >
                             {TRASH_ICON}
@@ -700,25 +728,7 @@ export const App = () => {
                     </div>
                 )}
             </div>
-            {qrs !== null && (
-                <div className="overlay" title="close QR-Codes" onClick={() => { setQrs(null) }}>
-                    {qrs.map((q) => (
-                        <div className="qr-card" key={q.label}>
-                            <div className="label">{q.label}</div>
-                            <img className="qr" src={q.image} alt={`QR-Code of the book (${q.label})`} />
-                            <div className="url">{q.url}</div>
-                        </div>
-                    ))}
-                    {qrs.length === 0 && (
-                        <div className="qr-card">
-                            <div className="warning">
-                                WARNING: service listens on a loopback address only and has no tunnel,
-                                so the book is unreachable from other devices
-                            </div>
-                        </div>
-                    )}
-                </div>
-            )}
+            {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
             {/*  the confirmations of the removal of a page and of the clearing of the canvas  */}
             {removal !== null && (

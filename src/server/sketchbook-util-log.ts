@@ -22,7 +22,7 @@ export type LogLevel = typeof levels[number]["name"]
 /*  render an error with its cause chain into a message
     (as e.g. I/O failures carry the underlying error only in the cause)  */
 export const errorMessage = (err: unknown): string => {
-    let msg = err instanceof Error ? err.message : String(err)
+    let msg   = err instanceof Error ? err.message : String(err)
     let cause = err instanceof Error ? err.cause : undefined
     while (cause instanceof Error) {
         msg  += `: ${cause.message}`

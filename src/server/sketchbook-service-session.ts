@@ -9,10 +9,10 @@ import * as path                   from "node:path"
 
 import type Hapi                   from "@hapi/hapi"
 
-import { SketchBookError }         from "./sketchbook-api-store.js"
-import type { SketchbookRef }      from "./sketchbook-api-url.js"
 import { SESSION, REMOTE_SESSION,
     clientHash }                   from "../common/sketchbook-common.js"
+import { SketchBookError }         from "./sketchbook-api-store.js"
+import type { SketchbookRef }      from "./sketchbook-api-url.js"
 
 /*  the determination of the session of a request and the project directory bound to the
     session (if any), relative to which the shelf keywords of the request are resolved  */

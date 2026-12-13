@@ -19,9 +19,19 @@ export interface Route {
     ticket?: string
 }
 
+/*  decode a segment of the location hash, keeping a malformed one verbatim  */
+const decodeSegment = (segment: string): string => {
+    try {
+        return decodeURIComponent(segment)
+    }
+    catch {
+        return segment
+    }
+}
+
 /*  parse the route from the location hash  */
 export const parseRoute = (hash: string): Route => {
-    const segments = hash.replace(/^#\/?/, "").split("/").map((segment) => decodeURIComponent(segment))
+    const segments = hash.replace(/^#\/?/, "").split("/").map((segment) => decodeSegment(segment))
     const page     = segments[2] || "1"
     return {
         shelf: segments[0] || DEFAULT_SHELF,
@@ -132,7 +142,8 @@ export class Api {
 
     /*  mint a ticket of the service for the client URLs of the QR-Codes (none without a token)  */
     async ticket (): Promise<string | undefined> {
-        return ((await (await this.call("POST", "ticket")).json()) as { ticket: string | null }).ticket ?? undefined
+        const { ticket } = await (await this.call("POST", "ticket")).json() as { ticket: string | null }
+        return ticket ?? undefined
     }
 
     /*  subscribe to the changes of the book, once the ticket is redeemed, re-connecting on

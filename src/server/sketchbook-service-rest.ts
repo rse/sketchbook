@@ -206,13 +206,15 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         },
         handler: api(async (request, h) => {
             const { initially, ws, ctx: wsCtx } = request.websocket()
-
-            /*  subscribe only while still connected, as the disconnect may have happened meanwhile  */
-            if (!initially && ws.readyState === ws.OPEN) {
+            if (!initially) {
                 const sub = (request.payload ?? {}) as { shelf?: unknown, book?: unknown }
                 if (!isShelf(sub.shelf) || typeof sub.book !== "string")
                     throw new SketchBookError("invalid", "expected { shelf, book }")
-                const ref     = { shelf: await shelfOf(request, sub.shelf), book: sub.book }
+                const ref = { shelf: await shelfOf(request, sub.shelf), book: sub.book }
+
+                /*  subscribe only while still connected, as the disconnect may have happened meanwhile  */
+                if (ws.readyState !== ws.OPEN)
+                    return h.response().code(204)
                 const unwatch = wsCtx.unwatch as (() => void) | undefined
                 unwatch?.()
                 wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op }) => {

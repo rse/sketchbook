@@ -2,8 +2,31 @@
 ChangeLog
 =========
 
-0.9.0 (2026-12-12)
+0.9.0 (2026-12-13)
 ------------------
+
+-   BUGFIX [code]: No Blank Rich Client on Malformed URL or Denied Storage
+    Keeps a malformed escape in the location hash verbatim and tolerates a denied
+    `localStorage`, as both aborted the start of the rich client.
+
+-   BUGFIX [code]: No Lost Project Shelf Registrations
+    Re-loads `projects.json` before a new registration and caches it only after its write,
+    so services on other ports or a failed write no longer drop registered project shelves.
+
+-   BUGFIX [code]: No Service Stop on No-Op Update
+    Lets `sketchbook setup update` stop the running service only on an actual update or re-build.
+
+-   BUGFIX [code]: No Leaked Book Watchers and Sessions in Service
+    Drops the change subscription of a WebSocket closed during its setup, and caps the
+    session cookies of the rich client at 1000, evicting the oldest ones.
+
+-   BUGFIX [code]: No Hanging Open Command and MCP Bridge
+    Times out the requests of `sketchbook open` after 30s, and answers a malformed result of
+    `sketchbook_open` on a remote service with an error instead of not at all.
+
+-   CLEANUP [code]: Code Quality Polishing
+    Extracts the QR-Code overlay of the rich client, fixes stale comments, shadowed names, and
+    formatting, and derives the base URL of a remote service in the MCP bridge only once.
 
 -   FEATURE [code]: Token of Tunnel Registration
     Adds `--tunnel-token` (or `SKETCHBOOK_TUNNEL_TOKEN`, as of `sketchbook tunnel`) to send the
