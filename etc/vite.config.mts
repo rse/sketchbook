@@ -75,7 +75,15 @@ export default defineConfig({
     build: {
         outDir,
         emptyOutDir:           true,
-        chunkSizeWarningLimit: 8 * 1024
+        chunkSizeWarningLimit: 16 * 1024,
+        rolldownOptions: {
+            output: {
+                /*  bundle all code into a single JavaScript file (instead of more than 100 lazily
+                    loaded chunks), where Excalidraw detects its font subsetting worker in the main
+                    chunk and falls back to subsetting fonts on the main thread  */
+                codeSplitting: false
+            }
+        }
     }
 })
 
