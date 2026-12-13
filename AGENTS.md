@@ -135,9 +135,10 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `etc/stx.conf`: the `@rse/stx` build targets
     -   `etc/tsconfig.json`: the TypeScript compiler configuration of
         `src/server/` and `src/common/`
-    -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, copying
-        the Excalidraw fonts into `dst/client/fonts/` and patching the Excalidraw
-        color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`
+    -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, bundling
+        it into a single JavaScript file in the flat `dst/client/`, copying the
+        current Excalidraw fonts flat into it (with their URIs flattened), and patching
+        the Excalidraw color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`
     -   `etc/eslint.mjs`: the ESLint configuration of `src/`
     -   `etc/version.mjs`: the version bumping of `package.json`,
         `plugin/{.claude-plugin,.github/plugin,.codex-plugin}/plugin.json`,

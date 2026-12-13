@@ -37,8 +37,11 @@ const patches = [
     }
 ]
 
-/*  bundle the rich client with relative URLs only (so it works under any path prefix),
-    self-host the Excalidraw fonts next to it (instead of loading them from the CDN),
+/*  the number of font URIs of Excalidraw flattened during a build  */
+let fontUris = 0
+
+/*  bundle the rich client with relative URLs only (so it works under any path prefix) into a
+    flat directory, self-host the Excalidraw fonts in it (instead of loading them from the CDN),
     and patch Excalidraw (see above)  */
 export default defineConfig({
     root,
@@ -63,17 +66,42 @@ export default defineConfig({
         {
             name:  "excalidraw-fonts",
             apply: "build",
+            buildStart () {
+                fontUris = 0
+            },
+            transform (code, id) {
+                /*  flatten the font URIs "./fonts/<family>/<file>" of Excalidraw into "./<file>"  */
+                if (!/[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/](?:dev|prod)[\\/].+\.js$/.test(id))
+                    return null
+                const match = /(["'`])\.\/fonts\/[\w-]+\//g
+                const found = code.match(match)?.length ?? 0
+                if (found === 0)
+                    return null
+                fontUris += found
+                return { code: code.replace(match, "$1./"), map: null }
+            },
+            buildEnd () {
+                if (fontUris === 0)
+                    this.error("excalidraw-fonts: found no font URIs")
+            },
             closeBundle () {
-                /*  copy the canvas fonts only, as the UI font "Assistant" is bundled through the CSS  */
-                fs.cpSync(fonts, path.join(outDir, "fonts"), {
-                    recursive: true,
-                    filter:    (src) => path.basename(src) !== "Assistant"
-                })
+                /*  copy the files of the canvas fonts flat next to the client, but not the UI font
+                    "Assistant" (bundled through the CSS), the fonts of old scenes only (the deprecated
+                    "Virgil" and "Cascadia"), of the server-side rendering only ("Liberation"), and the
+                    CJK fallback of "Excalifont" ("Xiaolai", as CJK text is not supported)  */
+                const skip = [ "Assistant", "Virgil", "Cascadia", "Liberation", "Xiaolai" ]
+                for (const family of fs.readdirSync(fonts)) {
+                    if (skip.includes(family))
+                        continue
+                    for (const file of fs.readdirSync(path.join(fonts, family)))
+                        fs.copyFileSync(path.join(fonts, family, file), path.join(outDir, file))
+                }
             }
         }
     ],
     build: {
         outDir,
+        assetsDir:             "",
         emptyOutDir:           true,
         chunkSizeWarningLimit: 16 * 1024,
         rolldownOptions: {
