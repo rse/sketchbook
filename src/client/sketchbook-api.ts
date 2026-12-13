@@ -84,6 +84,9 @@ export class Api {
         const response = await fetch(new URL(`api/${path}`, window.location.href), {
             method, headers, cache: "no-store", body: body !== undefined ? JSON.stringify(body) : undefined })
         if (!response.ok) {
+            if (response.status === 401)
+                throw new Error(`${path === "login" ? "invalid or expired ticket" : "invalid or expired session"}: ` +
+                    "please re-open the book through a fresh QR-Code or URL")
             const data = await response.json().catch(() => null) as { error?: string } | null
             throw new Error(data?.error ?? `HTTP ${response.status}`)
         }

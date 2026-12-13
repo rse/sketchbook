@@ -11,8 +11,8 @@ import type Hapi                         from "@hapi/hapi"
 /*  the validity of a ticket in milliseconds  */
 const TICKET_TTL = 10 * 60 * 1000
 
-/*  the maximum number of sessions (where the oldest ones are evicted)  */
-const SESSIONS_MAX = 1000
+/*  the validity of a session in seconds  */
+const SESSION_TTL = 30 * 24 * 60 * 60
 
 /*  the digest of a secret, for comparing it in constant time  */
 const digest = (data: string): Buffer =>
@@ -24,9 +24,9 @@ const digest = (data: string): Buffer =>
 export class ServiceAuth {
     private tokenDigest:  Buffer
     private bearerDigest: Buffer
+    private sessionKey:   Buffer
     private cookie:       string
-    private tickets  = new Map<string, number>()
-    private sessions = new Set<string>()
+    private tickets = new Map<string, number>()
 
     /*  create the authentication for the token of the service on a port, where the session
         cookie is named after the port (as cookies are shared across the ports of a host)
@@ -34,7 +34,14 @@ export class ServiceAuth {
     constructor (token: string, port: number, private secure: (request: Hapi.Request) => boolean) {
         this.tokenDigest  = digest(token)
         this.bearerDigest = digest(`Bearer ${token}`)
+        this.sessionKey   = crypto.createHmac("sha256", token).update("sketchbook-session").digest()
         this.cookie       = `sketchbook-${port}`
+    }
+
+    /*  sign the data of a session with a key derived from the token, so sessions need no
+        state and survive restarts of the service (while its token stays the same)  */
+    private sign (data: string): Buffer {
+        return crypto.createHmac("sha256", this.sessionKey).update(data).digest()
     }
 
     /*  mint a ticket "X-<id>" of 16 random upper-case letters and digits, as the ids of the
@@ -66,7 +73,12 @@ export class ServiceAuth {
             return false
         const cookie = ((request.headers.cookie as string | undefined) ?? "").split(/;\s*/)
             .find((pair) => pair.startsWith(`${this.cookie}=`))?.slice(this.cookie.length + 1)
-        return cookie !== undefined && this.sessions.has(cookie)
+        const match  = /^(\d+\.[A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(cookie ?? "")
+        if (match === null || Number(match[1].split(".")[0]) * 1000 <= Date.now())
+            return false
+        const mac      = Buffer.from(match[2], "base64url")
+        const expected = this.sign(match[1])
+        return mac.length === expected.length && crypto.timingSafeEqual(mac, expected)
     }
 
     /*  check whether a request is authenticated (by the session cookie on "/api" only)  */
@@ -90,12 +102,10 @@ export class ServiceAuth {
                 if (!((expires !== undefined && expires > Date.now())
                     || crypto.timingSafeEqual(digest(ticket), this.tokenDigest)))
                     return h.response({ error: "invalid or expired ticket" }).code(401)
-                const session = crypto.randomBytes(32).toString("base64url")
-                if (this.sessions.size >= SESSIONS_MAX)
-                    this.sessions.delete(this.sessions.values().next().value ?? "")
-                this.sessions.add(session)
+                const data    = `${Math.floor(Date.now() / 1000) + SESSION_TTL}.${crypto.randomBytes(16).toString("base64url")}`
+                const session = `${data}.${this.sign(data).toString("base64url")}`
                 return h.response().code(204).header("Set-Cookie", `${this.cookie}=${session}; Path=/; ` +
-                    `HttpOnly; SameSite=Strict${this.secure(request) ? "; Secure" : ""}`)
+                    `Max-Age=${SESSION_TTL}; HttpOnly; SameSite=Strict${this.secure(request) ? "; Secure" : ""}`)
             }
         })
         server.route({

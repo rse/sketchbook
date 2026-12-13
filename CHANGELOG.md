@@ -21,6 +21,10 @@ ChangeLog
     Adds a darker and a lighter variant of the accent and signal colors to the stroke and
     background palettes of the Excalidraw color pickers.
 
+-   BUGFIX [code, docs]: Lost Rich Client Sessions on Service Restarts
+    Signs the session cookie statelessly with the token and keeps it 30 days to survive restarts,
+    and asks for a fresh QR-Code or URL on a rejected ticket or session instead of "invalid token".
+
 -   BUGFIX [code]: Lost Local Edits in Rich Client
     Keeps a local edit or page switch made while a foreign change is fetched, and saves a pending
     edit before reloading on a changed route, instead of silently discarding it.

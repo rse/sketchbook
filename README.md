@@ -211,6 +211,9 @@ instead, reusable for 10 minutes, which the rich client redeems at `POST /api/lo
 `HttpOnly` session cookie on `/api` (also authenticating the WebSocket `/api/events`), and removes
 from its URL. A new ticket can be requested at `POST /api/ticket`.
 
+The session cookie is valid for 30 days. It is signed with a key derived from the token, so it
+survives restarts of the service, and is invalidated only by changing the token.
+
 With `--tls-cert` and `--tls-key`, the service listens for HTTPS instead of HTTP.
 
 With `--letsencrypt`, the service instead listens for HTTPS with a

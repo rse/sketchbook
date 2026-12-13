@@ -103,7 +103,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `Sketchbook-Project`), and the rich client URL builder
 
     -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a service with
-        a token (bearer token, or on `/api` the `HttpOnly` session cookie), the tickets of the rich
+        a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an
+        HMAC of the token, valid for 30 days, and hence surviving restarts), the tickets of the rich
         client URLs (reusable for 10 minutes), and the endpoints `POST /api/login` (redeeming a
         ticket for the cookie) and `POST /api/ticket`
 
