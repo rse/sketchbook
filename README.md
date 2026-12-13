@@ -354,6 +354,8 @@ A route without shelf, book, and page (the base URL itself, `#////<ticket>`, or 
 with the preview tiles of the books of all shelves of that kind, the most recently modified first
 and kept current live. A tile opens its book in the editor, and is renamed or removed by its
 actions, while the add tab creates and opens a new book. The sidebar logo leads back to it.
+Like the editor, it offers at its top right the toggles of the QR-Codes (here of the dashboard)
+and of the theme.
 
 The CRUD API takes an explicit shelf id or a shelf keyword as `{shelf}`, where the keywords are
 resolved relative to the session of the header `Sketchbook-Session` (default: `REMOTE`) and the

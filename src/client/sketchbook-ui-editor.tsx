@@ -73,23 +73,24 @@ const pressureStore = {
     }
 }
 
-/*  the icons of the pressure, QR-Code, and theme toggles (at the top right of the canvas)  */
+/*  the icons of the pressure, QR-Code, and theme toggles (at the top right of the canvas,
+    the latter two also at the top right of the dashboard)  */
 const PRESSURE_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
         <path d="M3 19c4-1 6-5 9-9s6-6 9-6c-2 1-4 3-7 7s-6 8-11 8z" />
     </svg>
 )
-const QR_ICON = (
+export const QR_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
         <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-4zm-4 4h2v4h-2zm4 0h2v2h-2zm2 2h2v2h-2z" />
     </svg>
 )
-const SUN_ICON = (
+export const SUN_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
         <path d="M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z" />
     </svg>
 )
-const MOON_ICON = (
+export const MOON_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
     </svg>

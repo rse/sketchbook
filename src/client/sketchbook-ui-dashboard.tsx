@@ -9,10 +9,13 @@ import { flushSync }                             from "react-dom"
 import type { ReactElement }                     from "react"
 
 import { clientHash }                            from "../common/sketchbook-common"
-import type { BookEntry }                        from "../common/sketchbook-common"
+import type { BookEntry, Info }                  from "../common/sketchbook-common"
 import { Api, parseRoute }                       from "./sketchbook-api"
-import { ConfirmDialog }                         from "./sketchbook-ui-panel"
-import { initialTheme }                          from "./sketchbook-ui-theme"
+import { ConfirmDialog, QrOverlay, qrCodes }     from "./sketchbook-ui-panel"
+import type { QrCode }                           from "./sketchbook-ui-panel"
+import { QR_ICON, SUN_ICON, MOON_ICON }          from "./sketchbook-ui-editor"
+import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
+import type { Theme }                            from "./sketchbook-ui-theme"
 import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
 import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
 
@@ -59,7 +62,9 @@ export const Dashboard = (): ReactElement => {
     const [ editing, setEditing ] = useState<string | null>(null)
     const [ removal, setRemoval ] = useState<BookEntry | null>(null)
     const [ name,    setName    ] = useState("")
-    const [ theme ]                = useState(initialTheme)
+    const [ info,    setInfo    ] = useState<Info | null>(null)
+    const [ qrs,     setQrs     ] = useState<QrCode[] | null>(null)
+    const [ theme,   setTheme   ] = useState<Theme>(initialTheme)
 
     /*  the input field of the name of a book during its in-place editing, and whether
         the books are listed or, after that, have to be listed again  */
@@ -97,7 +102,9 @@ export const Dashboard = (): ReactElement => {
     useEffect(() => {
         run(async () => {
             await relist()
-            setVersion((await api.info()).version)
+            const latest = await api.info()
+            setInfo(latest)
+            setVersion(latest.version)
         })
         const unsubscribe = api.events(() => { run(relist) }, () => { run(relist) })
         const onRoute = (): void => { window.location.reload() }
@@ -107,6 +114,32 @@ export const Dashboard = (): ReactElement => {
             window.removeEventListener("hashchange", onRoute)
         }
     }, [])
+
+    /*  show the QR-Codes of the dashboard  */
+    const showQrs = async (): Promise<void> => {
+        const { info: latest, qrs: codes } = await qrCodes(api, route)
+        setInfo(latest)
+        setQrs(codes)
+    }
+
+    /*  close the overlay of the QR-Codes also by the Escape key  */
+    useEffect(() => {
+        if (qrs === null)
+            return
+        const onKey = (ev: KeyboardEvent): void => {
+            if (ev.key === "Escape")
+                setQrs(null)
+        }
+        window.addEventListener("keydown", onKey, true)
+        return () => { window.removeEventListener("keydown", onKey, true) }
+    }, [ qrs ])
+
+    /*  switch between the light and the dark theme  */
+    const toggleTheme = (): void => {
+        const next = theme === "dark" ? "light" : "dark"
+        applyTheme(next, true)
+        setTheme(next)
+    }
 
     /*  select a tab, remembering it  */
     const select = (kind: Kind): void => {
@@ -146,8 +179,9 @@ export const Dashboard = (): ReactElement => {
         openBook(tab, book)
     }
 
-    /*  render the header (logo and tabs), the tiles of the books of the current tab,
-        the add tab, the footer, and the confirmation of a removal  */
+    /*  render the header (logo, tabs, and the QR-Code and theme toggles), the tiles of the books
+        of the current tab, the add tab, the footer, the overlay of the QR-Codes, and the
+        confirmation of a removal  */
     const shown = books.filter((entry) => entry.kind === tab)
     return (
         <div className="dashboard">
@@ -156,9 +190,31 @@ export const Dashboard = (): ReactElement => {
                 <div className="shelf-tabs">
                     {KINDS.map((kind) => (
                         <button key={kind} className={kind === tab ? "current" : ""} onClick={() => { select(kind) }}>
-                            {kind} <span className="count">({books.filter((entry) => entry.kind === kind).length})</span>
+                            {kind} <span className="count">{books.filter((entry) => entry.kind === kind).length}</span>
                         </button>
                     ))}
+                </div>
+                <div className="toggles">
+                    {info !== null && (
+                        <button
+                            className={qrs !== null ? "active" : ""}
+                            title={qrs !== null ? "hide QR-Codes" : "show QR-Codes"}
+                            onClick={() => {
+                                if (qrs !== null)
+                                    setQrs(null)
+                                else
+                                    run(showQrs)
+                            }}
+                        >
+                            {QR_ICON}
+                        </button>
+                    )}
+                    <button
+                        title={theme === "dark" ? "switch to light theme" : "switch to dark theme"}
+                        onClick={toggleTheme}
+                    >
+                        {theme === "dark" ? SUN_ICON : MOON_ICON}
+                    </button>
                 </div>
             </div>
             {error !== "" && <div className="dashboard-error">ERROR: {error}</div>}
@@ -207,7 +263,7 @@ export const Dashboard = (): ReactElement => {
                 <div className="book-add">
                     <input
                         value={name}
-                        placeholder="new book"
+                        placeholder="enter new book name..."
                         onChange={(ev) => { setName(ev.currentTarget.value) }}
                         onKeyDown={(ev) => {
                             if (ev.key === "Enter")
@@ -222,6 +278,8 @@ export const Dashboard = (): ReactElement => {
                 Copyright &copy; 2026 Dr. Ralf S. Engelschall<br />
                 Licensed under Apache-2.0
             </div>
+
+            {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
             {/*  the confirmation of the removal of a book  */}
             {removal !== null && (

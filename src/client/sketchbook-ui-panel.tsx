@@ -19,6 +19,7 @@ import QRCode                                    from "qrcode"
 import { EMPTY_SCENE, BLANK_SVG, clientHash }    from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
+import type { Route }                            from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-ui-theme"
 import type { Theme }                            from "./sketchbook-ui-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
@@ -35,11 +36,29 @@ const PREVIEW_SIZE = 400
 /*  the minimum interval in milliseconds between the starts of two local previews  */
 const PREVIEW_INTERVAL = 300
 
-/*  a QR-Code of the book: the label and the base URL of its way to the service, and its image  */
-interface QrCode {
+/*  a QR-Code of the book (or dashboard): the label and the base URL of its way to the service,
+    and its image  */
+export interface QrCode {
     label: string
     url:   string
     image: string
+}
+
+/*  generate the QR-Codes of the route, one per base URL the service currently provides for other
+    devices (fetched anew, as the tunnel can come and go and change its URL meanwhile),
+    carrying a fresh ticket of the service instead of its token (shared with the dashboard)  */
+export const qrCodes = async (api: Api, route: Route): Promise<{ info: Info, qrs: QrCode[] }> => {
+    const info   = await api.info()
+    const ticket = await api.ticket()
+    const bases  = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
+    const qrs    = await Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
+        .map(async ({ label, url }) => ({
+            label,
+            url:   url.replace(/\/$/, ""),
+            image: await QRCode.toDataURL(routeUrl(url, route, ticket),
+                { margin: 1, color: { dark: "#000000ff", light: "#00000000" } })
+        })))
+    return { info, qrs }
 }
 
 /*  a confirmation dialog, in the markup of the confirmation dialogs of Excalidraw (like the one
@@ -92,13 +111,14 @@ export const ConfirmDialog = (props: {
     </div>
 )
 
-/*  the overlay of the QR-Codes of the book (or of a warning without any), closed by a click  */
-const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement => (
+/*  the overlay of the QR-Codes of the book or dashboard (or of a warning without any),
+    closed by a click (shared with the dashboard)  */
+export const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement => (
     <div className="overlay" title="close QR-Codes" onClick={props.onClose}>
         {props.qrs.map((q) => (
             <div className="qr-card" key={q.label}>
                 <div className="label">{q.label}</div>
-                <img className="qr" src={q.image} alt={`QR-Code of the book (${q.label})`} />
+                <img className="qr" src={q.image} alt={`QR-Code (${q.label})`} />
                 <div className="url">{q.url}</div>
             </div>
         ))}
@@ -106,7 +126,7 @@ const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement 
             <div className="qr-card">
                 <div className="warning">
                     WARNING: service listens on a loopback address only and has no tunnel,
-                    so the book is unreachable from other devices
+                    so it is unreachable from other devices
                 </div>
             </div>
         )}
@@ -518,21 +538,11 @@ export const Panel = (): ReactElement => {
         }
     }, [])
 
-    /*  show the QR-Codes of the book, one per base URL the service currently provides for other
-        devices (fetched anew, as the tunnel can come and go and change its URL meanwhile),
-        carrying a fresh ticket of the service instead of its token  */
+    /*  show the QR-Codes of the book  */
     const showQrs = async (): Promise<void> => {
-        const latest = await api.info()
-        const ticket = await api.ticket()
+        const { info: latest, qrs: codes } = await qrCodes(api, route)
         setInfo(latest)
-        const bases = [ { label: "Direct", url: latest.directUrl }, { label: "Tunnel", url: latest.tunnelUrl } ]
-        setQrs(await Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
-            .map(async ({ label, url }) => ({
-                label,
-                url:   url.replace(/\/$/, ""),
-                image: await QRCode.toDataURL(routeUrl(url, route, ticket),
-                    { margin: 1, color: { dark: "#000000ff", light: "#00000000" } })
-            }))))
+        setQrs(codes)
     }
 
     /*  close the overlay of the QR-Codes also by the Escape key  */

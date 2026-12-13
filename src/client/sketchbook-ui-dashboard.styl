@@ -17,7 +17,7 @@
     button, input
         font-family: inherit
 
-/*  the header with the logo and the tabs of the shelf kinds, the current tab (and any other one
+/*  the header with the logo, the tabs of the shelf kinds, and the toggles, the current tab (and any other one
     on hover, on devices with a real hover only) in the colors of the selected tool in the
     toolbar of Excalidraw, with the island shadow of Excalidraw cast onto the tiles  */
 .dashboard-header
@@ -53,8 +53,43 @@
             color:          var(--c-accent)
             cursor:         pointer
             .count
+                display:        inline-block
+                min-width:      10px
+                margin-left:    4px
+                padding:        0 5px
+                border:         1px solid var(--c-box-border)
+                border-radius:  4px
+                font-size:      12px
                 font-weight:    normal
+                line-height:    16px
+                color:          var(--c-text)
+                text-align:     center
             &.current
+                background:     var(--c-select)
+                color:          var(--c-select-text)
+                .count
+                    border-color:   var(--c-accent-soft)
+            @media (hover: hover)
+                &:hover
+                    background:     var(--c-select)
+                    .count
+                        border-color:   var(--c-accent-soft)
+
+    /*  the QR-Code and theme toggles at the right end, as boxes like the tabs,
+        the active one (and any one on hover) in the colors of the current tab  */
+    .toggles
+        display:        flex
+        gap:            8px
+        margin-left:    auto
+        button
+            display:        flex
+            padding:        7px
+            border:         1px solid var(--c-box-border)
+            border-radius:  6px
+            background:     var(--c-island)
+            color:          var(--c-accent)
+            cursor:         pointer
+            &.active
                 background:     var(--c-select)
                 color:          var(--c-select-text)
             @media (hover: hover)
@@ -118,6 +153,9 @@
             padding:        0 2px
             font:           inherit
             color:          inherit
+            &:focus
+                background:     var(--c-focus)
+                color:          var(--c-select-text)
 
     /*  the actions of a tile, as plain buttons with a slight border, always shown on touch
         devices, and else on hover only  */
@@ -161,6 +199,9 @@
         background:     var(--c-island)
         font-size:      13px
         color:          var(--c-text)
+        &:focus
+            background:     var(--c-focus)
+            color:          var(--c-select-text)
     button
         padding:        2px
         border:         1px solid var(--c-box-border)

@@ -21,9 +21,13 @@ ChangeLog
     Adds `sketchbook_read`, returning page renderings (and scenes) for clients without file access,
     like the PowerPoint Claude Plugin, used by `/sketchbook` only if the files are unreadable.
 
+-   IMPROVEMENT [code, docs]: QR-Code and Theme Toggles on Dashboard
+    Adds the QR-Code toggle (of the dashboard URL) and the theme toggle to the top right of the
+    dashboard, like the ones of the editor.
+
 -   IMPROVEMENT [code]: Accent Color for Focus and Hover in Rich Client
-    Marks the focused and hovered buttons of Excalidraw with a border in the accent color (blue),
-    instead of the signal color (brown), but the own canvas buttons, like Excalidraw, with none.
+    Marks focused/hovered Excalidraw buttons with an accent (blue) instead of signal (brown) border,
+    but own canvas buttons with none, and focused input fields with a mid-blue background.
 
 -   IMPROVEMENT [code]: Thinnest Stroke Width by Default
     Starts all tools of the rich client with the thinnest stroke width (instead of the "bold" one

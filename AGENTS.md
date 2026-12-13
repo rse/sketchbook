@@ -174,12 +174,14 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-dashboard.{tsx,styl}`: the dashboard `Dashboard` at the base URL
         (tabs `temp`, `user`, and `project` with the live preview tiles of all books of all their
-        shelves, newest first, opening, renaming, and removing books, and the add tab creating one)
+        shelves, newest first, opening, renaming, and removing books, the add tab creating one, and
+        the QR-Code and theme toggles at its top right)
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
         change events, theme, page and book export as download), the floating overlay of the
-        QR-Codes (direct and tunnel URL), the confirmations of a page removal and of a canvas
+        QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared with the dashboard),
+        the confirmations of a page removal and of a canvas
         clearing, and the notice of a book removed by another client (offering its re-creation)
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo leading to the

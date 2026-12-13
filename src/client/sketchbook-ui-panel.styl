@@ -8,7 +8,8 @@
     "--color-{grey,accent,signal}-{1..32}" (dark to light): a grey base (but the sidebar,
     the book title, and the tiles in the island color of Excalidraw, the sidebar with its island
     shadow, like its toolbar and buttons, and the boxes in it with a light grey border), some
-    aspects in accent color (also the current selection and the focus), and a signal color  */
+    aspects in accent color (also the current selection, the focus, and the background of
+    a focused input field), and a signal color  */
 light-theme()
     --c-island:        #ffffff
     --c-island-border: var(--color-grey-25)
@@ -25,6 +26,7 @@ light-theme()
     --c-accent-soft:   var(--color-accent-18)
     --c-select:        var(--color-accent-31)
     --c-select-text:   var(--color-accent-6)
+    --c-focus:         unquote("color-mix(in srgb, var(--color-accent-32) 50%, #ffffff)")
     --c-title:         var(--c-island)
     --c-title-text:    var(--c-accent)
     --c-signal:        var(--color-signal-24)
@@ -51,6 +53,7 @@ dark-theme()
     --c-accent-soft:   var(--color-accent-20)
     --c-select:        var(--color-accent-9)
     --c-select-text:   var(--color-accent-31)
+    --c-focus:         var(--color-accent-7)
     --c-title:         var(--c-island)
     --c-title-text:    var(--c-accent)
     --c-signal:        var(--color-signal-20)

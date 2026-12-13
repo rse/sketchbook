@@ -48,10 +48,11 @@ export const parseRoute = (hash: string): Route => {
     }
 }
 
-/*  build the client URL of the book of the route (at its first page) below a base URL,
-    carrying an optional ticket of the service  */
+/*  build the client URL of the book of the route (at its first page), or of the dashboard,
+    below a base URL, carrying an optional ticket of the service  */
 export const routeUrl = (base: string, route: Route, ticket?: string): string =>
-    base + clientHash(route.shelf, route.book, "1", ticket)
+    base + (!route.dashboard ? clientHash(route.shelf, route.book, "1", ticket) :
+        ticket !== undefined ? clientHash("", "", "", ticket) : "")
 
 /*  determine the kind of a shelf ("temp", "project", or "user") from its explicit id or keyword  */
 export const shelfKind = (shelf: string): string =>
