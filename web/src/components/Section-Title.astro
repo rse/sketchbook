@@ -55,18 +55,18 @@ const badges = [
         aria-hidden="true"
     ></div>
 
-    <div class="mx-auto flex min-h-[88vh] max-w-4xl flex-col items-center justify-center px-6 pt-[6rem] pb-0 text-center">
+    <div class="mx-auto flex max-w-4xl flex-col items-center px-6 pt-[6rem] pb-0 text-center">
         <div class="hero-stagger flex flex-col items-center">
             {/*  SketchBook logo and annotation (with room above it for the annotation,
                  as the latter is positioned absolutely and hence takes no space itself)  */}
-            <div class="relative mt-16">
+            <div class="relative mt-24">
                 <span
                     class="pointer-events-none absolute text-left bottom-full -left-8 mb-6 w-56 -rotate-2 leading-[1.10] text-accent"
                     style="font-family: 'TypoPRO Kalam', cursive; font-size: 22px; letter-spacing: -0.03em;">
                     From a founder of the<br/>
                     Apache Software Foundation...
                 </span>
-                <LogoSketchBook class="mb-4 h-auto w-72 sm:w-96 md:w-[30rem]"/>
+                <LogoSketchBook class="mb-4 h-auto w-[14.4rem] sm:w-[19.2rem] md:w-96"/>
             </div>
 
             {/* title (only for screen readers and search engines, as the logo shows it visually) */}
@@ -74,7 +74,7 @@ const badges = [
 
             {/* quotes — swipeable carousel, auto-rotating, with pagination */}
             <Swiper
-                class="hero-quotes mt-6 w-full max-w-xl"
+                class="hero-quotes mt-2 w-full max-w-xl"
                 options={{
                     direction:      "vertical",
                     allowTouchMove: false,
@@ -95,7 +95,7 @@ const badges = [
             </Swiper>
 
             {/* GitHub and NPM badges */}
-            <div class="link-plain relative z-40 mt-6 flex min-h-[28px] flex-wrap items-center justify-center gap-2">
+            <div class="link-plain relative z-40 mt-6 flex min-h-[28px] flex-wrap items-center justify-center gap-x-2 gap-y-1">
                 {badges.map((badge, i) => (
                     <>
                         <a href={badge.href} class="inline-flex overflow-hidden rounded-md">
@@ -106,7 +106,7 @@ const badges = [
                     </>
                 ))}
                 <span class="group relative inline-flex">
-                    <Annotation fade class="left-1/2 translate-x-0">
+                    <Annotation fade class="left-1/2 -translate-x-8">
                         If you like SketchBook,<br/>
                         please support it<br/>
                         by giving a star!<br/>
@@ -119,41 +119,36 @@ const badges = [
             </div>
 
             {/* sub-title, flowing through two columns on wider viewports */}
-            <div class="mt-10 w-full text-sm sm:text-base leading-snug text-foreground-secondary md:columns-2 md:gap-10">
+            <div class="mt-6 w-full text-foreground-secondary md:columns-2 md:gap-10">
                 <p class="sb-justify">
-                    <b>SketchBook - Easy Concept Sketching</b> is the opinionated{" "}
-                    <a href="https://github.com/rse/sketchbook/blob/master/LICENSE.txt">Open Source</a>{" "}
-                    tooling of renowned and prolific author <a href="https://engelschall.com">Dr. Ralf S. Engelschall</a>{" "}
-                    for <b>easy sketching your concepts</b>.
+                    <b>SketchBook</b> is a handy tool of renowned and prolific author{" "}
+                    <a href="https://engelschall.com">Dr. Ralf S. Engelschall</a>{" "}
+                    for <b>easy sketching your concepts and ideas</b> for use in an <b>AI agent</b> session.
                 </p>
 
                 <p class="sb-indent-p sb-justify">
-                    It turns a <b>sketchbook</b> into a shared whiteboard between you and your{" "}
-                    <b>AI coding agent</b>: you sketch your ideas, architectures, and flows as pages in an{" "}
-                    <a href="https://excalidraw.com">Excalidraw</a>-based rich client in the browser,
-                    and the agent <b>sees every page</b> as a rendered image &mdash; always up-to-date,
-                    without any copy &amp; paste of screenshots.
+                    SketchBook provides an ordered set of <b>sketchbook pages</b> between you and your
+                    AI agent: you sketch on the pages in an{" "}
+                    <a href="https://excalidraw.com">Excalidraw</a>-based user interface in the browser,
+                    and the AI agent <b>sees every page</b> as a rendered image &mdash; always up-to-date,
+                    without any copy &amp; paste of screenshots. The pages are saved <b>automatically</b>{" "}
+                    while you sketch, all browsers on the same book stay <b>in sync</b>, and a{" "}
+                    <b>QR-Code</b> can bring a book onto your touch device for advanced sketching with a
+                    pencil. All books live on <b>shelves</b>: temporary per agent session, persistent per
+                    project, or persistent per user.
                 </p>
 
                 <p class="sb-indent-p sb-justify">
-                    The pages are saved <b>automatically</b> while you sketch, all browsers on the same book
-                    stay <b>in sync</b>, and a <b>QR-Code</b> brings a book onto your tablet for sketching
-                    with a pen. A book lives on a <b>shelf</b>: temporary per agent session, persistent
-                    per project (right next to your sources in Git), or persistent per user.
-                </p>
-
-                <p class="sb-indent-p sb-justify">
-                    It ships with a <b>CLI</b>, a TypeScript <b>API</b>, and a{" "}
+                    SketchBook ships with a Command-Line Interface (<b>CLI</b>), a TypeScript Application
+                    Programming Interface (<b>API</b>), and a{" "}
                     <a href="https://modelcontextprotocol.io">Model-Context-Protocol (MCP)</a>{" "}
                     interface &mdash; so humans, programs, and AI agents all reach the same functionality.
-                </p>
-
-                <p class="sb-indent-p sb-justify">
-                    A single <code>sketchbook setup install</code> plugs it into <b>Claude Code</b>,{" "}
-                    <b>GitHub Copilot CLI</b>, or <b>OpenAI Codex CLI</b>, where the skill{" "}
-                    <code>/sketchbook</code> opens a book and keeps its sketches in the context of the agent.
-                    Through a tunnel and a token, even remote agents (like the PowerPoint Claude plugin)
-                    can join.
+                    SketchBook plugs into <b>Claude Code</b>, <b>GitHub Copilot CLI</b>, or{" "}
+                    <b>OpenAI Codex CLI</b> as a skill and MCP server based plugin, where the skill command{" "}
+                    <code>/sketchbook open</code> opens a sketchbook and keeps its pages in the context of
+                    the agent, while <code>/sketchbook export</code>, <code>/sketchbook import</code>, and{" "}
+                    <code>/sketchbook convert</code> exchange pages with SVG, PNG, and PDF files. Through a
+                    tunnel and a token, even remote agents (like the <b>Claude</b> plugin for <b>PowerPoint</b>) can join.
                 </p>
             </div>
         </div>

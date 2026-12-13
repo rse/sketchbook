@@ -46,7 +46,7 @@ Copilot CLI*, or *OpenAI Codex CLI* as a skill and MCP server based plugin, wher
 `/sketchbook open` opens a sketchbook and keeps its pages in the context of the agent, while
 `/sketchbook export`, `/sketchbook import`, and `/sketchbook convert` exchange pages with SVG,
 PNG, and PDF files. Through a tunnel
-and a token, even remote agents (like the *PowerPoint* *Claude* plugin) can join.
+and a token, even remote agents (like the *Claude* plugin for *PowerPoint*) can join.
 
 Sketchbooks
 -----------
