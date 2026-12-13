@@ -96,14 +96,14 @@ Procedure
         Report the re-reading to the user by displaying the following output <template/>:
 
         <template>
-        **SketchBook**: URI ▶ <uri/> (*re-synchronized*)
+        **SketchBook**: URI ▶ <uri/> ▷ *re-synchronized*
         </template>
 
     -   Read every page <n/>'s PNG file which is newly listed with the `Read`
         tool. Report this with the following output template:
 
         <template>
-        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *added*
+        **SketchBook**: URI ▶ <uri/>, page <n/> ▷ *added*
         </template>
 
     -   Read every page <n/>' PNG file whose `hash` differs from the previous
@@ -111,7 +111,7 @@ Procedure
         is outdated. Report this with the following output template:
 
         <template>
-        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *updated*
+        **SketchBook**: URI ▶ <uri/>, page <n/> ▷ *updated*
         </template>
 
     -   Drop every page <n/>'s PNG file which is no longer listed from your
@@ -119,7 +119,7 @@ Procedure
         following output template:
 
         <template>
-        **SketchBook**: URI ▶ <uri/>: page <n/> ▷ *removed*
+        **SketchBook**: URI ▶ <uri/>, page <n/> ▷ *removed*
         </template>
 
     -   Remember the just read index as the new *previous state*. Do not arm the
