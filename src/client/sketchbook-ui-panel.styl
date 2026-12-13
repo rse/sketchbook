@@ -37,7 +37,8 @@ light-theme()
     color-scheme:      light
 
 /*  the semantic colors of the dark theme, where the tiles are inverted like
-    the canvas (as their renderings are the ones of the light theme)  */
+    the canvas (as their renderings are the ones of the light theme), but fully,
+    so their paper turns black and vanishes when screened onto the tile background  */
 dark-theme()
     --c-island:        #232329
     --c-island-border: var(--color-grey-5)
@@ -46,7 +47,7 @@ dark-theme()
     --c-box-border:    var(--color-grey-14)
     --c-tile:          var(--color-grey-7)
     --c-button-border: var(--color-grey-13)
-    --c-tile-filter:   unquote("invert(93%) hue-rotate(180deg)")
+    --c-tile-filter:   unquote("invert(100%) hue-rotate(180deg)")
     --c-tile-blend:    screen
     --c-qr-filter:     unquote("invert(100%)")
     --c-text:          var(--color-grey-27)

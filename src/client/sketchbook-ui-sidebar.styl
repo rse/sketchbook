@@ -69,18 +69,14 @@ actions()
     cursor:         pointer
 
     /*  the current tile (and any other one on hover), in the colors of the selected tool
-        in the toolbar of Excalidraw (blending the paper of the rendering into them), where
-        the hover applies to devices with a real hover only, as on touch devices it would
-        consume the first tap (as it reveals the actions below)  */
+        in the toolbar of Excalidraw, where the hover applies to devices with a real hover
+        only, as on touch devices it would consume the first tap (as it reveals the actions
+        below)  */
     &.current
         background:     var(--c-select)
-        img
-            mix-blend-mode: var(--c-tile-blend)
     @media (hover: hover)
         &:hover
             background:     var(--c-select)
-            img
-                mix-blend-mode: var(--c-tile-blend)
 
     /*  the dragged tile and the drop target, marked on the side the dragged page lands on  */
     &.dragged
@@ -92,14 +88,15 @@ actions()
     &.drop-after
         box-shadow:     0 5px 0 0 var(--c-accent-soft)
 
-    /*  the rendering of the page (or its placeholder while loading) and its label,
-        with the input field of its alias in place  */
+    /*  the rendering of the page (or its placeholder while loading), with its paper blended
+        into the tile background, and its label, with the input field of its alias in place  */
     img
         display:        block
         width:          100%
         height:         96px
         object-fit:     contain
         filter:         var(--c-tile-filter)
+        mix-blend-mode: var(--c-tile-blend)
     .loading
         height:         96px
     .label
