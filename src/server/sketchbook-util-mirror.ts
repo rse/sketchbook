@@ -118,10 +118,10 @@ export class SketchbookMirror {
     }
 
     /*  transfer the current state of a book: fetch its index, fetch the renderings whose hashes
-        differ from the ones of the local index, remove the renderings no longer listed, and
-        finally write the index, so it never lists a rendering which is not yet present (plus
-        its copy "index.watch.json", where both are written only on a change, as agents get
-        notified on every rewrite of the copy)  */
+        differ from the ones of the local index, write the index (plus its copy "index.watch.json",
+        where both are written only on a change, as agents get notified on every rewrite of the
+        copy), and finally remove the renderings no longer listed, so the index never lists a
+        rendering which is not present  */
     private async transfer (b: MirrorBook): Promise<void> {
         const get = async (file: string): Promise<Buffer> => {
             const url      = new URL(`api/${encodeURIComponent(b.shelf)}/${encodeURIComponent(b.book)}/${file}`, this.base)
@@ -133,7 +133,7 @@ export class SketchbookMirror {
         const data   = await get("index.json")
         const remote = parseIndex(data)
         const file   = path.join(b.dir, "index.json")
-        const local  = fs.existsSync(file) ? parseIndex(await fs.promises.readFile(file)) : []
+        const local  = await fs.promises.readFile(file).then(parseIndex).catch((): IndexEntry[] => [])
         const known  = new Map(local.map((entry) => [ pngFile(entry), entry.hash ]))
         const wanted = new Set(remote.filter((entry) => entry.hash !== null).map((entry) => pngFile(entry)))
         await fs.promises.mkdir(b.dir, { recursive: true, mode: 0o700 })
@@ -142,15 +142,15 @@ export class SketchbookMirror {
             if (entry.hash !== null && (known.get(name) !== entry.hash || !fs.existsSync(path.join(b.dir, name))))
                 await writeAtomic(path.join(b.dir, name), await get(name))
         }
-        for (const name of await fs.promises.readdir(b.dir))
-            if (name.endsWith(".png") && !wanted.has(name))
-                await fs.promises.rm(path.join(b.dir, name), { force: true })
         for (const name of [ "index.json", "index.watch.json" ]) {
             const target  = path.join(b.dir, name)
             const current = await fs.promises.readFile(target).catch(() => null)
             if (current === null || !current.equals(data))
                 await writeAtomic(target, data)
         }
+        for (const name of await fs.promises.readdir(b.dir))
+            if (name.endsWith(".png") && !wanted.has(name))
+                await fs.promises.rm(path.join(b.dir, name), { force: true })
     }
 
     /*  subscribe to the changes of a book, synchronizing it on every change and after every

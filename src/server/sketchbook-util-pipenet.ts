@@ -4,12 +4,11 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import type { Socket }       from "node:net"
+import type { Socket }                    from "node:net"
 
-import { pipenet, Tunnel,
-    TunnelCluster }          from "pipenet"
+import { pipenet, Tunnel, TunnelCluster } from "pipenet"
 
-import { log, errorMessage } from "./sketchbook-util-log.js"
+import { log, errorMessage }              from "./sketchbook-util-log.js"
 
 /*  the default pipenet tunnel server  */
 export const TUNNEL_SERVER = "pipenet.dev"
@@ -57,6 +56,8 @@ const pump = (cluster: TunnelCluster, throttle: Throttle): void => {
     throttle.timer = setTimeout(() => { pump(cluster, throttle) }, throttle.gap)
     throttle.timer.unref()
 }
+
+/*  queue the (re-)opening of a connection of a tunnel cluster, spaced by its throttle  */
 TunnelCluster.prototype.open = function (this: TunnelCluster): void {
     let throttle = throttles.get(this)
     if (throttle === undefined) {

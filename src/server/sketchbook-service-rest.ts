@@ -169,7 +169,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         handler: api(async (request) => {
             const body = (request.payload ?? {}) as { alias?: unknown, page?: unknown }
             if ((body.alias !== undefined && body.alias !== null && typeof body.alias !== "string")
-                || (body.page !== undefined && typeof body.page !== "number")
+                || (body.page !== undefined && (typeof body.page !== "number" || !Number.isInteger(body.page) || body.page < 1))
                 || (body.alias === undefined && body.page === undefined))
                 throw new SketchBookError("invalid", "expected { alias?: <string> | null, page?: <number> }")
             let ref                 = await refOf(request, request.params.page as string)

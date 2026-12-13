@@ -261,6 +261,7 @@ export class SketchbookCmdService {
         const defaultPort  = opts.port === (tls !== undefined ? 443 : 80)
         const allowedHosts = new Set([ "localhost", "127.0.0.1", "[::1]",
             opts.addr.includes(":") ? `[${opts.addr}]` : opts.addr, ...domains ]
+            .map((host) => host.toLowerCase())
             .flatMap((host) => defaultPort ? [ host, `${host}:${opts.port}` ] : [ `${host}:${opts.port}` ]))
         const isLocal = (request: Hapi.Request): boolean =>
             allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
@@ -295,6 +296,10 @@ export class SketchbookCmdService {
                 return h.response({ error: "invalid Host header" }).code(421).takeover()
             return h.continue
         })
+
+        /*  the pipenet tunnel, while exposing the service (typed through
+            the initializer, as it is only read inside closures)  */
+        let tunnel = null as PipenetTunnel | null
 
         /*  the base URLs of the service: for local clients through a loopback address, directly
             through the listen address (where a wildcard address is replaced by the first external
@@ -360,12 +365,10 @@ export class SketchbookCmdService {
             handler: { directory: { path: fileURLToPath(new URL("../client/", import.meta.url)), index: true } }
         })
 
-        /*  stop the service once (typing the tunnel through the initializer,
-            as it is only read inside closures), removing its PID file
-            only if it was not taken over by another service meanwhile  */
+        /*  stop the service once, removing its PID file only
+            if it was not taken over by another service meanwhile  */
         const pidFile = serviceFile(opts.port, "pid")
         let stopping  = false
-        let tunnel    = null as PipenetTunnel | null
         const stop = async (reason: string): Promise<void> => {
             if (stopping)
                 return

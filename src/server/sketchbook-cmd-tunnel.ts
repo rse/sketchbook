@@ -137,6 +137,8 @@ export class SketchbookCmdTunnel {
                 handler(socket)
             }
             socket.on("data", onData)
+
+            /*  ignore connection errors (e.g., resets), as the socket closes on them anyway  */
             socket.on("error", () => {})
             socket.on("close", () => { clearTimeout(timer) })
         })
@@ -180,15 +182,14 @@ export class SketchbookCmdTunnel {
                 return
             }
             const host = req.headers.host ?? domains[0]
-            const name = requested !== undefined && !manager.hasClient(requested) ? requested : undefined
-            const info = await manager.newClient(name, "", host.replace(/:\d+$/, ""))
+            const info = await manager.newClient(requested, "", host.replace(/:\d+$/, ""))
             const link = `${scheme}://${info.id}.${host}`
             json(200, { id: `${info.id}:${secret(info.id).toString("base64url")}`, url: link,
                 port: opts.tunnelPort, maxConnCount: info.maxConnCount, sharedTunnel: true })
         }
 
         /*  route a request through its tunnel, or else to the tunnel server itself  */
-        const server = (tls !== undefined ? https.createServer(tls) : http.createServer())
+        const server = tls !== undefined ? https.createServer(tls) : http.createServer()
         server.on("request", (req, res) => {
             const name = tunnelOf(req.headers.host)
             if (name === "") {

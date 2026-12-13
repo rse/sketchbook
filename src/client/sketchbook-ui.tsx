@@ -4,7 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { useEffect, useMemo, useRef, useState }  from "react"
+import { useEffect, useRef, useState }           from "react"
 import { flushSync }                             from "react-dom"
 import type { CSSProperties, DragEvent,
     ReactElement, ReactNode }                    from "react"
@@ -183,8 +183,8 @@ const QrOverlay = (props: { qrs: QrCode[], onClose: () => void }): ReactElement 
 /*  the rich client: a panel with the info, the page tiles, and the add tab,
     next to the Excalidraw canvas of the current page, which is saved automatically  */
 export const App = () => {
-    const route = useMemo(() => parseRoute(window.location.hash), [])
-    const api   = useMemo(() => new Api(route), [ route ])
+    const [ route ] = useState(() => parseRoute(window.location.hash))
+    const [ api ]   = useState(() => new Api(route))
 
     const [ pages,    setPages    ] = useState<Page[]>([])
     const [ current,  setCurrent  ] = useState(0)
@@ -484,9 +484,9 @@ export const App = () => {
         but only if no local edit is pending (otherwise the next autosave overwrites it)  */
     const onEvent = async (change: Change | null): Promise<void> => {
         const list = await refreshPages()
-        await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
         if (change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0) {
             local.current--
+            await refreshTiles(list)
             return
         }
         if (change?.op === "delete" && change.page < currentRef.current) {
@@ -495,6 +495,9 @@ export const App = () => {
         }
         else if (change?.op === "delete" && change.page === currentRef.current)
             dirty.current = false
+        await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
+        if (dirty.current && change?.op === "delete")
+            run(preview)
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
         const page = Math.min(currentRef.current, list.length)

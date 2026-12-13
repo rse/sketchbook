@@ -34,9 +34,9 @@ export const loadEnvFile = (): void => {
     variable, in front of its command line options (so the latter still override them)  */
 export const injectEnvFlags = (program: Command, argv: string[]): string[] => {
     /*  determine the invoked command and the position of its first option  */
-    let command = program
-    let pos     = 2
-    const names = [] as string[]
+    let command           = program
+    let pos               = 2
+    const names: string[] = []
     for (; pos < argv.length; pos++) {
         const sub = command.commands.find((cmd) => cmd.name() === argv[pos])
         if (sub === undefined)
@@ -63,6 +63,8 @@ export const injectEnvFlags = (program: Command, argv: string[]): string[] => {
         const option = command.options.find((opt) => opt.long === flag || opt.short === flag)
         if (option === undefined)
             throw new Error(`${name}: unknown option or positional argument "${flags[i]}"`)
+        if (option.required && flag === flags[i] && i + 1 >= flags.length)
+            throw new Error(`${name}: missing value of option "${flags[i]}"`)
         if ((option.required || option.optional) && flag === flags[i])
             i++
     }

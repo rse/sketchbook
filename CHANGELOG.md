@@ -5,6 +5,26 @@ ChangeLog
 0.9.0 (2026-12-13)
 ------------------
 
+-   BUGFIX [code]: No Misread Default Options
+    Rejects a value-taking option given last in `SKETCHBOOK_<XXX>[_<YYY>]_FLAGS`, as it else
+    silently took the first command line argument as its value.
+
+-   BUGFIX [code]: Consistent Index of Local Mirror
+    Removes stale renderings of the local mirror only after writing its `index.json`, so it never
+    lists a missing PNG, and recovers from an unparseable local `index.json`.
+
+-   BUGFIX [code]: Correct Tiles after Foreign Page Deletion
+    Refreshes the tiles of the rich client only after following a page deletion of another
+    client, so no tile keeps the preview of a deleted or shifted page.
+
+-   BUGFIX [code]: Case-Insensitive Domains of Service
+    Accepts a `Host` header with a domain of `--letsencrypt-domain` case-insensitively, as an
+    uppercase domain else rejected every token-less request with HTTP 421.
+
+-   BUGFIX [code]: No Partial Page Update on Invalid Position
+    Validates the position of `PATCH /api/<shelf>/<book>/<page>` before its alias change, so a
+    rejected request no longer leaves the alias renamed.
+
 -   BUGFIX [code]: No Blank Rich Client on Malformed URL or Denied Storage
     Keeps a malformed escape in the location hash verbatim and tolerates a denied
     `localStorage`, as both aborted the start of the rich client.
@@ -51,6 +71,14 @@ ChangeLog
 -   CLEANUP [code]: Lint Corrections
     Removes the unused `Log.logFile()`, skips needless scene reloads in the rich client, names
     the signal of a service dying on startup, and fixes typing, naming, comments, and formatting.
+
+-   CLEANUP [code]: More Lint Corrections
+    Types the change events of the book store, creates the API of the rich client only once, and
+    fixes declaration order, typing, redundancy, comments, and formatting.
+
+-   REFACTOR [code]: URI Parser Name
+    Renames the API function `parseSketchbookUrl()` to `parseSketchbookUri()`, consistent with
+    its counterpart `formatSketchbookUri()`.
 
 -   FEATURE [code]: Token of Tunnel Registration
     Adds `--tunnel-token` (or `SKETCHBOOK_TUNNEL_TOKEN`, as of `sketchbook tunnel`) to send the

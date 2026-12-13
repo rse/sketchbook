@@ -97,7 +97,7 @@ const renameExisting = async (src: string, dst: string): Promise<void> => {
 
 /*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
     holding its pages as "<n>[-<alias>].{excalidraw,png}" plus their index in "index.json"  */
-export class SketchBookStore extends EventEmitter {
+export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     private locks                                = new Map<string, Promise<void>>()
     private projects: Map<string, string> | null = null
 

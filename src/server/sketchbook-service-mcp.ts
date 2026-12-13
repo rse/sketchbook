@@ -13,7 +13,7 @@ import { z }                             from "zod"
 
 import { DEFAULT_SHELF }                 from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
-import { parseSketchbookUrl,
+import { parseSketchbookUri,
     formatSketchbookUri }                from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import { clientUrl }                     from "./sketchbook-service-session.js"
@@ -54,7 +54,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         canonical form and its reference, where a shelf keyword is resolved relative to the
         session and its project directory  */
     const resolve = async (uri: string | undefined): Promise<{ uri: string, ref: SketchbookRef }> => {
-        const ref = parseSketchbookUrl(uri ?? "", DEFAULT_SHELF)
+        const ref = parseSketchbookUri(uri ?? "", DEFAULT_SHELF)
         return { uri: formatSketchbookUri(ref), ref: { ...ref, shelf: await sketchbook.shelf(ref.shelf, { session, project }) } }
     }
 

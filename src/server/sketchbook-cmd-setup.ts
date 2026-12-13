@@ -184,7 +184,7 @@ const togglePlugin = async (tool: SetupTool, scope: SetupScope, action: "enable"
 const pluginStatus = async (tool: SetupTool): Promise<{ scope: string, status: string }[]> => {
     const result  = await execa(toolSpecs[tool].cli, [ "plugin", "list" ], { stdio: "pipe", reject: false })
     const lines   = (result.stdout ?? "").split(/\r?\n/)
-    const entries = [] as { scope: string, status: string }[]
+    const entries: { scope: string, status: string }[] = []
     if (tool === "claude") {
         /*  Claude Code renders one indented block per plugin, with "Scope:" and "Status:"
             fields (where field labels can consist of multiple words, like "Read from:")  */

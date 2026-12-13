@@ -41,7 +41,7 @@ export const parsePage = (text: string): Pick<SketchbookRef, "page" | "alias"> =
     "<shelf>/<book>", and "<book>" (or an explicit shelf id), each with an optional fragment,
     where the shelf is left unresolved, and the page is only set if given (as the caller falls
     back to the book or its first page)  */
-export const parseSketchbookUrl = (url: string, defaultShelf: string): SketchbookRef => {
+export const parseSketchbookUri = (url: string, defaultShelf: string): SketchbookRef => {
     const m = url.trim().match(/^(?:sk:)?(?:\/\/([^/#:]*)(?:\/([^/#:]*))?|\/([^/#:]*)|([^/#:]+)\/([^/#:]*)|([^/#:]*))(?:#(.*))?$/i)
     if (m === null)
         throw new Error(`invalid sketchbook URI "${url}"`)
