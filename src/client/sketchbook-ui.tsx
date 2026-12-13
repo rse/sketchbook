@@ -5,9 +5,12 @@
 */
 
 import { useEffect, useMemo, useRef, useState }  from "react"
-import type { CSSProperties, DragEvent }         from "react"
-import { Excalidraw, MainMenu, exportToBlob,
-    hashElementsVersion, serializeAsJSON }       from "@excalidraw/excalidraw"
+import type { CSSProperties, DragEvent,
+    ReactElement, ReactNode }                    from "react"
+import { Excalidraw, MainMenu,
+    CaptureUpdateAction, exportToBlob,
+    hashElementsVersion, newElementWith,
+    serializeAsJSON }                            from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     ExcalidrawImperativeAPI,
     ExcalidrawInitialDataState }                 from "@excalidraw/excalidraw/types"
@@ -29,6 +32,12 @@ const AUTOSAVE_DELAY = 1000
 /*  the maximum width or height in pixels of the local preview of the current page in its tile  */
 const PREVIEW_SIZE = 400
 
+/*  the disabled canvas actions of Excalidraw (also their keyboard shortcuts), as the pages
+    live in the book: opening, saving, and exporting scenes, and saving images  */
+const UI_OPTIONS = {
+    canvasActions: { loadScene: false, saveToActiveFile: false, export: false as const, saveAsImage: false }
+}
+
 /*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
 const QR_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
@@ -43,6 +52,22 @@ const SUN_ICON = (
 const MOON_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+)
+
+/*  the icon of the button clearing the canvas (the trash can of Excalidraw)  */
+const TRASH_ICON = (
+    <svg
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+    >
+        <path d="M3.333 5.833h13.334M8.333 9.167v5M11.667 9.167v5M4.167 5.833l.833 10c0 .92.746 1.667 1.667 1.667h6.666c.92 0 1.667-.746 1.667-1.667l.833-10M7.5 5.833v-2.5c0-.46.373-.833.833-.833h3.334c.46 0 .833.373.833.833v2.5" />
     </svg>
 )
 
@@ -78,23 +103,74 @@ const blankPng = (): Promise<Blob> => new Promise((resolve, reject) => {
 
 /*  the rich client: a panel with the info, the page tiles, and the add tab,
     next to the Excalidraw canvas of the current page, which is saved automatically  */
+/*  a confirmation dialog, in the markup of the confirmation dialogs of Excalidraw (like the one
+    clearing the canvas), so it is styled like them, closed by the Escape key (not passed to
+    Excalidraw) or a click outside of it  */
+const ConfirmDialog = (props: {
+    theme:     Theme
+    title:     string
+    children:  ReactNode
+    onCancel:  () => void
+    onConfirm: () => void
+}): ReactElement => (
+    <div className={`excalidraw excalidraw-modal-container${props.theme === "dark" ? " theme--dark" : ""}`}>
+        <div
+            className="Modal Dialog confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-dialog-title"
+            onKeyDown={(ev) => {
+                if (ev.key === "Escape") {
+                    ev.nativeEvent.stopImmediatePropagation()
+                    ev.stopPropagation()
+                    props.onCancel()
+                }
+            }}
+        >
+            <div className="Modal__background" onClick={props.onCancel}></div>
+            <div className="Modal__content" style={{ "--max-width": "550px" } as CSSProperties} tabIndex={0}>
+                <div className="Island">
+                    <h2 id="confirm-dialog-title" className="Dialog__title">
+                        <span className="Dialog__titleContent">{props.title}</span>
+                    </h2>
+                    <p>{props.children}</p>
+                    <div className="confirm-dialog-buttons">
+                        <button className="Dialog__action-button" type="button" onClick={props.onCancel}>
+                            <div>Cancel</div>
+                        </button>
+                        <button
+                            className="Dialog__action-button Dialog__action-button--danger"
+                            type="button"
+                            autoFocus={true}
+                            onClick={props.onConfirm}
+                        >
+                            <div>Confirm</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+)
+
 export const App = () => {
     const route = useMemo(() => parseRoute(window.location.hash), [])
     const api   = useMemo(() => new Api(route), [ route ])
 
-    const [ pages,   setPages   ] = useState<Page[]>([])
-    const [ current, setCurrent ] = useState(0)
-    const [ scene,   setScene   ] = useState<{ key: number, data: ExcalidrawInitialDataState } | null>(null)
-    const [ tiles,   setTiles   ] = useState<Record<number, string>>({})
-    const [ info,    setInfo    ] = useState<Info | null>(null)
-    const [ qr,      setQr      ] = useState("")
-    const [ showQr,  setShowQr  ] = useState(false)
-    const [ theme,   setTheme   ] = useState<Theme>(initialTheme)
-    const [ error,   setError   ] = useState("")
-    const [ dragged, setDragged ] = useState<number | null>(null)
-    const [ target,  setTarget  ] = useState<number | null>(null)
-    const [ editing, setEditing ] = useState<number | null>(null)
-    const [ removal, setRemoval ] = useState<Page | null>(null)
+    const [ pages,    setPages    ] = useState<Page[]>([])
+    const [ current,  setCurrent  ] = useState(0)
+    const [ scene,    setScene    ] = useState<{ key: number, data: ExcalidrawInitialDataState } | null>(null)
+    const [ tiles,    setTiles    ] = useState<Record<number, string>>({})
+    const [ info,     setInfo     ] = useState<Info | null>(null)
+    const [ qr,       setQr       ] = useState("")
+    const [ showQr,   setShowQr   ] = useState(false)
+    const [ theme,    setTheme    ] = useState<Theme>(initialTheme)
+    const [ error,    setError    ] = useState("")
+    const [ dragged,  setDragged  ] = useState<number | null>(null)
+    const [ target,   setTarget   ] = useState<number | null>(null)
+    const [ editing,  setEditing  ] = useState<number | null>(null)
+    const [ removal,  setRemoval  ] = useState<Page | null>(null)
+    const [ clearing, setClearing ] = useState(false)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -260,6 +336,19 @@ export const App = () => {
         await api.save(page, EMPTY_SCENE, await blankPng())
         await refreshTiles(await refreshPages())
         show(page, await api.scene(page))
+    }
+
+    /*  clear the canvas (after its confirmation) like Excalidraw does it, by marking all
+        elements as deleted, as an undoable change (which the autosave then picks up)  */
+    const clear = (): void => {
+        setClearing(false)
+        const editor = excalidraw.current
+        if (editor === null)
+            return
+        editor.updateScene({
+            elements:      editor.getSceneElementsIncludingDeleted().map((el) => newElementWith(el, { isDeleted: true })),
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY
+        })
     }
 
     /*  remove a page (after its confirmation) and select its successor (or else its predecessor)  */
@@ -434,6 +523,22 @@ export const App = () => {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [ theme ])
 
+    /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
+        no option to disable this tool), before it reaches Excalidraw  */
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent): void => {
+            const target = ev.target as HTMLElement | null
+            if (target !== null && (target.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(target.tagName)))
+                return
+            if (ev.key === "k" && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+                ev.preventDefault()
+                ev.stopImmediatePropagation()
+            }
+        }
+        window.addEventListener("keydown", onKey, true)
+        return () => { window.removeEventListener("keydown", onKey, true) }
+    }, [])
+
     /*  render the panel, the canvas, the overlay of the QR-Code, and the removal confirmation  */
     return (
         <div className="app">
@@ -519,6 +624,7 @@ export const App = () => {
                         initialData={scene.data}
                         theme={theme}
                         aiEnabled={false}
+                        UIOptions={UI_OPTIONS}
                         onChange={onChange}
                         excalidrawAPI={(editor) => { excalidraw.current = editor }}
                         renderTopRightUI={() => (
@@ -542,19 +648,24 @@ export const App = () => {
                             </div>
                         )}
                     >
-                        {/*  the default main menu, but without the group of the Excalidraw links and
-                            without the canvas background selection and the theme toggle (as the
-                            theme is switched at the top right of the canvas)  */}
-                        <MainMenu>
-                            <MainMenu.DefaultItems.LoadScene />
-                            <MainMenu.DefaultItems.SaveToActiveFile />
-                            <MainMenu.DefaultItems.Export />
-                            <MainMenu.DefaultItems.SaveAsImage />
-                            <MainMenu.DefaultItems.SearchMenu />
-                            <MainMenu.DefaultItems.Help />
-                            <MainMenu.DefaultItems.ClearCanvas />
-                        </MainMenu>
+                        {/*  an empty main menu (instead of the default one), whose trigger is hidden,
+                            but keeps its place for the button clearing the canvas below  */}
+                        <MainMenu></MainMenu>
                     </Excalidraw>
+                )}
+
+                {/*  the button clearing the canvas, at the place of the main menu trigger of
+                    Excalidraw (in its markup, so it is styled like its other buttons)  */}
+                {scene !== null && (
+                    <div className={`excalidraw canvas-actions${theme === "dark" ? " theme--dark" : ""}`}>
+                        <button
+                            className="dropdown-menu-button"
+                            title="Reset the canvas"
+                            onClick={() => { setClearing(true) }}
+                        >
+                            {TRASH_ICON}
+                        </button>
+                    </div>
                 )}
             </div>
             {showQr && qr !== "" && (
@@ -571,56 +682,28 @@ export const App = () => {
                 </div>
             )}
 
-            {/*  the confirmation of the removal of a page, in the markup of the confirmation dialogs
-                of Excalidraw (like the one clearing the canvas), so it is styled like them, closed by
-                the Escape key (not passed to Excalidraw) or a click outside of it  */}
+            {/*  the confirmations of the removal of a page and of the clearing of the canvas  */}
             {removal !== null && (
-                <div className={`excalidraw excalidraw-modal-container${theme === "dark" ? " theme--dark" : ""}`}>
-                    <div
-                        className="Modal Dialog confirm-dialog"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="remove-dialog-title"
-                        onKeyDown={(ev) => {
-                            if (ev.key === "Escape") {
-                                ev.nativeEvent.stopImmediatePropagation()
-                                ev.stopPropagation()
-                                setRemoval(null)
-                            }
-                        }}
-                    >
-                        <div className="Modal__background" onClick={() => { setRemoval(null) }}></div>
-                        <div className="Modal__content" style={{ "--max-width": "550px" } as CSSProperties} tabIndex={0}>
-                            <div className="Island">
-                                <h2 id="remove-dialog-title" className="Dialog__title">
-                                    <span className="Dialog__titleContent">Remove page</span>
-                                </h2>
-                                <p>
-                                    This will remove page {removal.page}
-                                    {removal.alias !== undefined ? ` (${removal.alias})` : ""}.
-                                    Are you sure?
-                                </p>
-                                <div className="confirm-dialog-buttons">
-                                    <button
-                                        className="Dialog__action-button"
-                                        type="button"
-                                        onClick={() => { setRemoval(null) }}
-                                    >
-                                        <div>Cancel</div>
-                                    </button>
-                                    <button
-                                        className="Dialog__action-button Dialog__action-button--danger"
-                                        type="button"
-                                        autoFocus={true}
-                                        onClick={() => { run(() => remove(removal.page)) }}
-                                    >
-                                        <div>Confirm</div>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <ConfirmDialog
+                    theme={theme}
+                    title="Remove page"
+                    onCancel={() => { setRemoval(null) }}
+                    onConfirm={() => { run(() => remove(removal.page)) }}
+                >
+                    This will remove page {removal.page}
+                    {removal.alias !== undefined ? ` (${removal.alias})` : ""}.
+                    Are you sure?
+                </ConfirmDialog>
+            )}
+            {clearing && (
+                <ConfirmDialog
+                    theme={theme}
+                    title="Clear canvas"
+                    onCancel={() => { setClearing(false) }}
+                    onConfirm={clear}
+                >
+                    This will clear the whole canvas. Are you sure?
+                </ConfirmDialog>
             )}
         </div>
     )

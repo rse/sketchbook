@@ -121,8 +121,9 @@ or with a Let's Encrypt certificate via `--letsencrypt`/`-L` (and
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts
         and the UI font "Source Sans 3" (of the panel and the Excalidraw UI)
     -   `src/client/sketchbook-ui.{tsx,styl}`: the panel (logo, info, tiles, add tab, footer),
-        the canvas (autosave, live preview in the tile, and the QR-Code and theme toggles at its
-        top right), the floating overlay of the QR-Code, and the confirmation of a page removal
+        the canvas (autosave, live preview in the tile, the QR-Code and theme toggles at its
+        top right, and the clear button at its top left), the floating overlay of the
+        QR-Code, and the confirmations of a page removal and of a canvas clearing
     -   `src/client/sketchbook-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its
         complement), exposed as CSS variables `--color-<ramp>-{1..32}` and as the

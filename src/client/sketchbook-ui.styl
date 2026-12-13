@@ -118,7 +118,7 @@ excalidraw-dark-theme()
     .App-mobile-menu, .App-menu__left
         --button-hover-bg:             var(--color-accent-7)
 
-/*  the buttons in the corners of Excalidraw (its main menu trigger, our QR-Code and theme
+/*  the buttons in the corners of Excalidraw (our clear button, our QR-Code and theme
     toggles, its zoom and undo/redo groups, and its help button) like its toolbar island:
     with the island background and the island shadow, instead of a grey background
     (but not the extra tools trigger inside the toolbar island, excluded without raising the
@@ -136,11 +136,26 @@ excalidraw-dark-theme()
     .zoom-button,
     .undo-redo-buttons button
         background-color:              var(--island-bg-color) !important
-    .main-menu-trigger:not(:hover),
     .help-icon:not(:hover)
         background-color:              var(--island-bg-color)
 
-/*  the hover color of the menu buttons of Excalidraw (its main menu trigger and our
+/*  the hidden main menu trigger of Excalidraw (keeping its place, so the properties panel
+    stays below it), and the button clearing the canvas above it, in a container in the
+    markup of Excalidraw, undoing its full-size layout, above the UI layer of Excalidraw  */
+.excalidraw .main-menu-trigger
+    visibility:                        hidden
+.excalidraw.canvas-actions
+    position:                          absolute
+    top:                               var(--editor-container-padding)
+    left:                              var(--editor-container-padding)
+    right:                             auto
+    bottom:                            auto
+    width:                             auto
+    height:                            auto
+    overflow:                          visible
+    z-index:                           calc(var(--zIndex-layerUI) + 1)
+
+/*  the hover color of the menu buttons of Excalidraw (our clear button and our
     QR-Code and theme toggles), which it defines on its own, too  */
 :root .excalidraw, :root .excalidraw.theme--dark
     .dropdown-menu-button:hover
@@ -200,6 +215,7 @@ html, body, #root
     box-shadow:     var(--c-shadow)
     overflow:       hidden
 .canvas
+    position:       relative
     isolation:      isolate
     flex:           1 1 auto
     min-width:      0
@@ -375,10 +391,12 @@ html, body, #root
     gap:            0.375rem
 
 /*  the disabled Mermaid-to-Excalidraw tool of Excalidraw: the heading of its group and its entry
-    in the extra tools menu (the second one carrying the test id of the embeddable tool)  */
+    in the extra tools menu (the second one carrying the test id of the embeddable tool),
+    and the disabled laser pointer tool (whose shortcut "K" is blocked in the client)  */
 .excalidraw .App-toolbar__extra-tools-dropdown .dropdown-menu-container
     & > div:not([class]),
-    & > [data-testid="toolbar-embeddable"] ~ [data-testid="toolbar-embeddable"]
+    & > [data-testid="toolbar-embeddable"] ~ [data-testid="toolbar-embeddable"],
+    & > [data-testid="toolbar-laser"]
         display:        none
 
 /*  the hidden external links (documentation, blog, issues, and YouTube)
