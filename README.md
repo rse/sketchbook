@@ -14,6 +14,11 @@ SketchBook
 
 [![github (author stars)][badge-stars]](https://github.com/rse)
 [![github (author followers)][badge-followers]](https://github.com/rse)
+<br/>
+[![github (project license)](https://img.shields.io/github/license/rse/sketchbook?logo=github&label=project%20license&color=%233377aa)](https://github.com/rse/sketchbook/blob/master/LICENSE.txt)
+[![github (project release)](https://img.shields.io/github/v/release/rse/sketchbook?logo=github&label=project%20release&color=%233377aa)](https://github.com/rse/sketchbook)
+<br/>
+[![github (project stars)](https://img.shields.io/github/stars/rse/sketchbook?logo=github&label=project%20stars&color=%233377aa)](https://github.com/rse/sketchbook)
 
 [badge-stars]:
     https://img.shields.io/github/stars/rse?logo=github&label=author%20stars&color=%233377aa
