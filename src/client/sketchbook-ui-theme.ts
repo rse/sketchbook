@@ -75,16 +75,24 @@ export const applyTheme = (theme: Theme, chosen = false): void => {
 const color = (ramp: Ramp, step: number): string =>
     ramps[ramp][step - 1]
 
-/*  the Excalidraw palette of 4 grey colors, the accent color, and the signal color,
-    at the steps of the grey ramp and the steps of the accent and signal ramps  */
-type PaletteColors = Record<"grey1" | "grey2" | "grey3" | "grey4" | "accent" | "signal", string>
-const palette = (greys: readonly [ number, number, number, number ], accent: number, signal: number): PaletteColors => ({
-    grey1:  color("grey", greys[0]),
-    grey2:  color("grey", greys[1]),
-    grey3:  color("grey", greys[2]),
-    grey4:  color("grey", greys[3]),
-    accent: color("accent", accent),
-    signal: color("signal", signal)
+/*  the Excalidraw palette of 4 grey colors, the accent color, and the signal color, plus a
+    darker and a lighter variant of the latter two, at the steps of the grey ramp and the steps
+    (darker, regular, lighter) of the accent and signal ramps, in the order of the picker grid
+    (rows of 5 colors), which keeps the keyboard shortcuts of the regular colors  */
+type PaletteColors = Record<"grey1" | "grey2" | "grey3" | "grey4" | "accent" | "signal"
+    | "accentDark" | "accentLight" | "signalDark" | "signalLight", string>
+type Steps = readonly [ number, number, number ]
+const palette = (greys: readonly [ number, number, number, number ], accent: Steps, signal: Steps): PaletteColors => ({
+    grey1:       color("grey",   greys[0]),
+    grey2:       color("grey",   greys[1]),
+    grey3:       color("grey",   greys[2]),
+    grey4:       color("grey",   greys[3]),
+    accent:      color("accent", accent[1]),
+    signal:      color("signal", signal[1]),
+    accentDark:  color("accent", accent[0]),
+    accentLight: color("accent", accent[2]),
+    signalDark:  color("signal", signal[0]),
+    signalLight: color("signal", signal[2])
 })
 
 /*  provide the ramps as the Excalidraw palettes: dark colors for the strokes and light colors
@@ -92,8 +100,8 @@ const palette = (greys: readonly [ number, number, number, number ], accent: num
     renders its dark theme by inverting the colors of the canvas, which maps them onto the dark
     theme on its own (and keeps the PNG renderings of both alike)  */
 export const applyPalette = (): void => {
-    const stroke     = palette([ 12, 20, 28, 30 ], 16, 20)
-    const background = palette([ 32, 30, 28, 12 ], 28, 28)
+    const stroke     = palette([ 12, 20, 28, 30 ], [  8, 16, 24 ], [ 12, 20, 28 ])
+    const background = palette([ 32, 30, 28, 12 ], [ 24, 28, 32 ], [ 24, 28, 32 ])
     window.SKETCHBOOK_PALETTE = {
         elementStroke: {
             palette: stroke,

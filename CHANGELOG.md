@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+0.9.2 (2026-12-13)
+------------------
+
+-   IMPROVEMENT [code]: Darker and Lighter Accent and Signal Colors
+    Adds a darker and a lighter variant of the accent and signal colors to the stroke and
+    background palettes of the Excalidraw color pickers.
+
 0.9.1 (2026-12-13)
 ------------------
 
