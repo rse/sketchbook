@@ -2,6 +2,17 @@
 ChangeLog
 =========
 
+0.9.4 (2026-12-13)
+------------------
+
+-   FEATURE [code, docs]: CLI Command `sketchbook await`
+    Waits for a change of a page or book (relative to a known state hash), followed by a delay
+    without further changes, through the change events of the service.
+
+-   FEATURE [othr, docs]: Looping Conversion of Skill `/sketchbook convert --loop`
+    Awaits every change of the page via `sketchbook await` and re-converts the page into its SVG
+    file, until stopped by the user or the removal of the page.
+
 0.9.3 (2026-12-13)
 ------------------
 

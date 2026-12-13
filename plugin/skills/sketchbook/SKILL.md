@@ -1,12 +1,12 @@
 ---
 name: sketchbook
-argument-hint: "[open] [<uri>] | export <uri> [<file>] | import <uri> <file> | convert <uri> [<file>]"
+argument-hint: "[open] [<uri>] | export <uri> [<file>] | import <uri> <file> | convert [--loop] <uri> [<file>]"
 description: >-
     Open a SketchBook book of Excalidraw pages for sketching concepts together
     with the user, and keep the renderings of all its pages in the context, or
     export a page as an SVG, PNG, or PDF file, or import an SVG or PNG file into
-    a page, or convert the sketch of a page into a fresh high-fidelity SVG file.
-    Use when the user calls "/sketchbook", wants to "sketch", "handdraw",
+    a page, or convert the sketch of a page into a fresh high-fidelity SVG file,
+    optionally again on every change of the page. Use when the user calls "/sketchbook", wants to "sketch", "handdraw",
     "draw", or "paint" an aspect, wants to "export", "import", or "convert" a
     sketch, or refers to a URI starting with "sk:".
 ---
@@ -58,15 +58,16 @@ The skill takes a sub-command as the first word of its arguments:
 -   `import <uri> <file>`: import an SVG or PNG file, whose extension selects
     the format, into a page, replacing its content (see *Procedure: Import*).
 
--   `convert <uri> [<file>]`: convert the sketch of a page into a fresh,
-    high-fidelity SVG file, drawn by you from scratch (see *Procedure: Convert*).
+-   `convert [--loop] <uri> [<file>]`: convert the sketch of a page into a fresh,
+    high-fidelity SVG file, drawn by you from scratch, and with `--loop` again on
+    every change of the page, until stopped (see *Procedure: Convert*).
 
 Set <args>$ARGUMENTS</args>. If <args/> is empty, display the following help
 <template/> (see *Output*) and stop:
 
 <template>
 **SketchBook**: `/sketchbook open   [<sk-uri>]` (*open a book for sketching*)
-**SketchBook**: `/sketchbook convert <sk-uri> [<name>.svg]` (*convert a page into high-fidelity SVG*)
+**SketchBook**: `/sketchbook convert [--loop] <sk-uri> [<name>.svg]` (*convert a page into high-fidelity SVG*)
 **SketchBook**: `/sketchbook export  <sk-uri> [<name>.{svg,png,pdf}]` (*export a page or book*)
 **SketchBook**: `/sketchbook import  <sk-uri>  <name>.{svg,png}` (*import an image onto a page*)
 </template>
@@ -75,6 +76,8 @@ If the first word of <args/> is `open`, `export`, `import`, or `convert`, set
 <cmd/> to this word and <args/> to the remaining words, else set
 <cmd>open</cmd>. Then follow the procedure of <cmd/>.
 
+In the procedure `convert`, first remove the word `--loop` from <args/> and set
+<loop>true</loop>, if it is contained, else set <loop>false</loop>.
 In the procedures `export`, `import`, and `convert`, set <arg/> and <file/> to
 the first and second word of <args/>, and set <uri/> to the canonical form
 `sk://<shelf/>/<book/>#<page/>` of <arg/>, where <shelf/> defaults to `temp`,
@@ -235,6 +238,15 @@ Procedure: Convert
 
 1.  If <file/> is empty, set <file/> to `<book/>-<page/>.svg`.
 
+    If <loop/> is `true`, call the MCP tool `sketchbook_open(uri: "<uri/>")`, set
+    <index/> to the `index` field of its returned JSON text, and set <watch/> to
+    `sk://<shelf>/<book>#<page/>` with the `shelf` and `book` fields of it (the
+    explicit shelf id, as the CLI has no session of its own). Read <index/> with the
+    `Read` tool, and set <hash/> to the `hash` of the entry of <page/> (by its `page`
+    number or `alias`), or `none` if it is `null`. If your agent tool has no shell,
+    or <index/> is not accessible locally, report that looping is not supported to
+    the user and set <loop>false</loop>.
+
 2.  Call the MCP tool `sketchbook_read(uri: "<uri/>", scene: true)`, which
     returns the current rendering of the page, plus its scene as Excalidraw
     JSON. Never rely on an earlier rendering in your context.
@@ -257,10 +269,29 @@ Procedure: Convert
     "<file/>"`), read it with the `Read` tool, compare it against the rendering of the page,
     fix every deviation (e.g., missing elements, overlapping texts, or detached arrows) in
     <file/>, and finally remove the scratch file. Then display the following output <template/>
-    in the final response (see *Output*):
+    in the final response (see *Output*), where the third line is shown only if <loop/>
+    is `true`:
 
     <template>
     **SketchBook**: URI ▶ <uri/> (*reference*)
     **SketchBook**: SVG ▶ <file/> (*conversion*)
+    **SketchBook**: URI ▶ <uri/> ▷ *watching* (*re-converts on every change*)
     </template>
+
+6.  If <loop/> is `true`, wait for the next change of the page:
+
+    -   Run the shell command `sketchbook await --delay 2 --hash "<hash/>" "<watch/>"`,
+        which ends once the page differs from the state <hash/> and then stayed
+        unchanged for 2 seconds. Run it in the background, if your agent tool
+        re-invokes you on its end (e.g., the `run_in_background` of the `Bash` tool of
+        Claude Code), meanwhile serving other requests of the user. Else run it in the
+        foreground with the longest possible timeout, re-running it on every timeout.
+
+    -   On its end, if its output reports `(removed)` (exit code 2), report that the
+        page was removed to the user and end the loop. If it reports `(changed)`, set
+        <hash/> to the hash of its `SHA1` output line and continue with step 2,
+        re-converting the page into <file/>. On an error, report it and end the loop.
+
+    The loop also ends when the user asks to stop it. On its end, terminate a still
+    running `sketchbook await` command.
 

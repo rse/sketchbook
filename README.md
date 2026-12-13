@@ -156,6 +156,17 @@ page, the entire book with all its pages. It reaches the service like the `open`
 prints the canonical sketchbook URI.
 
 ```bash
+$ sketchbook await [-d|--delay <seconds>] [--hash <sha1>] [-s|--service local|<url>]
+    [-k|--token <token>] [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
+```
+
+The `await` command waits until the page `#<page>` of `<sketchbook-uri>` (or, without a page, the
+book) changed, and then until it stayed unchanged for `--delay` seconds (default: 2). The change is
+relative to the state `--hash` (the page `hash` of `index.json`, or the SHA-1 of `index.json` for a
+book), else to the state at its start. It observes the change events of the service and prints
+the canonical sketchbook URI and the new state hash, or exits with code 2 on a removal.
+
+```bash
 $ sketchbook version [-c|--[no-]check]
 ```
 
@@ -450,7 +461,8 @@ keeps the renderings of all its pages in the context of the agent, `/sketchbook 
 [<file>]` exports a page as SVG or PNG, or a page or book as PDF (via `sketchbook_export`),
 `/sketchbook import <uri> <file>` imports an SVG or PNG file into a page (via
 `sketchbook_import`), where the file extension selects the format, and `/sketchbook convert
-<uri> [<file>]` lets the agent redraw a page as a fresh high-fidelity SVG file:
+[--loop] <uri> [<file>]` lets the agent redraw a page as a fresh high-fidelity SVG file, with
+`--loop` again on every change of the page (awaited via `sketchbook await`), until stopped:
 
 ```bash
 $ sketchbook setup install [--tool claude|copilot|codex]

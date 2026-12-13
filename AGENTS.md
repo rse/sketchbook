@@ -14,7 +14,8 @@ WebSocket `/api/events`), and seen by agents through the MCP tools `sketchbook_o
 plugin skill `/sketchbook` (whose `open` reads `index.json` and the PNG files, or else falls
 back to `sketchbook_read`, whose `export` and `import` exchange a page with a file through
 `sketchbook_export` and `sketchbook_import`, its format selected by its extension, whose
-`convert` redraws a page as a high-fidelity SVG, and which without arguments shows the synopsis
+`convert` redraws a page as a high-fidelity SVG, with `--loop` again on every change of the page
+awaited through `sketchbook await`, and which without arguments shows the synopsis
 of these commands).
 
 A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`), or a
@@ -22,7 +23,8 @@ project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbo
 where the keywords `temp` and `project` resolve to the ones of the caller's session and its project
 directory (header `Sketchbook-Project`, unless pinned by `--project-dir`). The CLI command `open`
 opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
-replaces a page by an imported SVG or PNG image, and `remove` removes a page or a book.
+replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, and `await`
+waits for a change of a page or a book, followed by a delay without further changes.
 
 The MCP tools are served over HTTP by the backing service `sketchbook service start` (which
 detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
@@ -67,7 +69,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
         browser), `export` (exporting a page or book), `import` (importing an image into a page),
-        `remove` (removing a page or book),
+        `remove` (removing a page or book), `await` (awaiting a change of a page or book),
         `version`, `mcp`,
         `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each command module
@@ -89,6 +91,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cmd-remove.ts`: the removal of a page, or of a book with all its
         pages, for the `remove` command (`SketchbookCmdRemove.remove()`), through `/api` of a local
         (started on demand) or remote service
+
+    -   `src/server/sketchbook-cmd-await.ts`: the awaiting of a change of a page or book (relative
+        to a known state hash, or the one at its start), followed by a delay without further
+        changes, for the `await` command (`SketchbookCmdAwait.await()`), through the change events
+        `/api/events` (via `ws`) and the `index.json` of a local (started on demand) or remote service
 
     -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the `mcp` command
         (`SketchbookCmdMcp.serve()`), which starts the service detached on demand, and for a remote

@@ -12,6 +12,7 @@ import { SketchbookCmdOpen }           from "./sketchbook-cmd-open.js"
 import { SketchbookCmdExport }         from "./sketchbook-cmd-export.js"
 import { SketchbookCmdImport }         from "./sketchbook-cmd-import.js"
 import { SketchbookCmdRemove }         from "./sketchbook-cmd-remove.js"
+import { SketchbookCmdAwait }          from "./sketchbook-cmd-await.js"
 import { SketchbookCmdService }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdSetup }          from "./sketchbook-cmd-setup.js"
 import { SketchbookCmdTunnel }         from "./sketchbook-cmd-tunnel.js"
@@ -58,6 +59,8 @@ try {
         .description("import an SVG or PNG file into a page, replacing its content"))
     SketchbookCmdRemove.register(program.command("remove")
         .description("remove a page, or an entire book with all its pages"))
+    SketchbookCmdAwait.register(program.command("await")
+        .description("await a change of a page or book, followed by a delay without further changes"))
     SketchbookCmdMcp.register(program.command("mcp")
         .description("serve the SketchBook commands as MCP tools over stdio (via the service)"))
     SketchbookCmdService.register(program.command("service")
