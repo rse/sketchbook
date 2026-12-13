@@ -45,6 +45,8 @@ const throttles   = new WeakMap<TunnelCluster, Throttle>()
 const clusterOpen = TunnelCluster.prototype.open
 const GAP_MIN     = 50
 const GAP_MAX     = 10 * 1000
+
+/*  open the next pending connection and schedule the following one after the gap  */
 const pump = (cluster: TunnelCluster, throttle: Throttle): void => {
     if (throttle.pending === 0) {
         throttle.timer = null
@@ -89,6 +91,20 @@ TunnelCluster.prototype.open = function (this: TunnelCluster): void {
         pump(this, throttle)
 }
 
+/*  stop the pending (re-)openings of the connections of a closed pipenet tunnel,
+    as else they still connect to the tunnel server  */
+const tunnelClose = Tunnel.prototype.close
+Tunnel.prototype.close = function (this: Tunnel): void {
+    const throttle = this.tunnelCluster !== undefined ? throttles.get(this.tunnelCluster) : undefined
+    if (throttle !== undefined) {
+        throttle.pending = 0
+        if (throttle.timer !== null)
+            clearTimeout(throttle.timer)
+        throttle.timer = null
+    }
+    tunnelClose.call(this)
+}
+
 /*  the options of a tunnel: the tunnel server (host name or URL), the requested tunnel name
     (if any), the HTTP headers "<name>: <value>" of its registration at the tunnel server (e.g.
     credentials checked by a reverse proxy in front of it), and the local endpoint (port, host,
@@ -106,14 +122,14 @@ export interface PipenetOptions {
     increasing delay once it fails (where a local TLS endpoint is accepted with any certificate,
     as it is just the loopback)  */
 export class PipenetTunnel {
-    private tunnel: Tunnel | null = null
-    private timer?: ReturnType<typeof setTimeout>
+    private tunnel:    Tunnel | null = null
+    private timer?:    ReturnType<typeof setTimeout>
     private watchdog?: ReturnType<typeof setInterval>
-    private closed = false
-    private delay  = 1000
-    private host:   string
-    private settle!: () => void
-    private first  = new Promise<void>((resolve) => { this.settle = resolve })
+    private closed     = false
+    private delay      = 1000
+    private host:      string
+    private settle!:   () => void
+    private first      = new Promise<void>((resolve) => { this.settle = resolve })
 
     /*  create the tunnel and start establishing it  */
     constructor (private opts: PipenetOptions) {

@@ -76,19 +76,6 @@ export class Log {
         return this._logLevel
     }
 
-    /*  switch the log file ("-" for stderr), closing any previous log file stream  */
-    logFile (file: string): void {
-        if (file === this._logFile)
-            return
-        this._logFile = file
-        if (this.stream !== null) {
-            this.stream.end()
-            this.stream = null
-        }
-        if (file !== "-")
-            this.stream = this.openStream(file)
-    }
-
     /*  render the tag of a log level, styled for a terminal if <styled>  */
     private tag (idx: number, styled: boolean): string {
         const { name, style } = levels[idx]

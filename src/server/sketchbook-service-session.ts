@@ -14,6 +14,9 @@ import { SESSION, REMOTE_SESSION,
 import { SketchBookError }         from "./sketchbook-api-store.js"
 import type { SketchbookRef }      from "./sketchbook-api-url.js"
 
+/*  the maximum number of sessions bound to a project directory (evicting the oldest ones)  */
+const PROJECTS_MAX = 1000
+
 /*  the determination of the session of a request and the project directory bound to the
     session (if any), relative to which the shelf keywords of the request are resolved  */
 export type SessionOf = (request: Hapi.Request) => { session: string, project?: string }
@@ -28,8 +31,12 @@ export const sessionResolver = (trusted: (request: Hapi.Request) => boolean): Se
         if (typeof session !== "string" || (session !== REMOTE_SESSION && !SESSION.test(session)))
             throw new SketchBookError("invalid", "invalid session")
         const project = request.headers["sketchbook-project"]
-        if (typeof project === "string" && path.isAbsolute(project) && trusted(request))
+        if (typeof project === "string" && path.isAbsolute(project) && trusted(request)) {
+            projects.delete(session)
             projects.set(session, project)
+            if (projects.size > PROJECTS_MAX)
+                projects.delete(projects.keys().next().value ?? "")
+        }
         return { session, project: projects.get(session) }
     }
 }

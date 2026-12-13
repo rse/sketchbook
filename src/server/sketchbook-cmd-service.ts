@@ -5,12 +5,14 @@
 */
 
 import * as fs                           from "node:fs"
+import * as https                        from "node:https"
 import * as os                           from "node:os"
 import * as path                         from "node:path"
 import type { Server as TLSServer }      from "node:tls"
 import { spawn }                         from "node:child_process"
 import { fileURLToPath }                 from "node:url"
 import { setTimeout as sleep }           from "node:timers/promises"
+import { json }                          from "node:stream/consumers"
 
 import Hapi                              from "@hapi/hapi"
 import Inert                             from "@hapi/inert"
@@ -115,6 +117,22 @@ export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint
 /*  the log file or the PID file of the service on a port  */
 const serviceFile = (port: number, kind: "log" | "pid"): string =>
     path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
+
+/*  probe the service over HTTPS (as a TLS service closes a plain HTTP connection), without
+    verifying its certificate, as the probe carries no secrets (null if not answering)  */
+const probeTls = (opts: Pick<ServiceOptions, "addr" | "port">): Promise<ServiceState | null> =>
+    new Promise((resolve) => {
+        const url     = serviceUrl(opts, "/probe")
+        url.protocol  = "https:"
+        const request = https.get(url, { rejectUnauthorized: false, timeout: 2000 }, (response) => {
+            json(response).then((data) => {
+                const service = (data as { service?: unknown } | null)?.service
+                resolve(response.statusCode === 200 && service === "sketchbook" ? "running" : "foreign")
+            }, () => { resolve("foreign") })
+        })
+        request.on("timeout", () => { request.destroy(new Error("probe timeout")) })
+        request.on("error", () => { resolve(null) })
+    })
 
 /*  add the CLI options of the backing service to a command starting it  */
 const serviceOptions = (command: Command): Command => command
@@ -421,7 +439,8 @@ export class SketchbookCmdService {
     }
 
     /*  determine the state of the service by probing it, where a timeout or a reset or
-        closed connection means a busy service and any other failure means no service  */
+        closed connection means a busy service (unless it serves TLS, as probed over HTTPS)
+        and any other failure means no service  */
     static async status (opts: Pick<ServiceOptions, "addr" | "port">): Promise<ServiceState> {
         try {
             const response = await fetch(serviceUrl(opts, "/probe"), { signal: AbortSignal.timeout(2000) })
@@ -429,10 +448,12 @@ export class SketchbookCmdService {
             return response.ok && data?.service === "sketchbook" ? "running" : "foreign"
         }
         catch (err: unknown) {
-            for (let cause = err; cause instanceof Error; cause = cause.cause)
-                if (cause.name === "TimeoutError"
-                    || [ "ECONNRESET", "EPIPE", "UND_ERR_SOCKET" ].includes((cause as NodeJS.ErrnoException).code ?? ""))
+            for (let cause = err; cause instanceof Error; cause = cause.cause) {
+                if (cause.name === "TimeoutError")
                     return "unresponsive"
+                if ([ "ECONNRESET", "EPIPE", "UND_ERR_SOCKET" ].includes((cause as NodeJS.ErrnoException).code ?? ""))
+                    return await probeTls(opts) ?? "unresponsive"
+            }
             return "absent"
         }
     }
@@ -524,7 +545,7 @@ export class SketchbookCmdService {
                 break
             }
             if (gone) {
-                reason = `exited during startup (code ${child.exitCode})`
+                reason = `exited during startup (${child.signalCode ?? `code ${child.exitCode ?? "unknown"}`})`
                 break
             }
         }

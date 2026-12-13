@@ -68,3 +68,4 @@ export const injectEnvFlags = (program: Command, argv: string[]): string[] => {
     }
     return [ ...argv.slice(0, pos), ...flags, ...argv.slice(pos) ]
 }
+

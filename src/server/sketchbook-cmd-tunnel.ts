@@ -74,6 +74,10 @@ export class SketchbookCmdTunnel {
         as it hands out a secret tunnel id "<name>:<hmac>" on registration, which the (unchanged)
         pipenet client sends on its tunnel connections, instead of the public tunnel name  */
     static async serve (opts: TunnelOptions): Promise<void> {
+        /*  reject an empty token, which no registration could reliably present  */
+        if (opts.token === "")
+            throw new Error("token must not be empty")
+
         /*  serve over HTTPS if both TLS certificate and key are given  */
         if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
             throw new Error("TLS requires both certificate and key")
@@ -180,7 +184,7 @@ export class SketchbookCmdTunnel {
             const info = await manager.newClient(name, "", host.replace(/:\d+$/, ""))
             const link = `${scheme}://${info.id}.${host}`
             json(200, { id: `${info.id}:${secret(info.id).toString("base64url")}`, url: link,
-                port: opts.tunnelPort, maxConnCount: 10, sharedTunnel: true })
+                port: opts.tunnelPort, maxConnCount: info.maxConnCount, sharedTunnel: true })
         }
 
         /*  route a request through its tunnel, or else to the tunnel server itself  */

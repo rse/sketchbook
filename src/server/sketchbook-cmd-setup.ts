@@ -7,6 +7,7 @@
 import * as fs                        from "node:fs"
 import * as os                        from "node:os"
 import * as path                      from "node:path"
+import { setTimeout as sleep }        from "node:timers/promises"
 import { fileURLToPath }              from "node:url"
 import { stripVTControlCharacters }   from "node:util"
 
@@ -77,7 +78,7 @@ const run = async (cmd: string, args: string[],
         catch (err: unknown) {
             if (i < retries - 1) {
                 log.write("warning", `setup: attempt ${i + 1}/${retries} failed for "${cmdline}": retrying...`)
-                await new Promise((resolve) => setTimeout(resolve, 1000))
+                await sleep(1000)
                 continue
             }
             const e = err as { exitCode?: number, stdout?: string, stderr?: string }
@@ -247,7 +248,7 @@ const devOpt   = (description: string): Option => {
 }
 
 /*  the target scope: the given one, or else the auto-detected one of the plugin installation  */
-const scopeOf  = async (opts: { tool: SetupTool, scope?: SetupScope }): Promise<SetupScope> =>
+const scopeOf = async (opts: { tool: SetupTool, scope?: SetupScope }): Promise<SetupScope> =>
     opts.scope ?? await detectPluginScope(opts.tool)
 
 /*  the setup commands of SketchBook  */

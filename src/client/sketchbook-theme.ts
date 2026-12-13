@@ -52,7 +52,8 @@ const storage = ((): Storage | null => {
     onto which the stylesheet maps its semantic colors of each theme  */
 export const applyRamps = (): void => {
     for (const [ name, colors ] of Object.entries(ramps))
-        colors.forEach((color, i) => { document.documentElement.style.setProperty(`--color-${name}-${i + 1}`, color) })
+        for (const [ i, value ] of colors.entries())
+            document.documentElement.style.setProperty(`--color-${name}-${i + 1}`, value)
 }
 
 /*  determine the theme: the explicitly chosen one, or else the one preferred by the browser  */
@@ -76,7 +77,8 @@ const color = (ramp: Ramp, step: number): string =>
 
 /*  the Excalidraw palette of 4 grey colors, the accent color, and the signal color,
     at the steps of the grey ramp and the steps of the accent and signal ramps  */
-const palette = (greys: readonly [ number, number, number, number ], accent: number, signal: number): Record<string, string> => ({
+type PaletteColors = Record<"grey1" | "grey2" | "grey3" | "grey4" | "accent" | "signal", string>
+const palette = (greys: readonly [ number, number, number, number ], accent: number, signal: number): PaletteColors => ({
     grey1:  color("grey", greys[0]),
     grey2:  color("grey", greys[1]),
     grey3:  color("grey", greys[2]),

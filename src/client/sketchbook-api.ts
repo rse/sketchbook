@@ -173,7 +173,7 @@ export class Api {
             }
             ws = socket
         }
-        this.ready.then(connect, () => {})
+        this.ready.then(connect, () => { /*  failed redemption already reported by the API calls  */ })
         return () => {
             closed = true
             ws?.close()

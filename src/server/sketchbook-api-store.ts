@@ -174,6 +174,9 @@ export class SketchBookStore extends EventEmitter {
         else if (SHELF_ID.test(shelf) && shelf.startsWith("T-"))
             root = path.join(this.dirs.temp, shelf.slice(2))
         else if (SHELF_ID.test(shelf) && shelf.startsWith("P-")) {
+            /*  re-load a possibly stale registry, to find the registrations of other processes  */
+            if (!this.registry().has(shelf))
+                this.projects = null
             const project = this.registry().get(shelf)
             if (project === undefined)
                 throw new SketchBookError("missing", `unknown project shelf "${shelf}"`)
@@ -366,8 +369,8 @@ export class SketchBookStore extends EventEmitter {
             throw new SketchBookError("invalid", `invalid page alias "${ref.alias}"`)
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
-            const pages = await this.scan(dir) ?? []
-            let page = pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
+            const pages  = await this.scan(dir) ?? []
+            let page     = pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
             const create = page === undefined
             if (page === undefined) {
                 if (ref.page === pages.length + 1)

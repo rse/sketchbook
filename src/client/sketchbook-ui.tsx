@@ -133,7 +133,7 @@ const ConfirmDialog = (props: {
                 }
             }}
         >
-            <div className="Modal__background" onClick={props.onCancel}></div>
+            <div className="Modal__background" onClick={props.onCancel} />
             <div className="Modal__content" style={{ "--max-width": "550px" } as CSSProperties} tabIndex={0}>
                 <div className="Island">
                     <h2 id="confirm-dialog-title" className="Dialog__title">
@@ -214,8 +214,9 @@ export const App = () => {
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
         a local edit is pending, the number of creations, deletions, and moves of pages caused
-        by this client (which it already followed itself), the queue of the change events, and
-        whether a local preview is rendering or, after that, has to be rendered again  */
+        by this client (which it already followed itself), the queues of the change events and
+        of the saves, and whether a local preview is rendering or, after that, has to be
+        rendered again  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -225,6 +226,7 @@ export const App = () => {
     const dirty      = useRef(false)
     const local      = useRef(0)
     const queue      = useRef(Promise.resolve())
+    const saving     = useRef(Promise.resolve())
     const previewing = useRef(false)
     const repreview  = useRef(false)
 
@@ -281,7 +283,7 @@ export const App = () => {
     }
 
     /*  save the current page (scene and rendering), if a local edit is pending  */
-    const save = async (): Promise<void> => {
+    const store = async (): Promise<void> => {
         if (timer.current !== null) {
             window.clearTimeout(timer.current)
             timer.current = null
@@ -306,6 +308,12 @@ export const App = () => {
             dirty.current = true
             throw err
         }
+    }
+
+    /*  save the current page after any save still in progress (so none overtakes a removal or move)  */
+    const save = (): Promise<void> => {
+        saving.current = saving.current.then(store, store)
+        return saving.current
     }
 
     /*  render the current canvas locally into the tile of the current page, coalescing the
@@ -487,7 +495,7 @@ export const App = () => {
         }
         else if (change?.op === "delete" && change.page === currentRef.current)
             dirty.current = false
-        if (dirty.current || currentRef.current === 0)
+        if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
         const page = Math.min(currentRef.current, list.length)
         const json = await api.scene(page)
@@ -710,7 +718,7 @@ export const App = () => {
                     >
                         {/*  an empty main menu (instead of the default one), whose trigger is hidden,
                             but keeps its place for the button clearing the canvas below  */}
-                        <MainMenu></MainMenu>
+                        <MainMenu />
                     </Excalidraw>
                 )}
 

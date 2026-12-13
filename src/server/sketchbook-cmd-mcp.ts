@@ -66,10 +66,10 @@ export class SketchbookCmdMcp {
         (bound to the project directory of the working directory for a local service),
         where the books opened on a remote service are mirrored locally for the agent  */
     static async serve (opts: McpOptions): Promise<void> {
-        const server = new StdioServerTransport()
-        const local  = opts.service === "local"
-        const base   = local ? serviceUrl(opts, "/") : new URL(opts.service.replace(/\/*$/, "/"))
-        const url    = new URL("mcp", base)
+        const server  = new StdioServerTransport()
+        const local   = opts.service === "local"
+        const base    = local ? serviceUrl(opts, "/") : new URL(opts.service.replace(/\/*$/, "/"))
+        const url     = new URL("mcp", base)
         const session = sessionId()
         const headers: Record<string, string> = { "Sketchbook-Session": session }
         const project = local ? projectDirOf(process.cwd()) : null

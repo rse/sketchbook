@@ -75,7 +75,7 @@ try {
     /*  parse the command line, with the default options of the invoked command  */
     await program.parseAsync(injectEnvFlags(program, process.argv))
 }
-catch (err) {
+catch (err: unknown) {
     /*  Commander requested the termination (help, version, or a usage
         error), so flush its own already rendered output and adopt its
         exit code instead of reporting the control-flow error  */

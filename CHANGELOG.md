@@ -24,9 +24,33 @@ ChangeLog
     Times out the requests of `sketchbook open` after 30s, and answers a malformed result of
     `sketchbook_open` on a remote service with an error instead of not at all.
 
+-   BUGFIX [code]: No Overwritten Pages on Concurrent Saves
+    Queues the saves of the rich client, so a pending save no longer overtakes the removal
+    or move of a page and overwrites a renumbered page.
+
+-   BUGFIX [code]: Status of TLS Service
+    Probes a service closing the plain HTTP connection over HTTPS, so `sketchbook service`
+    `status` and `start` no longer report a running TLS service as not responding.
+
+-   BUGFIX [code]: Private Mirror and Non-Empty Tunnel Token
+    Creates the local mirror of the books of a remote service readable by its owner only,
+    and refuses an empty token of `sketchbook tunnel`.
+
+-   BUGFIX [code]: No Leaked Tunnel Openings and Project Sessions
+    Stops the pending connection openings of a closed pipenet tunnel, and caps the sessions
+    bound to a project directory in the service at 1000, evicting the oldest ones.
+
+-   BUGFIX [code]: Project Shelves Registered by Other Services
+    Re-loads a stale `projects.json` on an unknown `P-<id>` shelf, so the shelves registered
+    by a service on another port no longer fail as unknown.
+
 -   CLEANUP [code]: Code Quality Polishing
     Extracts the QR-Code overlay of the rich client, fixes stale comments, shadowed names, and
     formatting, and derives the base URL of a remote service in the MCP bridge only once.
+
+-   CLEANUP [code]: Lint Corrections
+    Removes the unused `Log.logFile()`, skips needless scene reloads in the rich client, names
+    the signal of a service dying on startup, and fixes typing, naming, comments, and formatting.
 
 -   FEATURE [code]: Token of Tunnel Registration
     Adds `--tunnel-token` (or `SKETCHBOOK_TUNNEL_TOKEN`, as of `sketchbook tunnel`) to send the

@@ -136,7 +136,7 @@ export class SketchbookMirror {
         const local  = fs.existsSync(file) ? parseIndex(await fs.promises.readFile(file)) : []
         const known  = new Map(local.map((entry) => [ pngFile(entry), entry.hash ]))
         const wanted = new Set(remote.filter((entry) => entry.hash !== null).map((entry) => pngFile(entry)))
-        await fs.promises.mkdir(b.dir, { recursive: true })
+        await fs.promises.mkdir(b.dir, { recursive: true, mode: 0o700 })
         for (const entry of remote) {
             const name = pngFile(entry)
             if (entry.hash !== null && (known.get(name) !== entry.hash || !fs.existsSync(path.join(b.dir, name))))
@@ -194,3 +194,4 @@ export class SketchbookMirror {
         b.ws = ws
     }
 }
+

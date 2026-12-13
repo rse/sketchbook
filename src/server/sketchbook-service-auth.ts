@@ -41,9 +41,9 @@ export class ServiceAuth {
         temporary and project shelves (after dropping the expired ones)  */
     ticket (): string {
         const now = Date.now()
-        for (const [ ticket, expires ] of this.tickets)
+        for (const [ expired, expires ] of this.tickets)
             if (expires <= now)
-                this.tickets.delete(ticket)
+                this.tickets.delete(expired)
         const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         const ticket   = "X-" + Array.from({ length: 16 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("")
         this.tickets.set(ticket, now + TICKET_TTL)

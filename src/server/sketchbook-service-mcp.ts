@@ -19,7 +19,6 @@ import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import { clientUrl }                     from "./sketchbook-service-session.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
-import { Version }                       from "./sketchbook-util-version.js"
 
 /*  the context of the MCP endpoint: the shared SketchBook instance, the session determination,
     the base URL of the rich client for a request, the tunnel base URL of the rich client
@@ -49,7 +48,7 @@ const errorResult = (err: unknown) => ({
     and different (both carrying a fresh ticket of the service, if it has a token)  */
 const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
     client: { url: string, tunnel: string | null, ticket: () => string | undefined }): McpServer => {
-    const server = new McpServer({ name: "sketchbook", version: Version.current() })
+    const server = new McpServer({ name: "sketchbook", version: sketchbook.version() })
 
     /*  resolve a sketchbook URI (default: the singleton book of the shelf "temp") into its
         canonical form and its reference, where a shelf keyword is resolved relative to the
