@@ -126,7 +126,7 @@ export class PipenetTunnel {
     private tunnel:    Tunnel | null = null
     private timer?:    ReturnType<typeof setTimeout>
     private watchdog?: ReturnType<typeof setInterval>
-    private prober?:   ReturnType<typeof setInterval>
+    private prober?:   ReturnType<typeof setTimeout>
     private closed     = false
     private delay      = 1000
     private host:      string
@@ -162,7 +162,7 @@ export class PipenetTunnel {
         this.closed = true
         clearTimeout(this.timer)
         clearInterval(this.watchdog)
-        clearInterval(this.prober)
+        clearTimeout(this.prober)
         this.tunnel?.close()
         this.tunnel = null
         this.settle()
@@ -173,7 +173,7 @@ export class PipenetTunnel {
         if (this.tunnel !== established)
             return
         clearInterval(this.watchdog)
-        clearInterval(this.prober)
+        clearTimeout(this.prober)
         this.tunnel = null
         established.close()
         this.retry(reason)
@@ -231,24 +231,31 @@ export class PipenetTunnel {
             }, 1000)
             this.watchdog.unref()
 
-            /*  probe the tunnel end-to-end every 10 seconds, as its traffic keeps the tunnel server
-                (behind a proxy dropping idle connections unnoticed) from forgetting it, and drop it
-                after two failed probes in a row, as pipenet misses the tunnel server forgetting it  */
+            /*  probe the tunnel end-to-end every 10 seconds (first after 2 seconds, as after a quick
+                restart the tunnel server answers a re-registered name with 404), as its traffic keeps
+                the tunnel server (behind a proxy dropping idle connections unnoticed) from forgetting
+                it, and drop it after a 404 (only the tunnel server answers it) or two other failed
+                probes in a row, as pipenet misses the tunnel server forgetting it  */
             let failures = 0
             const probe  = new URL("/probe", established.url ?? this.host)
-            clearInterval(this.prober)
-            this.prober = setInterval(() => {
-                fetch(probe, { headers: this.headers,
-                    redirect: "manual", signal: AbortSignal.timeout(5 * 1000) }).then((response) => {
-                    response.body?.cancel().catch(() => {})
-                    return response.ok ? null : `HTTP ${response.status}`
-                }).catch((err: unknown) => errorMessage(err)).then((error) => {
-                    failures = error === null ? 0 : failures + 1
-                    if (failures >= 2)
-                        this.drop(established, `probe failed: ${error}`)
-                })
-            }, 10 * 1000)
-            this.prober.unref()
+            const check  = (delay: number): void => {
+                this.prober = setTimeout(() => {
+                    fetch(probe, { headers: this.headers,
+                        redirect: "manual", signal: AbortSignal.timeout(5 * 1000) }).then((response) => {
+                        response.body?.cancel().catch(() => {})
+                        return response.ok ? null : `HTTP ${response.status}`
+                    }).catch((err: unknown) => errorMessage(err)).then((error) => {
+                        failures = error === null ? 0 : failures + 1
+                        if (failures >= 2 || error === "HTTP 404")
+                            this.drop(established, `probe failed: ${error}`)
+                        else if (this.tunnel === established)
+                            check(10 * 1000)
+                    })
+                }, delay)
+                this.prober.unref()
+            }
+            clearTimeout(this.prober)
+            check(2 * 1000)
             log.write("info", `tunnel: established at ${established.url}`)
             if (this.opts.name && !(established.url ?? "").includes(`//${this.opts.name}.`))
                 log.write("warning", `tunnel: requested name "${this.opts.name}" not granted`)

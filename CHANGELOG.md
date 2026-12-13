@@ -6,8 +6,8 @@ ChangeLog
 ------------------
 
 -   BUGFIX [code, docs]: Forgotten Tunnels Answering 404
-    Probes the tunnel every 10s through its `/probe` to keep it alive behind idle-dropping proxies,
-    and re-establishes it after two failed probes, e.g., when a quick restart lost its registration.
+    Probes the tunnel every 10s (first after 2s) via `/probe` to keep it alive behind proxies, and
+    re-establishes it after a 404 or two failed probes, e.g., when a quick restart lost its name.
 
 -   FEATURE [code, docs]: Dashboard of All Books in Rich Client
     Shows at the base URL (also `#////<ticket>`) live preview tiles of all books per shelf kind,
