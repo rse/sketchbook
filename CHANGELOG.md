@@ -29,6 +29,10 @@ ChangeLog
     Adds the QR-Code toggle (of the dashboard URL) and the theme toggle to the top right of the
     dashboard, like the ones of the editor.
 
+-   IMPROVEMENT [code, docs]: Touch-Friendly Sidebar and Non-Selectable UI
+    Adds a back arrow button to the book box of the sidebar (leaving to the dashboard like the
+    logo), enlarges the tile buttons to match, and makes the UI non-selectable except for inputs.
+
 -   IMPROVEMENT [code]: Accent Color for Focus and Hover in Rich Client
     Marks focused/hovered Excalidraw buttons with an accent (blue) instead of signal (brown) border,
     but own canvas buttons with none, and focused input fields with a mid-blue background.
