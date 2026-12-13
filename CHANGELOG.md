@@ -5,22 +5,6 @@ ChangeLog
 0.9.2 (2026-12-13)
 ------------------
 
--   IMPROVEMENT [code]: Accent Color for Focus and Hover in Rich Client
-    Marks the focused and hovered buttons of Excalidraw with a border in the accent color (blue),
-    instead of the signal color (brown), but the own canvas buttons, like Excalidraw, with none.
-
--   IMPROVEMENT [code]: Thinnest Stroke Width by Default
-    Starts all tools of the rich client with the thinnest stroke width (instead of the "bold" one
-    of Excalidraw) on each shown page, as long as no other one is chosen there.
-
--   BUGFIX [code, docs]: Rich Client as Home Screen Web App on iOS/iPadOS
-    Provides a PNG `apple-touch-icon` (instead of the generic letter icon), and an opaque top strip
-    in standalone mode, from which iOS 26+ colors its status bar (instead of blurring the page top).
-
--   BUGFIX [code, docs]: Forgotten Tunnels Answering 404
-    Probes the tunnel every 10s (first after 2s) via `/probe` to keep it alive behind proxies, and
-    re-establishes it after a 404 or two failed probes, e.g., when a quick restart lost its name.
-
 -   FEATURE [code, docs]: Dashboard of All Books in Rich Client
     Shows at the base URL (also `#////<ticket>`) live preview tiles of all books per shelf kind,
     to open, create, rename (`PATCH /api/{shelf}/{book}`), and remove books; URL on `service start`.
@@ -37,6 +21,14 @@ ChangeLog
     Adds `sketchbook_read`, returning page renderings (and scenes) for clients without file access,
     like the PowerPoint Claude Plugin, used by `/sketchbook` only if the files are unreadable.
 
+-   IMPROVEMENT [code]: Accent Color for Focus and Hover in Rich Client
+    Marks the focused and hovered buttons of Excalidraw with a border in the accent color (blue),
+    instead of the signal color (brown), but the own canvas buttons, like Excalidraw, with none.
+
+-   IMPROVEMENT [code]: Thinnest Stroke Width by Default
+    Starts all tools of the rich client with the thinnest stroke width (instead of the "bold" one
+    of Excalidraw) on each shown page, as long as no other one is chosen there.
+
 -   IMPROVEMENT [code, docs]: Sliding Rich Client Sessions
     Renews a still valid session cookie on every load of the rich client, so a bookmarked base URL
     of a service with a token keeps working without any ticket while used at least every 30 days.
@@ -52,6 +44,14 @@ ChangeLog
 -   IMPROVEMENT [code]: Reduced Drawing Latency in Rich Client
     Defers the tile preview and autosave of a stroke or drag to its end, throttles the preview,
     and keeps the Excalidraw props stable, so pen input is no longer delayed by re-renderings.
+
+-   BUGFIX [code, docs]: Rich Client as Home Screen Web App on iOS/iPadOS
+    Provides a PNG `apple-touch-icon` (instead of the generic letter icon), and an opaque top strip
+    in standalone mode, from which iOS 26+ colors its status bar (instead of blurring the page top).
+
+-   BUGFIX [code, docs]: Forgotten Tunnels Answering 404
+    Probes the tunnel every 10s (first after 2s) via `/probe` to keep it alive behind proxies, and
+    re-establishes it after a 404 or two failed probes, e.g., when a quick restart lost its name.
 
 -   BUGFIX [code, docs]: Lost Rich Client Sessions on Service Restarts
     Signs the session cookie statelessly with the token and keeps it 30 days to survive restarts,
