@@ -481,6 +481,77 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         }))
     }
 
+    /*  clone a book with all its pages onto a shelf, under a name (or else the first free one of
+        "<book>", "<book>-copy", and "<book>-copy-<n>"), first copying it into a hidden directory
+        (under a name no book can have) and then renaming it atomically into place  */
+    async cloneBook (ref: SketchbookRef, to: { shelf: string, book?: string }): Promise<SketchbookRef> {
+        const dir = this.bookDir(ref)
+        if (to.book !== undefined)
+            this.bookDir({ shelf: to.shelf, book: to.book })
+        const tmp = path.join(path.resolve(this.booksDir(to.shelf)), `.clone-${crypto.randomBytes(6).toString("hex")}`)
+        try {
+            await this.locked(dir, async () => {
+                const pages = await this.scanExisting(ref, dir)
+                await fs.promises.mkdir(tmp, { recursive: true })
+                for (const p of pages)
+                    for (const ext of EXTS)
+                        await ifExists(fs.promises.copyFile(path.join(dir, `${baseName(p)}.${ext}`), path.join(tmp, `${baseName(p)}.${ext}`)))
+                await this.index(tmp)
+            })
+            for (let n = 0; to.book === undefined || n === 0; n++) {
+                const suffix = n === 0 ? "" : n === 1 ? "-copy" : `-copy-${n}`
+                const target = { shelf: to.shelf, book: to.book ?? ref.book.slice(0, 64 - suffix.length) + suffix }
+                const dst    = this.bookDir(target)
+                const done   = await this.locked(dst, async () => {
+                    if (fs.existsSync(dst))
+                        return false
+                    await fs.promises.rename(tmp, dst)
+                    this.changed(target, dst, 0, "create")
+                    return true
+                })
+                if (done)
+                    return target
+            }
+            throw new SketchBookError("conflict", `book "${to.book}" already exists`)
+        }
+        finally {
+            await fs.promises.rm(tmp, { recursive: true, force: true })
+        }
+    }
+
+    /*  clone a page (without its alias) within its book, directly after it (renumbering the
+        pages after it), or into another book, after its last page (creating a missing book)  */
+    async clonePage (ref: SketchbookRef, to: SketchbookRef): Promise<Page> {
+        const dir = this.bookDir(ref)
+        const dst = this.bookDir(to)
+        const run = async (): Promise<Page> => {
+            const pages  = await this.scanExisting(ref, dir)
+            const page   = this.find(ref, pages)
+            const list   = dst === dir ? pages : await this.scan(dst) ?? []
+            let copy: Page = { page: list.length + 1 }
+            await fs.promises.mkdir(dst, { recursive: true })
+            for (const ext of EXTS) {
+                const data = await ifExists(fs.promises.readFile(path.join(dir, `${baseName(page)}.${ext}`)))
+                if (data !== null)
+                    await writeAtomic(path.join(dst, `${baseName(copy)}.${ext}`), data)
+            }
+            if (dst === dir) {
+                const at    = pages.indexOf(page) + 1
+                const order = [ ...pages.slice(0, at), copy, ...pages.slice(at) ]
+                copy = (await this.relayout(dir, order.map((p) => ({ from: p, alias: p.alias }))))[at]
+            }
+            await this.index(dst)
+            this.changed(to, dst, copy.page, "create")
+            return copy
+        }
+        if (dst === dir)
+            return this.locked(dir, run)
+
+        /*  lock both books in a fixed order, as opposite concurrent clonings would deadlock otherwise  */
+        const [ first, second ] = [ dir, dst ].sort()
+        return this.locked(first, () => this.locked(second, run))
+    }
+
     /*  set (or with null remove) the alias of a page, which is unique per book  */
     async renamePage (ref: SketchbookRef, alias: string | null): Promise<Page> {
         if (alias !== null && !NAME.test(alias))

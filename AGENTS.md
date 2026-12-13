@@ -45,10 +45,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
         `open()`, `books()`, `catalog()`, `pages()`, `read()`, `index()`, `write()`, `import()`,
-        `remove()`, `rename()`, `renameBook()`, `move()`, `watch()`) and the `version` constant,
-        taken from `Version.current()`, where `read()` also generates the PDF export of a page (or,
-        without a page, of the whole book), `import()` replaces a page by an SVG or PNG image,
-        `remove()` deletes a page (or, without a page, the whole book),
+        `remove()`, `clone()`, `rename()`, `renameBook()`, `move()`, `watch()`) and the `version`
+        constant, taken from `Version.current()`, where `read()` also generates the PDF export of a
+        page (or, without a page, of the whole book), `import()` replaces a page by an SVG or PNG
+        image, `remove()` deletes a page (or, without a page, the whole book), `clone()` duplicates
+        a page (also into another book) or, without a page, a book (also onto another shelf),
         `catalog()` lists all books of all shelves, and `watch()` without a book watches all books
 
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
@@ -106,7 +107,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
         pages, thin wrapper over the API, including the raw SVG or PNG import into a page via
-        `POST /api/{shelf}/{book}/{page}`) and the WebSocket `/api/events` (change events of a book
+        `POST /api/{shelf}/{book}/{page}` and the cloning of a page or book via `POST /api/clone`)
+        and the WebSocket `/api/events` (change events of a book
         or of all books), registered by `registerRest()`
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
@@ -187,8 +189,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-dashboard.{tsx,styl}`: the dashboard `Dashboard` at the base URL
         (tabs `temp`, `user`, and `project` with the live preview tiles of all books of all their
-        shelves, newest first, opening, renaming, and removing books, the add tab creating one, and
-        the QR-Code and theme toggles at its top right)
+        shelves, newest first, opening, renaming, cloning, copying, and removing books, the add tab
+        creating one or pasting a copied one, and the QR-Code and theme toggles at its top right)
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
@@ -198,8 +200,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         import into a non-empty page, and the notice of a book removed by another client (offering
         its re-creation)
 
-    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and back arrow
-        leading to the dashboard, info, tiles with drag and drop and in-place alias editing, add tab, footer)
+    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and exit button
+        leading to the dashboard, info, tiles with drag and drop, in-place alias editing, cloning,
+        and copying, add tab, paste tab of a copied page, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
@@ -208,7 +211,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         or PNG file picker), and the clear button at its top left, the Excalidraw tweaks) and the
         PNG and SVG renderings `render{Png,Svg}()` of a scene
 
-    -   `src/client/sketchbook-api.ts`: the hash route and the access to `/api` (relative URLs only)
+    -   `src/client/sketchbook-api.ts`: the hash route, the access to `/api` (relative URLs only),
+        and the clipboard of a copied book or page (`{read,write,watch}Clip()`, in the browser
+        storage)
 
     -   `src/client/sketchbook-util-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement),

@@ -161,8 +161,8 @@
                 background:     var(--c-focus)
                 color:          var(--c-select-text)
 
-    /*  the actions of a tile, as plain buttons with a slight border, in the size of the back
-        button of the sidebar (for fingers on touch devices), always shown on touch devices,
+    /*  the actions of a tile, as plain buttons with a slight border, in the size of the tile
+        actions of the sidebar (for fingers on touch devices), always shown on touch devices,
         and else on hover only  */
     .actions
         position:       absolute
@@ -214,15 +214,21 @@
             background:     var(--c-focus)
             color:          var(--c-select-text)
     button
-        padding:        2px
-        border:         1px solid var(--c-box-border)
-        border-radius:  6px
-        background:     var(--c-island)
-        font-size:      18px
-        color:          var(--c-accent)
-        cursor:         pointer
+        display:         flex
+        align-items:     center
+        justify-content: center
+        gap:             6px
+        padding:         4px
+        border:          1px solid var(--c-box-border)
+        border-radius:   6px
+        background:      var(--c-island)
+        font-size:       13px
+        color:           var(--c-accent)
+        cursor:          pointer
         &:hover
-            background:     var(--c-select)
+            background:      var(--c-select)
+        svg
+            flex:            0 0 auto
 
 /*  the footer with the version, copyright, and license, at the bottom of the dashboard,
     as a band like the header, with the island shadow of Excalidraw cast upwards onto the tiles  */

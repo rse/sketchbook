@@ -38,7 +38,8 @@ export interface Page {
 export type PageFormat = "excalidraw" | "png" | "svg" | "pdf"
 
 /*  a change of a book, as pushed to the clients (with the former position of a moved page),
-    where "remove" is the removal of the entire book (with page 0), also by its renaming into "to"  */
+    where "remove" is the removal of the entire book (with page 0), also by its renaming into "to",
+    and "create" with page 0 is the creation of the entire book as a clone  */
 export interface Change {
     shelf: string
     book:  string

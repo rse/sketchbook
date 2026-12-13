@@ -111,6 +111,18 @@ export class SketchBook {
         return store.deletePage(ref)
     }
 
+    /*  clone a page (directly after it, or after the last page of another target book) or, without
+        a page or alias, the entire book (onto an optional target shelf, under an optional name, else
+        the first free one of "<book>", "<book>-copy", and "<book>-copy-<n>"), returning the copy  */
+    async clone (ref: SketchbookRef, to: { shelf?: string, book?: string } = {}): Promise<SketchbookRef> {
+        const store = this.use()
+        const shelf = to.shelf ?? ref.shelf
+        if (ref.page === undefined && ref.alias === undefined)
+            return store.cloneBook(ref, { shelf, book: to.book })
+        const book = to.book ?? ref.book
+        return { shelf, book, ...await store.clonePage(ref, { shelf, book }) }
+    }
+
     /*  set (or with null remove) the alias of a page  */
     rename (ref: SketchbookRef, alias: string | null): Promise<Page> {
         return this.use().renamePage(ref, alias)

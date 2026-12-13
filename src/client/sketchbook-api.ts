@@ -58,6 +58,45 @@ export const routeUrl = (base: string, route: Route, ticket?: string): string =>
 export const shelfKind = (shelf: string): string =>
     shelf.startsWith("T-") ? "temp" : shelf.startsWith("P-") ? "project" : shelf
 
+/*  the reference to a book or one of its pages  */
+export interface BookRef {
+    shelf: string
+    book:  string
+    page?: number
+}
+
+/*  the clipboard of a copied book or page, kept in the storage of the browser (if it grants access
+    to it), so it is shared by all its tabs and survives the reloads on changed routes  */
+const CLIP_KEY = "sketchbook-clipboard"
+export const readClip = (): BookRef | null => {
+    try {
+        const clip = JSON.parse(window.localStorage.getItem(CLIP_KEY) ?? "null") as Partial<BookRef> | null
+        return typeof clip?.shelf === "string" && typeof clip.book === "string" ? clip as BookRef : null
+    }
+    catch {
+        return null
+    }
+}
+export const writeClip = (clip: BookRef): void => {
+    try {
+        window.localStorage.setItem(CLIP_KEY, JSON.stringify(clip))
+        window.dispatchEvent(new StorageEvent("storage", { key: CLIP_KEY }))
+    }
+    catch {
+        /*  no clipboard without access to the storage  */
+    }
+}
+
+/*  watch the clipboard (also changed in other tabs), returning the function to stop watching  */
+export const watchClip = (listener: (clip: BookRef | null) => void): () => void => {
+    const onStorage = (ev: StorageEvent): void => {
+        if (ev.key === CLIP_KEY || ev.key === null)
+            listener(readClip())
+    }
+    window.addEventListener("storage", onStorage)
+    return () => { window.removeEventListener("storage", onStorage) }
+}
+
 /*  convert a blob into Base64  */
 const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -186,6 +225,13 @@ export class Api {
     /*  rename the book within its shelf  */
     async renameBook (name: string): Promise<void> {
         await this.call("PATCH", this.book, { book: name })
+    }
+
+    /*  clone a page (directly after it, or after the last page of a target book) or, without a page,
+        the book (onto a target shelf, under the first free name), reporting the copy  */
+    async clone (page?: number, to?: { shelf?: string, book?: string }): Promise<BookRef> {
+        return (await this.call("POST", "clone",
+            { shelf: this.route.shelf, book: this.route.book, page, to })).json() as Promise<BookRef>
     }
 
     /*  rename and/or move a page  */

@@ -103,6 +103,33 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         handler: api(async () => sketchbook.catalog())
     })
 
+    /*  clone a page or, without a page, a book (onto an optional target shelf or into an optional
+        target book), reporting the copy (with the explicit id of its shelf)  */
+    server.route({
+        method:  "POST",
+        path:    "/api/clone",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: api(async (request) => {
+            const body = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown, to?: unknown }
+            const to   = (body.to ?? {}) as { shelf?: unknown, book?: unknown }
+            if (typeof body.book !== "string" || typeof to !== "object"
+                || (body.page !== undefined && typeof body.page !== "string" && typeof body.page !== "number")
+                || (to.book !== undefined && typeof to.book !== "string"))
+                throw new SketchBookError("invalid", "expected { shelf, book, page?, to?: { shelf?, book? } }")
+            let ref: SketchbookRef = { shelf: await shelfOf(request, body.shelf), book: body.book }
+            try {
+                ref = body.page !== undefined ? { ...ref, ...parsePage(String(body.page)) } : ref
+            }
+            catch (err: unknown) {
+                throw new SketchBookError("invalid", errorMessage(err))
+            }
+            return sketchbook.clone(ref, {
+                shelf: to.shelf !== undefined ? await shelfOf(request, to.shelf) : undefined,
+                book:  to.book as string | undefined
+            })
+        })
+    })
+
     /*  list the books of a shelf  */
     server.route({
         method:  "GET",

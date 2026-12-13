@@ -18,8 +18,9 @@ import QRCode                                    from "qrcode"
 
 import { EMPTY_SCENE, BLANK_SVG, clientHash }    from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
-import { Api, parseRoute, routeUrl }             from "./sketchbook-api"
-import type { Route }                            from "./sketchbook-api"
+import { Api, parseRoute, routeUrl,
+    readClip, writeClip, watchClip }             from "./sketchbook-api"
+import type { Route, BookRef }                   from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
 import type { Theme }                            from "./sketchbook-util-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
@@ -167,6 +168,7 @@ export const Panel = (): ReactElement => {
     const [ clearing, setClearing ] = useState(false)
     const [ incoming, setIncoming ] = useState<File | null>(null)
     const [ gone,     setGone     ] = useState(false)
+    const [ clip,     setClip     ] = useState<BookRef | null>(readClip)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -449,6 +451,37 @@ export const Panel = (): ReactElement => {
         await refreshPages()
     }
 
+    /*  clone a page (directly after it) and select the copy  */
+    const clone = async (page: number): Promise<void> => {
+        await save()
+        let cloned = page
+        await perform(async () => { cloned = (await api.clone(page)).page ?? page })
+        await refreshTiles(await refreshPages())
+        show(cloned, await api.scene(cloned))
+    }
+
+    /*  copy a page into the clipboard  */
+    const copy = (page: number): void => {
+        writeClip({ shelf: route.shelf, book: route.book, page })
+    }
+
+    /*  paste the page of the clipboard (directly after its original within this book,
+        else after the last page) and select it  */
+    const paste = async (): Promise<void> => {
+        const from = readClip()
+        if (from?.page === undefined)
+            return
+        const source = api.of(from.shelf, from.book)
+        const page   = from.page
+        await save()
+        let pasted = 0
+        await perform(async () => {
+            pasted = (await source.clone(page, { shelf: route.shelf, book: route.book })).page ?? 0
+        })
+        await refreshTiles(await refreshPages())
+        show(pasted, await api.scene(pasted))
+    }
+
     /*  move a page to another position, keeping the current page selected  */
     const move = async (page: number, to: number): Promise<void> => {
         await save()
@@ -540,6 +573,10 @@ export const Panel = (): ReactElement => {
             currentRef.current = shiftedPage(currentRef.current, change.from, change.page)
             setCurrent(currentRef.current)
         }
+        else if (change?.op === "create" && change.page > 0 && change.page <= currentRef.current) {
+            currentRef.current++
+            setCurrent(currentRef.current)
+        }
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
         const cur  = currentRef.current
@@ -583,8 +620,10 @@ export const Panel = (): ReactElement => {
         const onRoute = (): void => { run(() => save().finally(() => { window.location.reload() })) }
         document.addEventListener("visibilitychange", onHide)
         window.addEventListener("hashchange", onRoute)
+        const unwatch = watchClip(setClip)
         return () => {
             unsubscribe()
+            unwatch()
             document.removeEventListener("visibilitychange", onHide)
             window.removeEventListener("hashchange", onRoute)
         }
@@ -638,11 +677,15 @@ export const Panel = (): ReactElement => {
                 pages={pages}
                 tiles={tiles}
                 current={current}
+                pastable={clip?.page !== undefined}
                 run={run}
                 onSelect={select}
                 onAdd={add}
                 onMove={move}
                 onRename={rename}
+                onClone={clone}
+                onCopy={copy}
+                onPaste={paste}
                 onRemove={(page) => { setRemoval(page) }}
             />
             <Editor

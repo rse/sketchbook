@@ -9,6 +9,14 @@ ChangeLog
     Replaces a page by an image via `POST /api/{shelf}/{book}/{page}`, `sketchbook import`, and
     an import button in the rich client, converting SVGs into native Excalidraw shapes.
 
+-   FEATURE [code, docs]: Cloning and Copy & Paste of Books and Pages
+    Duplicates books (also onto other shelves) and pages (also into other books) via
+    `POST /api/clone` and clone, copy, and paste buttons on the dashboard and in the sidebar.
+
+-   IMPROVEMENT [code, docs]: Labeled Buttons in Sidebar and Dashboard
+    Replaces the back arrow of the sidebar by a large "Exit Book" button above the book name,
+    and labels the add tabs as "Create Page" and "Create Book".
+
 0.9.2 (2026-12-13)
 ------------------
 

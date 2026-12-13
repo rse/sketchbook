@@ -10,10 +10,14 @@ import type { ReactElement }                     from "react"
 
 import { clientHash }                            from "../common/sketchbook-common"
 import type { BookEntry, Info }                  from "../common/sketchbook-common"
-import { Api, parseRoute }                       from "./sketchbook-api"
+import { Api, parseRoute, readClip, writeClip,
+    watchClip }                                  from "./sketchbook-api"
+import type { BookRef }                          from "./sketchbook-api"
 import { ConfirmDialog, QrOverlay, qrCodes }     from "./sketchbook-ui-panel"
 import type { QrCode }                           from "./sketchbook-ui-panel"
-import { QR_ICON, SUN_ICON, MOON_ICON }          from "./sketchbook-ui-editor"
+import { QR_ICON, SUN_ICON, MOON_ICON,
+    ADD_ICON, CLONE_ICON, COPY_ICON,
+    PASTE_ICON }                                 from "./sketchbook-ui-editor"
 import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
 import type { Theme }                            from "./sketchbook-util-theme"
 import { tileKey, cachedTile, cacheTile,
@@ -63,8 +67,9 @@ const openBook = (shelf: string, book: string): void => {
 
 /*  the dashboard of the rich client: the tabs of the shelf kinds, each with the tiles of the books
     on its shelves (the most recently modified first, kept current by the change events of all
-    books), which open their book in the editor by a click, are renamed in place, and removed,
-    plus the add tab, creating and opening a new book on the shelf of the kind for the caller  */
+    books), which open their book in the editor by a click, are renamed in place, cloned, copied,
+    and removed, plus the add tab, creating and opening a new book on the shelf of the kind for
+    the caller, or pasting a copied book onto it  */
 export const Dashboard = (): ReactElement => {
     const route = useMemo(() => parseRoute(window.location.hash), [])
     const api   = useMemo(() => new Api(route), [ route ])
@@ -80,6 +85,7 @@ export const Dashboard = (): ReactElement => {
     const [ info,     setInfo     ] = useState<Info | null>(null)
     const [ qrs,      setQrs      ] = useState<QrCode[] | null>(null)
     const [ theme,    setTheme    ] = useState<Theme>(initialTheme)
+    const [ clip,     setClip     ] = useState<BookRef | null>(readClip)
 
     /*  the input field of the name of a book during its in-place editing, whether the books
         are listed or, after that, have to be listed again, and the modification times and
@@ -198,8 +204,10 @@ export const Dashboard = (): ReactElement => {
         const unsubscribe = api.events(() => { run(relist) }, () => { run(relist) })
         const onRoute = (): void => { window.location.reload() }
         window.addEventListener("hashchange", onRoute)
+        const unwatch = watchClip(setClip)
         return () => {
             unsubscribe()
+            unwatch()
             window.removeEventListener("hashchange", onRoute)
         }
     }, [])
@@ -256,6 +264,24 @@ export const Dashboard = (): ReactElement => {
     const remove = async (entry: BookEntry): Promise<void> => {
         setRemoval(null)
         await api.of(entry.shelf, entry.book).removeBook()
+        await relist()
+    }
+
+    /*  clone a book on its shelf (under the first free name)  */
+    const clone = async (entry: BookEntry): Promise<void> => {
+        await api.of(entry.shelf, entry.book).clone()
+        await relist()
+    }
+
+    /*  paste the book of the clipboard onto the shelf of the current tab, under the entered name
+        (or else the first free one)  */
+    const paste = async (): Promise<void> => {
+        const from = readClip()
+        if (from === null || from.page !== undefined)
+            return
+        const book = name.trim()
+        await api.of(from.shelf, from.book).clone(undefined, { shelf: tab, book: book !== "" ? book : undefined })
+        setName("")
         await relist()
     }
 
@@ -347,6 +373,13 @@ export const Dashboard = (): ReactElement => {
                             )}
                             <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
                                 <button title="rename book" onClick={() => { editName(key) }}>✎</button>
+                                <button title="clone book" onClick={() => { run(() => clone(entry)) }}>{CLONE_ICON}</button>
+                                <button
+                                    title="copy book"
+                                    onClick={() => { writeClip({ shelf: entry.shelf, book: entry.book }) }}
+                                >
+                                    {COPY_ICON}
+                                </button>
                                 <button title="remove book" onClick={() => { setRemoval(entry) }}>✕</button>
                             </div>
                         </div>
@@ -362,7 +395,14 @@ export const Dashboard = (): ReactElement => {
                                 run(create)
                         }}
                     />
-                    <button title="create and open book" onClick={() => { run(create) }}>+</button>
+                    <button title="create and open book" onClick={() => { run(create) }}>
+                        {ADD_ICON} Create Book
+                    </button>
+                    {clip !== null && clip.page === undefined && (
+                        <button title={`paste book "${clip.book}"`} onClick={() => { run(paste) }}>
+                            {PASTE_ICON} Paste Book
+                        </button>
+                    )}
                 </div>
             </div>
             <div className="dashboard-footer">

@@ -365,8 +365,11 @@ A route without shelf, book, and page (the base URL itself, `#////<ticket>`, or 
 `#/X-<id>` of a ticket, as detected by its prefix `X-`) shows the
 *dashboard* instead: tabs `temp`, `user`, and `project` (the last chosen one remembered), each
 with the preview tiles of the books of all shelves of that kind, the most recently modified first
-and kept current live. A tile opens its book in the editor, and is renamed or removed by its
-actions, while the add tab creates and opens a new book. The sidebar logo leads back to it.
+and kept current live. A tile opens its book in the editor, and is renamed, cloned (onto its
+shelf, as `<book>-copy`), copied, or removed by its actions, while the add tab creates and opens
+a new book, or pastes a copied book onto the shelf of the tab (under the entered name, if any).
+Likewise, the page tiles of the sidebar clone a page (directly after it) or copy it, and its
+paste tab pastes a copied page after the last page. The sidebar logo leads back to it.
 Like the editor, it offers at its top right the toggles of the QR-Codes (here of the dashboard)
 and of the theme.
 
@@ -377,6 +380,10 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   `GET /api/books`: list all books of all shelves (the temporary shelves of all sessions, the
     user shelf, and all registered project shelves) as `[ { kind, shelf, label, book, modified } ]`,
     the most recently modified first.
+-   `POST /api/clone` with `{ shelf, book, page?, to?: { shelf?, book? } }`: clone a page
+    (directly after it, or after the last page of another target book) or, without `page`, a
+    book (onto the target shelf, under the target name, or else the first free one of `<book>`,
+    `<book>-copy`, and `<book>-copy-<n>`), reporting the copy as `{ shelf, book, page? }`.
 -   `GET /api/{shelf}`: list the books of a shelf.
 -   `POST /api/{shelf}/{book}`: open a book (creating it if missing or empty), reporting the
     explicit id of its shelf in the response header `Sketchbook-Shelf`, and the base URL of
@@ -399,10 +406,11 @@ project directory bound to it by the header `Sketchbook-Project`:
     or renew a still valid session cookie (without a token: no operation).
 -   WebSocket `/api/events`: after a message `{ shelf, book }` (or `{ all: true }`), receive every
     change of the book (or of all books) as `{ shelf, book, page, op }` (with `op` `remove` and
-    `page` `0` for the removal of the entire book, plus its new name `to` for its renaming).
+    `page` `0` for the removal of the entire book, plus its new name `to` for its renaming,
+    and with `op` `create` and `page` `0` for the creation of an entire book as a clone).
 
 Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf), and
-`409` (shelf `project` unavailable, alias already used, or last page).
+`409` (shelf `project` unavailable, alias already used, book already existing, or last page).
 
 ### MCP
 

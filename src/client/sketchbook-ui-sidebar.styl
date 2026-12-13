@@ -23,7 +23,7 @@
         font-family: inherit
 
 /*  the actions of a box (hidden until revealed), as plain buttons with a slight border,
-    in the size of the back button (for fingers on touch devices), on hover in the colors
+    in a size of 22px (for fingers on touch devices), on hover in the colors
     of the selected tool in the toolbar of Excalidraw  */
 actions()
     position:       absolute
@@ -123,19 +123,25 @@ actions()
         &:hover .actions
             display:        flex
 
-/*  the add tab, a dashed box like the add tab of the dashboard, on hover in the hover color
-    of the tiles  */
+/*  the add tab (and the paste tab), a dashed box like the add tab of the dashboard, with its
+    icon and label, on hover in the hover color of the tiles  */
 .add
-    flex:           0 0 auto
-    padding:        7px
-    border:         1px dashed var(--c-box-border)
-    border-radius:  6px
-    background:     var(--c-island)
-    font-size:      18px
-    color:          var(--c-accent)
-    cursor:         pointer
+    flex:            0 0 auto
+    display:         flex
+    align-items:     center
+    justify-content: center
+    gap:             6px
+    padding:         7px
+    border:          1px dashed var(--c-box-border)
+    border-radius:   6px
+    background:      var(--c-island)
+    font-size:       13px
+    color:           var(--c-accent)
+    cursor:          pointer
     &:hover
-        background:     var(--c-select)
+        background:      var(--c-select)
+    svg
+        flex:            0 0 auto
 
 /*  the logo at the top of the sidebar, its artwork (box "3.7 3.8 248.9 56.9" in the viewBox
     "0 0 255 64.8" of the exported SVG) aligned with the info below it, with the top distance
@@ -150,22 +156,26 @@ actions()
     margin:         calc(16px - var(--w) * 3.8 / 248.9) 0 calc(16px - var(--w) * 4.1 / 248.9) calc(var(--pad) - var(--w) * 3.7 / 248.9)
     cursor:         pointer
 
-/*  the info about the book, with its name as a box aligned with the tiles below it
-    (and the same gap to them as between them), and with the back button to the dashboard
-    vertically centered at its left (and the same space at its right, keeping the name centered)  */
+/*  the info about the book: the exit button to the dashboard (styled like the add tab, but with
+    a solid border) and the name of the book as a box, both aligned with the tiles below them
+    (and with the same gaps as between them)  */
 .info
     flex:           0 0 auto
     padding:        0 var(--pad)
     text-align:     center
     font-size:      12px
+    .exit
+        box-sizing:     border-box
+        width:          100%
+        margin-bottom:  12px
+        border-style:   solid
     .book
-        position:       relative
-        padding:        7px 30px
+        padding:        7px 12px
         border:         1px solid var(--c-box-border)
         border-radius:  6px
         background:     var(--c-title)
         overflow-wrap:  anywhere
-        font-size:      19.2px
+        font-size:      17.28px
         font-weight:    bold
         line-height:    1.1
         color:          var(--c-title-text)
@@ -173,25 +183,6 @@ actions()
             font-size:      14.4px
         .prefix
             font-weight:    normal
-        .back
-            position:       absolute
-            top:            50%
-            left:           4px
-            transform:      translateY(-50%)
-            box-sizing:     border-box
-            display:        grid
-            place-items:    center
-            width:          22px
-            height:         22px
-            padding:        0
-            border:         1px solid var(--c-button-border)
-            border-radius:  4px
-            background:     transparent
-            color:          var(--c-text-soft)
-            cursor:         pointer
-            &:hover
-                background:     var(--c-select)
-                color:          var(--c-select-text)
 
     /*  the error message, as a box like the book name, in error color  */
     .error

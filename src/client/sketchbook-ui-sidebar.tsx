@@ -10,6 +10,8 @@ import type { DragEvent, ReactElement }          from "react"
 
 import type { Page }                             from "../common/sketchbook-common"
 import { shelfKind }                             from "./sketchbook-api"
+import { CLONE_ICON, COPY_ICON, PASTE_ICON,
+    ADD_ICON, EXIT_ICON }                        from "./sketchbook-ui-editor"
 import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
 import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
 import type { Theme }                            from "./sketchbook-util-theme"
@@ -18,8 +20,8 @@ import type { Theme }                            from "./sketchbook-util-theme"
 const DRAG_TYPE = "application/x-sketchbook-page"
 
 /*  the sidebar next to the editor: the logo, the info about the book,
-    the page tiles (selected by a click, renamed in place, removed, and moved by drag and drop),
-    the add tab, and the footer  */
+    the page tiles (selected by a click, renamed in place, cloned, copied, removed, and moved by
+    drag and drop), the add tab (plus the paste tab of a copied page), and the footer  */
 export const Sidebar = (props: {
     shelf:        string
     book:         string
@@ -29,11 +31,15 @@ export const Sidebar = (props: {
     pages:        Page[]
     tiles:        Record<number, string>
     current:      number
+    pastable:     boolean
     run:          (action: () => Promise<void>) => void
     onSelect:     (page: number) => Promise<void>
     onAdd:        () => Promise<void>
     onMove:       (page: number, to: number) => Promise<void>
     onRename:     (page: number, alias: string) => Promise<void>
+    onClone:      (page: number) => Promise<void>
+    onCopy:       (page: number) => void
+    onPaste:      () => Promise<void>
     onRemove:     (page: Page) => void
 }): ReactElement => {
     /*  the page of the dragged tile, of the drop target, and of the alias in editing  */
@@ -102,12 +108,10 @@ export const Sidebar = (props: {
                 onClick={() => { window.location.hash = "#/" }}
             />
             <div className="info">
+                <button className="add exit" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
+                    {EXIT_ICON} Exit Book
+                </button>
                 <div className="book">
-                    <button className="back" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M18 3L4 12l14 9z" />
-                        </svg>
-                    </button>
                     <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
                     <span className="prefix">Book:</span> {props.book}
                 </div>
@@ -159,22 +163,42 @@ export const Sidebar = (props: {
                         ) : (
                             <div className="label">{p.page}{p.alias !== undefined ? ` · ${p.alias}` : ""}</div>
                         )}
-                        <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
-                            <button
-                                title="rename"
-                                onClick={() => { editAlias(p.page) }}
-                            >✎
-                            </button>
-                            <button
-                                title="remove"
-                                disabled={props.pages.length === 1}
-                                onClick={() => { props.onRemove(p) }}
-                            >✕
-                            </button>
-                        </div>
+                        {/*  the actions (hidden during the alias editing, to leave room for its input field)  */}
+                        {editing !== p.page && (
+                            <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
+                                <button
+                                    title="rename"
+                                    onClick={() => { editAlias(p.page) }}
+                                >✎
+                                </button>
+                                <button
+                                    title="clone"
+                                    onClick={() => { props.run(() => props.onClone(p.page)) }}
+                                >{CLONE_ICON}
+                                </button>
+                                <button
+                                    title="copy"
+                                    onClick={() => { props.onCopy(p.page) }}
+                                >{COPY_ICON}
+                                </button>
+                                <button
+                                    title="remove"
+                                    disabled={props.pages.length === 1}
+                                    onClick={() => { props.onRemove(p) }}
+                                >✕
+                                </button>
+                            </div>
+                        )}
                     </div>
                 ))}
-                <button className="add" title="add page" onClick={() => { props.run(props.onAdd) }}>+</button>
+                <button className="add" title="add page" onClick={() => { props.run(props.onAdd) }}>
+                    {ADD_ICON} Create Page
+                </button>
+                {props.pastable && (
+                    <button className="add" title="paste page" onClick={() => { props.run(props.onPaste) }}>
+                        {PASTE_ICON} Paste Page
+                    </button>
+                )}
             </div>
             <div className="footer">
                 <b>SketchBook</b> {props.version}<br />
