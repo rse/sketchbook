@@ -125,3 +125,35 @@ qr-size = unquote("min(40vmin, 280px)")
         width:           qr-size
         color:           var(--c-warning)
 
+/*  the notice of a removed book, in the overlay like the QR-Codes (but not closable,
+    as the book is gone), with the button re-creating it  */
+.overlay.gone
+    cursor:          default
+.notice-card
+    padding:         16px 24px
+    border:          1px solid var(--c-island-border)
+    border-radius:   12px
+    background:      var(--c-island)
+    box-shadow:      0 8px 32px rgba(0, 0, 0, 0.3)
+    text-align:      center
+    font-size:       14px
+    color:           var(--c-text)
+    .label
+        margin-bottom:   8px
+        font-size:       16px
+        font-weight:     bold
+        color:           var(--c-accent)
+    button
+        margin-top:      16px
+        padding:         4px 12px
+        border:          1px solid var(--c-button-border)
+        border-radius:   6px
+        background:      var(--c-island)
+        font-family:     inherit
+        font-size:       14px
+        color:           var(--c-text)
+        cursor:          pointer
+        &:hover
+            background:      var(--c-select)
+            color:           var(--c-select-text)
+

@@ -35,13 +35,15 @@ export interface Page {
 /*  the formats of a page: its scene, its renderings, and its export (generated from the SVG rendering)  */
 export type PageFormat = "excalidraw" | "png" | "svg" | "pdf"
 
-/*  a change of a book, as pushed to the clients (with the former position of a moved page)  */
+/*  a change of a book, as pushed to the clients (with the former position of a moved page),
+    where "remove" is the removal of the entire book (with page 0), also by its renaming into "to"  */
 export interface Change {
     shelf: string
     book:  string
     page:  number
-    op:    "create" | "update" | "delete" | "rename" | "move"
+    op:    "create" | "update" | "delete" | "rename" | "move" | "remove"
     from?: number
+    to?:   string
 }
 
 /*  the information about the service for the rich client and the CLI, with its base URLs for other

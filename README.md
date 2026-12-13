@@ -131,6 +131,16 @@ reaches the service like the `open` command and writes the export into `<file>` 
 `<book>[-<page>].<format>`, or stdout for `-`), printing the canonical sketchbook URI.
 
 ```bash
+$ sketchbook remove [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
+```
+
+The `remove` command irreversibly removes the page `#<page>` of `<sketchbook-uri>` (renumbering
+the pages after it, where the only page of a book cannot be removed), or, for a URI without a
+page, the entire book with all its pages. It reaches the service like the `open` command and
+prints the canonical sketchbook URI.
+
+```bash
 $ sketchbook version [-c|--[no-]check]
 ```
 
@@ -159,7 +169,7 @@ For a remote service, it mirrors the `index.json` (plus `index.watch.json`)
 and page PNG files of every opened book into
 `<tmpdir>/sketchbook-<session>/<shelf>/<book>/`, keeps them
 current through `/api/events`, lets `sketchbook_open` return the mirrored
-`index.json`, and removes the mirror on exit.
+`index.json`, and removes the mirror of a removed book, and all of it on exit.
 
 ```bash
 $ sketchbook service start [-f|--[no-]foreground]
@@ -342,6 +352,7 @@ project directory bound to it by the header `Sketchbook-Project`:
     explicit id of its shelf in the response header `Sketchbook-Shelf`, and the base URL of
     an established tunnel in the response header `Sketchbook-Tunnel`.
 -   `GET /api/{shelf}/{book}`: list the pages as `[ { page, alias? } ]`.
+-   `DELETE /api/{shelf}/{book}`: delete a book with all its pages.
 -   `GET /api/{shelf}/{book}/index.json`: read the index `index.json` of a book.
 -   `GET /api/{shelf}/{book}.pdf`: read all pages of a book as one multi-page PDF.
 -   `GET /api/{shelf}/{book}/{page}.{excalidraw,png,svg,pdf}`: read a page, where the vector
@@ -355,7 +366,8 @@ project directory bound to it by the header `Sketchbook-Project`:
     a token).
 -   `POST /api/login` with `{ ticket }`: redeem a ticket (or the token) for a session cookie.
 -   WebSocket `/api/events`: after a message `{ shelf, book }`, receive every
-    change of the book as `{ shelf, book, page, op }`.
+    change of the book as `{ shelf, book, page, op }` (with `op` `remove` and `page` `0` for
+    the removal of the entire book).
 
 Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf), and
 `409` (shelf `project` unavailable, alias already used, or last page).
@@ -374,6 +386,10 @@ Tools:
     Read a page as its PNG rendering (with `scene`, plus its Excalidraw JSON), or, without a
     page, the `index.json` of the book followed by the URI and rendering of every page,
     for clients without access to the page PNG files, e.g., remote ones.
+
+-   `sketchbook_remove(uri)`:
+    Irreversibly remove a page (except the only one of a book), or, without a page, the entire
+    book with all its pages.
 
 The plugin of this package (for Claude Code, Copilot CLI, and Codex CLI) registers the MCP
 service and provides the skill `/sketchbook [<sketchbook-uri>]`, which opens a book, shows its

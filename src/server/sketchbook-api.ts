@@ -85,9 +85,13 @@ export class SketchBook {
         return this.use().writePage(ref, excalidraw, png, svg)
     }
 
-    /*  delete a page  */
+    /*  delete a page (except the only one of a book) or, without a page or alias,
+        the entire book with all its pages  */
     remove (ref: SketchbookRef): Promise<void> {
-        return this.use().deletePage(ref)
+        const store = this.use()
+        if (ref.page === undefined && ref.alias === undefined)
+            return store.deleteBook(ref)
+        return store.deletePage(ref)
     }
 
     /*  set (or with null remove) the alias of a page  */

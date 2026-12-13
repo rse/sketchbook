@@ -419,6 +419,19 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         })
     }
 
+    /*  delete a book with all its pages, first moving it atomically out of the way
+        (under a name no book can have), so no partially deleted book is ever visible  */
+    async deleteBook (ref: SketchbookRef): Promise<void> {
+        const dir = this.bookDir(ref)
+        return this.locked(dir, async () => {
+            await this.scanExisting(ref, dir)
+            const trash = path.join(path.dirname(dir), `.${path.basename(dir)}.${crypto.randomBytes(6).toString("hex")}`)
+            await fs.promises.rename(dir, trash)
+            this.changed(ref, dir, 0, "remove")
+            await fs.promises.rm(trash, { recursive: true, force: true })
+        })
+    }
+
     /*  set (or with null remove) the alias of a page, which is unique per book  */
     async renamePage (ref: SketchbookRef, alias: string | null): Promise<Page> {
         if (alias !== null && !NAME.test(alias))

@@ -124,6 +124,16 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         handler: api(async (request) => sketchbook.pages(await refOf(request)))
     })
 
+    /*  delete a book with all its pages  */
+    server.route({
+        method:  "DELETE",
+        path:    "/api/{shelf}/{book}",
+        handler: api(async (request, h) => {
+            await sketchbook.remove(await refOf(request))
+            return h.response().code(204)
+        })
+    })
+
     /*  read the index of a book (with the hashes of the page renderings), as stored
         (taking precedence over the page route below, as a literal path segment)  */
     server.route({

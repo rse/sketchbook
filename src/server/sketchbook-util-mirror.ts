@@ -108,6 +108,21 @@ export class SketchbookMirror {
         await fs.promises.rm(this.dir, { recursive: true, force: true })
     }
 
+    /*  stop mirroring a book removed on the service, removing its local copy
+        (unless the book was mirrored anew meanwhile)  */
+    private async drop (b: MirrorBook): Promise<void> {
+        const key = `${b.shelf}/${b.book}`
+        b.closed = true
+        if (b.timer !== null)
+            clearTimeout(b.timer)
+        b.ws?.terminate()
+        if (this.books.get(key) === b)
+            this.books.delete(key)
+        await Promise.allSettled([ b.syncing, b.pending ])
+        if (!this.books.has(key))
+            await fs.promises.rm(b.dir, { recursive: true, force: true })
+    }
+
     /*  synchronize a book, one at a time, where all requests during a running
         synchronization are coalesced into a single subsequent one  */
     private sync (b: MirrorBook): Promise<void> {
@@ -180,7 +195,11 @@ export class SketchbookMirror {
         ws.on("message", (data) => {
             try {
                 const change = JSON.parse(data.toString()) as { op?: unknown }
-                if (typeof change.op === "string")
+                if (change.op === "remove")
+                    this.drop(b).catch((err: unknown) => {
+                        log.write("warning", `mcp: mirror: book "${b.shelf}/${b.book}": ${errorMessage(err)}`)
+                    })
+                else if (typeof change.op === "string")
                     sync()
             }
             catch (_err: unknown) {

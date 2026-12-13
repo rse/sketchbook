@@ -143,13 +143,16 @@ export const Panel = (): ReactElement => {
     const [ error,    setError    ] = useState("")
     const [ removal,  setRemoval  ] = useState<Page | null>(null)
     const [ clearing, setClearing ] = useState(false)
+    const [ removing, setRemoving ] = useState(false)
+    const [ gone,     setGone     ] = useState(false)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
         a local edit is pending, the number of creations, deletions, and moves of pages caused
         by this client (which it already followed itself), the queues of the change events and
-        of the saves, the time of the last start and the timer of a local preview, and whether
-        it is rendering or, after that, has to be rendered again  */
+        of the saves, the time of the last start and the timer of a local preview, whether
+        it is rendering or, after that, has to be rendered again, and whether the book is
+        removed (or being removed by this client)  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -164,6 +167,7 @@ export const Panel = (): ReactElement => {
     const deferred   = useRef<number | null>(null)
     const previewing = useRef(false)
     const repreview  = useRef(false)
+    const removed    = useRef(false)
 
     /*  run an action, reporting its failure  */
     const run = (action: () => Promise<void>): void => {
@@ -218,14 +222,15 @@ export const Panel = (): ReactElement => {
         }))
     }
 
-    /*  save the current page (scene and rendering), if a local edit is pending  */
+    /*  save the current page (scene and rendering), if a local edit is pending
+        (but never for a removed book, as the save would re-create it)  */
     const store = async (): Promise<void> => {
         if (timer.current !== null) {
             window.clearTimeout(timer.current)
             timer.current = null
         }
         const editor = excalidraw.current
-        if (editor === null || !dirty.current)
+        if (editor === null || !dirty.current || removed.current)
             return
         dirty.current = false
         try {
@@ -370,6 +375,33 @@ export const Panel = (): ReactElement => {
         show(next, await api.scene(next))
     }
 
+    /*  mark the book as removed (by this or another client), dropping a pending local edit  */
+    const vanish = (): void => {
+        removed.current = true
+        dirty.current   = false
+        if (timer.current !== null) {
+            window.clearTimeout(timer.current)
+            timer.current = null
+        }
+        setGone(true)
+    }
+
+    /*  remove the entire book (after its confirmation), where no save may follow
+        the removal, as it would re-create the book  */
+    const removeBook = async (): Promise<void> => {
+        setRemoving(false)
+        removed.current = true
+        await saving.current.catch(() => {})
+        try {
+            await api.removeBook()
+        }
+        catch (err: unknown) {
+            removed.current = false
+            throw err
+        }
+        vanish()
+    }
+
     /*  set or (if empty) remove the alias of a page  */
     const rename = async (page: number, alias: string): Promise<void> => {
         if (alias === (pagesRef.current.find((p) => p.page === page)?.alias ?? ""))
@@ -421,8 +453,13 @@ export const Panel = (): ReactElement => {
 
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
         foreign deletion or move shifting the current page, and reload a foreign change of the current page,
-        but only if no local edit is pending (otherwise the next autosave overwrites it)  */
+        but only if no local edit is pending (otherwise the next autosave overwrites it),
+        and ignore all changes once the book is removed  */
     const onEvent = async (change: Change | null): Promise<void> => {
+        if (change?.op === "remove")
+            vanish()
+        if (removed.current)
+            return
         const list = await refreshPages()
         if (change?.op !== "rename")
             await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
@@ -534,7 +571,8 @@ export const Panel = (): ReactElement => {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [ theme ])
 
-    /*  render the sidebar, the editor, the overlay of the QR-Codes, and the confirmations  */
+    /*  render the sidebar, the editor, the overlay of the QR-Codes, the confirmations,
+        and the notice of a removed book  */
     return (
         <div className="panel">
             <Sidebar
@@ -552,6 +590,7 @@ export const Panel = (): ReactElement => {
                 onMove={move}
                 onRename={rename}
                 onRemove={(page) => { setRemoval(page) }}
+                onRemoveBook={() => { setRemoving(true) }}
             />
             <Editor
                 scene={scene}
@@ -573,7 +612,7 @@ export const Panel = (): ReactElement => {
             />
             {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
-            {/*  the confirmations of the removal of a page and of the clearing of the canvas  */}
+            {/*  the confirmations of the removal of a page or book and of the clearing of the canvas  */}
             {removal !== null && (
                 <ConfirmDialog
                     theme={theme}
@@ -595,6 +634,30 @@ export const Panel = (): ReactElement => {
                 >
                     This will clear the whole canvas. Are you sure?
                 </ConfirmDialog>
+            )}
+            {removing && (
+                <ConfirmDialog
+                    theme={theme}
+                    title="Remove book"
+                    onCancel={() => { setRemoving(false) }}
+                    onConfirm={() => { run(removeBook) }}
+                >
+                    This will irreversibly remove the book &quot;{route.book}&quot; with all
+                    its {pages.length} page{pages.length !== 1 ? "s" : ""}. Are you sure?
+                </ConfirmDialog>
+            )}
+
+            {/*  the notice of the removed book (not closable), offering to re-create it empty  */}
+            {gone && (
+                <div className="overlay gone">
+                    <div className="notice-card">
+                        <div className="label">Book removed</div>
+                        <div>The book &quot;{route.book}&quot; was removed.</div>
+                        <button type="button" onClick={() => { window.location.reload() }}>
+                            Re-create empty book
+                        </button>
+                    </div>
+                </div>
             )}
         </div>
     )

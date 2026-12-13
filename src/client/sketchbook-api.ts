@@ -149,6 +149,11 @@ export class Api {
         await this.call("DELETE", `${this.book}/${page}`)
     }
 
+    /*  delete the entire book with all its pages  */
+    async removeBook (): Promise<void> {
+        await this.call("DELETE", this.book)
+    }
+
     /*  rename and/or move a page  */
     async patch (page: number, body: { alias?: string | null, page?: number }): Promise<Page> {
         return (await this.call("PATCH", `${this.book}/${page}`, body)).json() as Promise<Page>

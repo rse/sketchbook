@@ -22,6 +22,30 @@
     button, input
         font-family: inherit
 
+/*  the actions of a box (hidden until revealed), as plain buttons with a slight border,
+    on hover in the colors of the selected tool in the toolbar of Excalidraw  */
+actions()
+    position:       absolute
+    right:          4px
+    display:        none
+    gap:            4px
+    button
+        padding:        0 4px
+        border:         1px solid var(--c-button-border)
+        border-radius:  4px
+        background:     var(--c-island)
+        font-size:      11px
+        font-weight:    normal
+        line-height:    normal
+        color:          var(--c-text)
+        cursor:         pointer
+        &:hover:not(:disabled)
+            background:     var(--c-select)
+            color:          var(--c-select-text)
+        &:disabled
+            opacity:        0.4
+            cursor:         default
+
 /*  the preview tiles of the pages and the add tab  */
 .tiles
     flex:           1 1 auto
@@ -80,28 +104,10 @@
             font:           inherit
             color:          inherit
 
-    /*  the actions of a tile, as plain buttons with a slight border, on hover in the colors
-        of the selected tool in the toolbar of Excalidraw  */
+    /*  the actions of a tile  */
     .actions
-        position:       absolute
+        actions()
         bottom:         4px
-        right:          4px
-        display:        none
-        gap:            4px
-        button
-            padding:        0 4px
-            border:         1px solid var(--c-button-border)
-            border-radius:  4px
-            background:     var(--c-island)
-            font-size:      11px
-            color:          var(--c-text)
-            cursor:         pointer
-            &:hover:not(:disabled)
-                background:     var(--c-select)
-                color:          var(--c-select-text)
-            &:disabled
-                opacity:        0.4
-                cursor:         default
     &.current .actions
         display:        flex
     @media (hover: hover)
@@ -140,6 +146,7 @@
     text-align:     center
     font-size:      12px
     .book
+        position:       relative
         padding:        7px
         border:         1px solid var(--c-box-border)
         border-radius:  6px
@@ -153,6 +160,18 @@
             font-size:      14.4px
         .prefix
             font-weight:    normal
+
+        /*  the action of the book (its removal), revealed like the actions of a tile
+            on hover, but permanently on devices without a real hover  */
+        .actions
+            actions()
+            top:            4px
+        @media (hover: hover)
+            &:hover .actions
+                display:        flex
+        @media (hover: none)
+            .actions
+                display:        flex
 
     /*  the error message, as a box like the book name, in error color  */
     .error

@@ -142,6 +142,27 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     })
 
+    /*  provide the tool to remove a page or (without a page or alias) an entire sketchbook  */
+    server.registerTool("sketchbook_remove", {
+        title:       "SketchBook Remove",
+        description: "Remove a page of a sketchbook (renumbering the pages after it), where the only " +
+            "page of a sketchbook cannot be removed, or, without a page, remove the entire sketchbook " +
+            "with all its pages. The removal is irreversible, so use it only on an explicit request.",
+        inputSchema: {
+            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\"")
+        }
+    }, async (args) => {
+        try {
+            const { uri, ref } = await resolve(args.uri)
+            await sketchbook.remove(ref)
+            return { content: [ { type: "text" as const, text: `removed: ${uri}` } ] }
+        }
+        catch (err: unknown) {
+            return errorResult(err)
+        }
+    })
+
     return server
 }
 
