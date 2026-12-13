@@ -118,12 +118,14 @@
     align-content:         start
     gap:                   16px
 
-/*  the tile of a book, like the page tiles of the sidebar  */
+/*  the tile of a book, like the page tiles of the sidebar, but with the island shadow
+    of Excalidraw, like the header  */
 .book-tile
     position:       relative
     border:         1px solid var(--c-box-border)
     border-radius:  6px
     background:     var(--c-tile)
+    box-shadow:     var(--c-shadow)
     cursor:         pointer
     @media (hover: hover)
         &:hover
@@ -213,10 +215,15 @@
         &:hover
             background:     var(--c-select)
 
-/*  the footer with the version, copyright, and license, at the bottom of the dashboard  */
+/*  the footer with the version, copyright, and license, at the bottom of the dashboard,
+    as a band like the header, with the island shadow of Excalidraw cast upwards onto the tiles  */
 .dashboard-footer
+    position:       relative
+    z-index:        1
     flex:           0 0 auto
-    padding:        8px 16px 16px 16px
+    padding:        12px 16px
+    background:     var(--c-island)
+    box-shadow:     var(--c-shadow-up)
     text-align:     center
     font-size:      10px
     line-height:    1.4
