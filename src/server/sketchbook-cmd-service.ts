@@ -274,26 +274,25 @@ export class SketchbookCmdService {
             return h.continue
         })
 
-        /*  the base URLs of the service: for local clients through a loopback address, through
-            the tunnel (while established), and for remote clients through the tunnel or else
-            through the listen address (where a wildcard address is replaced by the first
-            external IPv4 address)  */
+        /*  the base URLs of the service: for local clients through a loopback address, directly
+            through the listen address (where a wildcard address is replaced by the first external
+            IPv4 address), through the tunnel (while established), and for remote clients through
+            the tunnel or else directly  */
         const hostUrl   = (host: string): string =>
             `${tls !== undefined ? "https" : "http"}://${host.includes(":") ? `[${host}]` : host}:${opts.port}/`
         const wildcard  = opts.addr === "0.0.0.0" || opts.addr === "::"
         const localUrl  = hostUrl(opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr)
-        const tunnelUrl = (): string | null =>
-            tunnel?.url()?.replace(/\/*$/, "/") || null
-        const publicUrl = (): string => {
-            const url = tunnelUrl()
-            if (url !== null)
-                return url
+        const directUrl = (): string => {
             if (!wildcard)
                 return hostUrl(opts.addr)
             const external = Object.values(os.networkInterfaces()).flat()
                 .find((iface) => iface?.family === "IPv4" && !iface.internal)?.address
             return external !== undefined ? hostUrl(external) : localUrl
         }
+        const tunnelUrl = (): string | null =>
+            tunnel?.url()?.replace(/\/*$/, "/") || null
+        const publicUrl = (): string =>
+            tunnelUrl() ?? directUrl()
 
         /*  determine the session of a request, taking the project directory of a session from
             local requests to a token-less service without an explicitly given project directory  */
@@ -311,7 +310,7 @@ export class SketchbookCmdService {
 
         /*  serve the REST endpoints "/api" and "/api/events" (where the WebSocket
             peers count as activity until they disconnect)  */
-        registerRest(server, { sketchbook, projectDir, sessionOf, publicUrl, tunnelUrl,
+        registerRest(server, { sketchbook, projectDir, sessionOf, directUrl, tunnelUrl,
             peer: (connected) => {
                 peers += connected ? 1 : -1
                 lastActivity = Date.now()

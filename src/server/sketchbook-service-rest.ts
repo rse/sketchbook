@@ -18,14 +18,14 @@ import { errorMessage }                  from "./sketchbook-util-log.js"
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
 
 /*  the context of the REST endpoints: the shared SketchBook instance, the default project
-    directory, the session determination, the public base URL of the service, its tunnel base
+    directory, the session determination, the direct base URL of the service, its tunnel base
     URL (while established), and the notification of a connected (true) or disconnected
     (false) WebSocket peer  */
 export interface RestContext {
     sketchbook: SketchBook
     projectDir: string | null
     sessionOf:  SessionOf
-    publicUrl:  () => string
+    directUrl:  () => string
     tunnelUrl:  () => string | null
     peer:       (connected: boolean) => void
 }
@@ -70,16 +70,18 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         }
     }
 
-    /*  provide the information the rich client needs about the service  */
+    /*  provide the information the rich client needs about the service
+        (where a direct URL through a loopback address is unreachable from other devices)  */
     server.route({
         method:  "GET",
         path:    "/api/info",
         handler: api(async (request) => {
             const { project } = sessionOf(request)
-            const url  = ctx.publicUrl()
-            const host = new URL(url).hostname
-            return { version: sketchbook.version(), projectDir: project ?? ctx.projectDir, publicUrl: url,
-                loopback: /^127\./.test(host) || host === "[::1]" || host === "localhost" } satisfies Info
+            const url      = ctx.directUrl()
+            const host     = new URL(url).hostname
+            const loopback = /^127\./.test(host) || host === "[::1]" || host === "localhost"
+            return { version: sketchbook.version(), projectDir: project ?? ctx.projectDir,
+                directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl() } satisfies Info
         })
     })
 

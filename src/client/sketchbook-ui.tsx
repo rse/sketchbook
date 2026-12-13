@@ -5,6 +5,7 @@
 */
 
 import { useEffect, useMemo, useRef, useState }  from "react"
+import { flushSync }                             from "react-dom"
 import type { CSSProperties, DragEvent,
     ReactElement, ReactNode }                    from "react"
 import { Excalidraw, MainMenu,
@@ -36,6 +37,13 @@ const PREVIEW_SIZE = 400
     live in the book: opening, saving, and exporting scenes, and saving images  */
 const UI_OPTIONS = {
     canvasActions: { loadScene: false, saveToActiveFile: false, export: false as const, saveAsImage: false }
+}
+
+/*  a QR-Code of the book: the label and the base URL of its way to the service, and its image  */
+interface QrCode {
+    label: string
+    url:   string
+    image: string
 }
 
 /*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
@@ -162,8 +170,7 @@ export const App = () => {
     const [ scene,    setScene    ] = useState<{ key: number, data: ExcalidrawInitialDataState } | null>(null)
     const [ tiles,    setTiles    ] = useState<Record<number, string>>({})
     const [ info,     setInfo     ] = useState<Info | null>(null)
-    const [ qr,       setQr       ] = useState("")
-    const [ showQr,   setShowQr   ] = useState(false)
+    const [ qrs,      setQrs      ] = useState<QrCode[] | null>(null)
     const [ theme,    setTheme    ] = useState<Theme>(initialTheme)
     const [ error,    setError    ] = useState("")
     const [ dragged,  setDragged  ] = useState<number | null>(null)
@@ -171,6 +178,17 @@ export const App = () => {
     const [ editing,  setEditing  ] = useState<number | null>(null)
     const [ removal,  setRemoval  ] = useState<Page | null>(null)
     const [ clearing, setClearing ] = useState(false)
+
+    /*  the input field of the alias of a page during its in-place editing  */
+    const aliasInput = useRef<HTMLInputElement | null>(null)
+
+    /*  start the in-place editing of the alias of a page, rendering and focusing its input field
+        synchronously within the tap or click, as touch devices (especially iOS) show their
+        on-screen keyboard only for a focus within a user gesture  */
+    const editAlias = (page: number): void => {
+        flushSync(() => { setEditing(page) })
+        aliasInput.current?.focus()
+    }
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -464,10 +482,7 @@ export const App = () => {
             const page  = list.some((p) => p.page === start) ? start : 1
             show(page, await api.scene(page))
             await refreshTiles(list)
-            const info = await api.info()
-            setInfo(info)
-            setQr(await QRCode.toDataURL(routeUrl(info.publicUrl, route),
-                { margin: 1, color: { dark: "#000000ff", light: "#00000000" } }))
+            setInfo(await api.info())
         })
         const enqueue = (change: Change | null): void => {
             queue.current = queue.current.then(() => onEvent(change)).catch((err: unknown) => {
@@ -495,17 +510,32 @@ export const App = () => {
         }
     }, [])
 
-    /*  close the overlay of the QR-Code also by the Escape key  */
+    /*  show the QR-Codes of the book, one per base URL the service currently provides for other
+        devices (fetched anew, as the tunnel can come and go and change its URL meanwhile)  */
+    const showQrs = async (): Promise<void> => {
+        const info = await api.info()
+        setInfo(info)
+        const bases = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
+        setQrs(await Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
+            .map(async ({ label, url }) => ({
+                label,
+                url:   url.replace(/\/$/, ""),
+                image: await QRCode.toDataURL(routeUrl(url, route),
+                    { margin: 1, color: { dark: "#000000ff", light: "#00000000" } })
+            }))))
+    }
+
+    /*  close the overlay of the QR-Codes also by the Escape key  */
     useEffect(() => {
-        if (!showQr)
+        if (qrs === null)
             return
         const onKey = (ev: KeyboardEvent): void => {
             if (ev.key === "Escape")
-                setShowQr(false)
+                setQrs(null)
         }
         window.addEventListener("keydown", onKey, true)
         return () => { window.removeEventListener("keydown", onKey, true) }
-    }, [ showQr ])
+    }, [ qrs ])
 
     /*  switch the theme also by the shortcut of Excalidraw (Alt+Shift+D, by the physical key,
         as Alt alters the character on macOS), which it disables itself with the theme given  */
@@ -572,8 +602,8 @@ export const App = () => {
                                 <div className="label">
                                     {p.page} ·{" "}
                                     <input
+                                        ref={aliasInput}
                                         className="alias"
-                                        autoFocus={true}
                                         defaultValue={p.alias ?? ""}
                                         placeholder="alias"
                                         onClick={(ev) => { ev.stopPropagation() }}
@@ -597,7 +627,7 @@ export const App = () => {
                             <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
                                 <button
                                     title="rename"
-                                    onClick={() => { setEditing(p.page) }}
+                                    onClick={() => { editAlias(p.page) }}
                                 >✎
                                 </button>
                                 <button
@@ -629,11 +659,11 @@ export const App = () => {
                         excalidrawAPI={(editor) => { excalidraw.current = editor }}
                         renderTopRightUI={() => (
                             <div className="toggles">
-                                {qr !== "" && (
+                                {info !== null && (
                                     <button
-                                        className={showQr ? "dropdown-menu-button active" : "dropdown-menu-button"}
-                                        title={showQr ? "hide QR-Code" : "show QR-Code"}
-                                        onClick={() => { setShowQr((old) => !old) }}
+                                        className={qrs !== null ? "dropdown-menu-button active" : "dropdown-menu-button"}
+                                        title={qrs !== null ? "hide QR-Codes" : "show QR-Codes"}
+                                        onClick={() => { if (qrs !== null) setQrs(null); else run(showQrs) }}
                                     >
                                         {QR_ICON}
                                     </button>
@@ -668,17 +698,23 @@ export const App = () => {
                     </div>
                 )}
             </div>
-            {showQr && qr !== "" && (
-                <div className="overlay" title="close QR-Code" onClick={() => { setShowQr(false) }}>
-                    <div className="qr-card">
-                        <img className="qr" src={qr} alt="QR-Code of the book" />
-                        {info?.loopback === true && (
+            {qrs !== null && (
+                <div className="overlay" title="close QR-Codes" onClick={() => { setQrs(null) }}>
+                    {qrs.map((q) => (
+                        <div className="qr-card" key={q.label}>
+                            <div className="label">{q.label}</div>
+                            <img className="qr" src={q.image} alt={`QR-Code of the book (${q.label})`} />
+                            <div className="url">{q.url}</div>
+                        </div>
+                    ))}
+                    {qrs.length === 0 && (
+                        <div className="qr-card">
                             <div className="warning">
-                                WARNING: service listens on a loopback address only,
-                                so the QR-Code is unreachable from other devices
+                                WARNING: service listens on a loopback address only and has no tunnel,
+                                so the book is unreachable from other devices
                             </div>
-                        )}
-                    </div>
+                        </div>
+                    )}
                 </div>
             )}
 

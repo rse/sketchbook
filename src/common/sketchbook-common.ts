@@ -39,12 +39,13 @@ export interface Change {
     op:    "create" | "update" | "delete" | "rename" | "move"
 }
 
-/*  the information about the service for the rich client  */
+/*  the information about the service for the rich client, with its base URLs for other
+    devices: directly (unless through a loopback address) and through the tunnel (while established)  */
 export interface Info {
     version:    string
     projectDir: string | null
-    publicUrl:  string
-    loopback:   boolean
+    directUrl:  string | null
+    tunnelUrl:  string | null
 }
 
 /*  the scene of an empty page  */

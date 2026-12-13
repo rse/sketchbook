@@ -85,7 +85,8 @@ The rich client shows a panel with the logo on top, the shelf and name of the bo
 preview tiles of the pages (to remove them, to rename them in place, and to move them by
 dragging and dropping a tile onto another one), an add tab (for a new page), and the version at
 the bottom, next to the Excalidraw canvas of the current page, whose top right corner holds the
-icons toggling the light/dark theme and an overlay with a QR-Code of the book URL. It saves the
+icons toggling the light/dark theme and an overlay with the QR-Codes of the book URL (directly
+and, while established, through the tunnel, each with its base URL below it). It saves the
 page automatically after 1 second of inactivity, and all clients of a book stay in sync (last
 writer wins).
 

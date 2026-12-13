@@ -238,11 +238,18 @@ html, body, #root
     cursor:         pointer
 
     /*  the current tile (and any other one on hover), in the colors of the selected tool
-        in the toolbar of Excalidraw (blending the paper of the rendering into them)  */
-    &.current, &:hover
+        in the toolbar of Excalidraw (blending the paper of the rendering into them), where
+        the hover applies to devices with a real hover only, as on touch devices it would
+        consume the first tap (as it reveals the actions below)  */
+    &.current
         background:     var(--c-select)
         img
             mix-blend-mode: var(--c-tile-blend)
+    @media (hover: hover)
+        &:hover
+            background:     var(--c-select)
+            img
+                mix-blend-mode: var(--c-tile-blend)
 
     /*  the dragged tile and the drop target, marked on the side the dragged page lands on  */
     &.dragged
@@ -292,8 +299,11 @@ html, body, #root
             &:disabled
                 opacity:        0.4
                 cursor:         default
-    &:hover .actions, &.current .actions
+    &.current .actions
         display:        flex
+    @media (hover: hover)
+        &:hover .actions
+            display:        flex
 
 /*  the add tab, a box like the tiles, on hover in their hover color  */
 .add
@@ -355,14 +365,19 @@ html, body, #root
     line-height:    1.4
     color:          var(--c-text-soft)
 
-/*  the QR-Code of the book, in a centered floating overlay above the dimmed screen
-    (closed by a click anywhere), scaled up without blurring its modules  */
+/*  the QR-Codes of the book (side by side, each labeled and with its base URL below it),
+    in a centered floating overlay above the dimmed screen (closed by a click anywhere),
+    scaled up without blurring their modules (with a CSS "min()", not the one of Stylus)  */
+qr-size = unquote("min(40vmin, 280px)")
 .overlay
     position:        fixed
     inset:           0
     z-index:         10000
     display:         flex
+    flex-wrap:       wrap
+    gap:             16px
     align-items:     center
+    align-content:   center
     justify-content: center
     background:      rgba(0, 0, 0, 0.4)
     cursor:          pointer
@@ -374,14 +389,21 @@ html, body, #root
     box-shadow:      0 8px 32px rgba(0, 0, 0, 0.3)
     text-align:      center
     font-size:       12px
+    .label
+        margin-bottom:   8px
+        font-size:       14px
+        font-weight:     bold
     .qr
         display:         block
-        width:           min(70vmin, 320px)
+        width:           qr-size
         image-rendering: pixelated
         filter:          var(--c-qr-filter)
-    .warning
-        width:           min(70vmin, 320px)
+    .url
+        width:           qr-size
         margin-top:      8px
+        overflow-wrap:   anywhere
+    .warning
+        width:           qr-size
         color:           var(--c-warning)
 
 /*  the QR-Code and theme toggles at the top right of the canvas, closer

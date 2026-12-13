@@ -5,6 +5,10 @@ ChangeLog
 0.9.0 (2026-12-12)
 ------------------
 
+-   IMPROVEMENT [code]: Direct and Tunnel QR-Codes in Rich Client
+    Shows a labeled QR-Code with its base URL for both the direct and the tunnel URL (fetched anew
+    on each opening), and caps their size, which Stylus silently left at `70vmin`.
+
 -   IMPROVEMENT [othr]: React 19
     Upgrades the rich client from React 18.3 to React 19.3, supported by Excalidraw 0.18.
 
