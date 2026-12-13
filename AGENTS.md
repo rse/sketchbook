@@ -222,7 +222,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `etc/sketchbook-logo-{light,dark}.{svg,ai}`, `etc/sketchbook-icon.svg`: the logo (for light
         and dark backgrounds, with its Illustrator sources) and the icon (also the favicon of the
-        rich client)
+        rich client), plus `etc/sketchbook-icon-touch.png`, its opaque 180x180 rendering (the
+        `apple-touch-icon` of the rich client for "Add to Home Screen" on iOS/iPadOS)
 
 -   `plugin/`: the agent tool plugin, registering the MCP service `sketchbook mcp`
     (`plugin/.mcp.json`) and providing the skill `/sketchbook`

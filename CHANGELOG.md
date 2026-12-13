@@ -5,6 +5,10 @@ ChangeLog
 0.9.2 (2026-12-13)
 ------------------
 
+-   BUGFIX [code, docs]: Rich Client as Home Screen Web App on iOS/iPadOS
+    Provides a PNG `apple-touch-icon` (instead of the generic letter icon), and an opaque top strip
+    in standalone mode, from which iOS 26+ colors its status bar (instead of blurring the page top).
+
 -   BUGFIX [code, docs]: Forgotten Tunnels Answering 404
     Probes the tunnel every 10s (first after 2s) via `/probe` to keep it alive behind proxies, and
     re-establishes it after a 404 or two failed probes, e.g., when a quick restart lost its name.
