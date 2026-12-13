@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ErrorCode, isJSONRPCRequest,
     isJSONRPCResultResponse,
     isJSONRPCErrorResponse }             from "@modelcontextprotocol/sdk/types.js"
-import type { JSONRPCMessage,
+import type { JSONRPCMessage, JSONRPCResultResponse,
     CallToolResult, RequestId }          from "@modelcontextprotocol/sdk/types.js"
 
 import type { Command }                  from "commander"
@@ -35,6 +35,24 @@ const isConnRefused = (err: unknown): boolean => {
         if ((cause as NodeJS.ErrnoException).code === "ECONNREFUSED")
             return true
     return false
+}
+
+/*  let a result of "sketchbook_open" point to the mirrored "index.json"
+    of the book (or fail if it cannot be mirrored)  */
+const mirrorOpenResult = async (mirror: SketchbookMirror, msg: JSONRPCResultResponse): Promise<JSONRPCMessage> => {
+    try {
+        const result = msg.result as CallToolResult
+        const text   = result.content[0]?.type === "text" ? result.content[0].text : null
+        if (result.isError || text === null)
+            return msg
+        const info = JSON.parse(text) as { shelf: string, book: string, index: string }
+        info.index = await mirror.open(info.shelf, info.book)
+        return { ...msg, result: { ...result, content: [ { type: "text", text: JSON.stringify(info, null, 4) } ] } }
+    }
+    catch (err: unknown) {
+        const error = `ERROR: failed to mirror book locally: ${errorMessage(err)}`
+        return { ...msg, result: { isError: true, content: [ { type: "text", text: error } ] } }
+    }
 }
 
 /*  the mcp command of SketchBook  */
@@ -90,19 +108,7 @@ export class SketchbookCmdMcp {
             const id = isJSONRPCResultResponse(msg) || isJSONRPCErrorResponse(msg) ? msg.id : undefined
             if (mirror === null || id === undefined || !opens.delete(id) || !isJSONRPCResultResponse(msg))
                 return msg
-            try {
-                const result = msg.result as CallToolResult
-                const text   = result.content[0]?.type === "text" ? result.content[0].text : null
-                if (result.isError || text === null)
-                    return msg
-                const info = JSON.parse(text) as { shelf: string, book: string, index: string }
-                info.index = await mirror.open(info.shelf, info.book)
-                return { ...msg, result: { ...result, content: [ { type: "text", text: JSON.stringify(info, null, 4) } ] } }
-            }
-            catch (err: unknown) {
-                const error = `ERROR: failed to mirror book locally: ${errorMessage(err)}`
-                return { ...msg, result: { isError: true, content: [ { type: "text", text: error } ] } }
-            }
+            return mirrorOpenResult(mirror, msg)
         }
 
         /*  the connection to the service, established on demand and dropped on failure

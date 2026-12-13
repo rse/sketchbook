@@ -411,9 +411,12 @@ export const Panel = (): ReactElement => {
         }
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
-        const page = Math.min(currentRef.current, list.length)
+        const cur  = currentRef.current
+        const page = Math.min(cur, list.length)
         const json = await api.scene(page)
-        if (page !== currentRef.current || json !== lastJson.current)
+        if (dirty.current || currentRef.current !== cur)
+            return
+        if (page !== cur || json !== lastJson.current)
             show(page, json)
     }
 
@@ -440,12 +443,12 @@ export const Panel = (): ReactElement => {
                 enqueue(null)
         })
 
-        /*  save a pending edit once the client is hidden, and reload on a changed route  */
+        /*  save a pending edit once the client is hidden, and (after saving it) reload on a changed route  */
         const onHide = (): void => {
             if (document.visibilityState === "hidden")
                 run(save)
         }
-        const onRoute = (): void => { window.location.reload() }
+        const onRoute = (): void => { run(() => save().finally(() => { window.location.reload() })) }
         document.addEventListener("visibilitychange", onHide)
         window.addEventListener("hashchange", onRoute)
         return () => {

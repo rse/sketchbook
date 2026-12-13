@@ -28,6 +28,19 @@ const LANDING = "https://sketchbook.tools"
 /*  the syntax of a tunnel name (as of pipenet)  */
 const TUNNEL_NAME = /^(?:[a-z0-9][a-z0-9-]{4,63}[a-z0-9]|[a-z0-9]{4,63})$/
 
+/*  determine the tunnel name of a host through a sub-domain of the domains
+    (empty for the domains themselves, undefined for a foreign host)  */
+const tunnelOf = (domains: string[], host: string | undefined): string | undefined => {
+    const hostname = (host ?? "").toLowerCase().replace(/:\d+$/, "")
+    for (const domain of domains) {
+        if (hostname === domain)
+            return ""
+        if (hostname.endsWith(`.${domain}`))
+            return hostname.slice(0, -(domain.length + 1))
+    }
+    return undefined
+}
+
 /*  the options of the tunnel server: the IP address and TCP port of its HTTP(S) endpoint
     and of its tunnel connections, its DNS names (of the tunnels below them), the token
     required on the registration of a tunnel, the optional TLS certificate/key files,
@@ -67,6 +80,44 @@ export class SketchbookCmdTunnel {
             .action(async (opts: TunnelOptions) => {
                 await SketchbookCmdTunnel.serve(opts)
             })
+    }
+
+    /*  create the server of the tunnel connections, accepting one only with the secret tunnel id
+        "<name>:<hmac>" as its first line (within 5 seconds), passing it with its remaining data
+        to the handler of its tunnel  */
+    private static connectionServer (handlers: Map<string, (socket: net.Socket) => void>,
+        secret: (name: string) => Buffer): net.Server {
+        return net.createServer((socket) => {
+            let buffer  = Buffer.alloc(0)
+            const timer = setTimeout(() => { socket.destroy() }, 5 * 1000)
+            const onData = (data: Buffer): void => {
+                buffer = Buffer.concat([ buffer, data ])
+                const eol = buffer.indexOf("\n")
+                if (eol < 0) {
+                    if (buffer.length > 256)
+                        socket.destroy()
+                    return
+                }
+                clearTimeout(timer)
+                socket.off("data", onData)
+                const [ name, mac ] = buffer.subarray(0, eol).toString("utf8").trim().split(":")
+                const given   = Buffer.from(mac ?? "", "base64url")
+                const handler = handlers.get(name)
+                if (handler === undefined || given.length !== 32 || !crypto.timingSafeEqual(given, secret(name))) {
+                    log.write("warning", `tunnel: rejected connection from ${socket.remoteAddress ?? "?"}`)
+                    socket.destroy()
+                    return
+                }
+                if (eol + 1 < buffer.length)
+                    socket.unshift(buffer.subarray(eol + 1))
+                handler(socket)
+            }
+            socket.on("data", onData)
+
+            /*  ignore connection errors (e.g., resets), as the socket closes on them anyway  */
+            socket.on("error", () => {})
+            socket.on("close", () => { clearTimeout(timer) })
+        })
     }
 
     /*  serve the pipenet tunnel server, which (unlike the one of pipenet) requires the token on
@@ -109,52 +160,8 @@ export class SketchbookCmdTunnel {
             onTunnelClosed:  (tunnel) => { log.write("info", `tunnel: closed: ${tunnel.id}`) }
         })
 
-        /*  accept a tunnel connection only with the secret tunnel id "<name>:<hmac>" as its first
-            line (within 5 seconds), passing it with its remaining data to the handler of the tunnel  */
-        const tunnels = net.createServer((socket) => {
-            let buffer  = Buffer.alloc(0)
-            const timer = setTimeout(() => { socket.destroy() }, 5 * 1000)
-            const onData = (data: Buffer): void => {
-                buffer = Buffer.concat([ buffer, data ])
-                const eol = buffer.indexOf("\n")
-                if (eol < 0) {
-                    if (buffer.length > 256)
-                        socket.destroy()
-                    return
-                }
-                clearTimeout(timer)
-                socket.off("data", onData)
-                const [ name, mac ] = buffer.subarray(0, eol).toString("utf8").trim().split(":")
-                const given   = Buffer.from(mac ?? "", "base64url")
-                const handler = handlers.get(name)
-                if (handler === undefined || given.length !== 32 || !crypto.timingSafeEqual(given, secret(name))) {
-                    log.write("warning", `tunnel: rejected connection from ${socket.remoteAddress ?? "?"}`)
-                    socket.destroy()
-                    return
-                }
-                if (eol + 1 < buffer.length)
-                    socket.unshift(buffer.subarray(eol + 1))
-                handler(socket)
-            }
-            socket.on("data", onData)
-
-            /*  ignore connection errors (e.g., resets), as the socket closes on them anyway  */
-            socket.on("error", () => {})
-            socket.on("close", () => { clearTimeout(timer) })
-        })
-
-        /*  determine the tunnel name of a request through a sub-domain (empty for the
-            domains themselves, undefined for a foreign host)  */
-        const tunnelOf = (host: string | undefined): string | undefined => {
-            const hostname = (host ?? "").toLowerCase().replace(/:\d+$/, "")
-            for (const domain of domains) {
-                if (hostname === domain)
-                    return ""
-                if (hostname.endsWith(`.${domain}`))
-                    return hostname.slice(0, -(domain.length + 1))
-            }
-            return undefined
-        }
+        /*  accept the tunnel connections of the registered tunnels only  */
+        const tunnels = SketchbookCmdTunnel.connectionServer(handlers, secret)
 
         /*  answer a request of the tunnel server itself: redirect to the landing page, or (with the
             token only) register a tunnel ("/?new" or "/<name>") or report the status ("/api/status")  */
@@ -191,7 +198,7 @@ export class SketchbookCmdTunnel {
         /*  route a request through its tunnel, or else to the tunnel server itself  */
         const server = tls !== undefined ? https.createServer(tls) : http.createServer()
         server.on("request", (req, res) => {
-            const name = tunnelOf(req.headers.host)
+            const name = tunnelOf(domains, req.headers.host)
             if (name === "") {
                 control(req, res).catch((err: unknown) => {
                     log.write("error", `tunnel: ${errorMessage(err)}`)
@@ -207,7 +214,7 @@ export class SketchbookCmdTunnel {
                 client.handleRequest(req, res)
         })
         server.on("upgrade", (req: http.IncomingMessage, socket: Duplex) => {
-            const name   = tunnelOf(req.headers.host)
+            const name   = tunnelOf(domains, req.headers.host)
             const client = name ? manager.getClient(name) : undefined
             if (client === undefined)
                 socket.destroy()
@@ -223,7 +230,7 @@ export class SketchbookCmdTunnel {
             server.once("error", reject).listen(port, opts.addr, resolve)
         })
         process.title = `sketchbook tunnel (${opts.addr}:${port})`
-        log.write("info", `tunnel: listening on ${opts.addr}:${port}${tls ? " (TLS)" : ""} ` +
+        log.write("info", `tunnel: listening on ${opts.addr}:${port}${tls !== undefined ? " (TLS)" : ""} ` +
             `for ${domains.join(", ")}, and on ${opts.addr}:${opts.tunnelPort} for tunnel connections`)
 
         /*  stop on termination signals  */

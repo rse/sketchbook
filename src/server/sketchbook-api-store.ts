@@ -88,13 +88,13 @@ export const writeAtomic = async (file: string, data: string | Buffer): Promise<
     }
 }
 
-/*  rename a file, tolerating a missing one (e.g. a page without its rendering)  */
-const renameExisting = async (src: string, dst: string): Promise<void> => {
-    await fs.promises.rename(src, dst).catch((err: NodeJS.ErrnoException) => {
-        if (err.code !== "ENOENT")
-            throw err
+/*  resolve a file operation, or null on a missing file (e.g. a page without its rendering)  */
+const ifExists = <T>(op: Promise<T>): Promise<T | null> =>
+    op.catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT")
+            return null
+        throw err
     })
-}
 
 /*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
     holding its pages as "<n>[-<alias>].{excalidraw,png,svg}" plus their index in "index.json"  */
@@ -216,11 +216,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
 
     /*  scan the pages of a book, ordered by position (null if the book is missing)  */
     private async scan (dir: string): Promise<Page[] | null> {
-        const files = await fs.promises.readdir(dir).catch((err: NodeJS.ErrnoException) => {
-            if (err.code === "ENOENT")
-                return null
-            throw err
-        })
+        const files = await ifExists(fs.promises.readdir(dir))
         if (files === null)
             return null
         const pages: Page[] = []
@@ -256,11 +252,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     private async index (dir: string): Promise<void> {
         const pages = await this.scan(dir) ?? []
         const index = await Promise.all(pages.map(async (p) => {
-            const png = await fs.promises.readFile(path.join(dir, `${baseName(p)}.png`)).catch((err: NodeJS.ErrnoException) => {
-                if (err.code === "ENOENT")
-                    return null
-                throw err
-            })
+            const png  = await ifExists(fs.promises.readFile(path.join(dir, `${baseName(p)}.png`)))
             const hash = png !== null ? crypto.createHash("sha1").update(png).digest("hex") : null
             return { page: p.page, alias: p.alias ?? null, hash }
         }))
@@ -285,10 +277,10 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             .filter((move) => move.src !== move.dst)
         for (const move of moves)
             for (const ext of EXTS)
-                await renameExisting(path.join(dir, `${move.src}.${ext}`), path.join(dir, `.relayout-${move.src}.${ext}`))
+                await ifExists(fs.promises.rename(path.join(dir, `${move.src}.${ext}`), path.join(dir, `.relayout-${move.src}.${ext}`)))
         for (const move of moves)
             for (const ext of EXTS)
-                await renameExisting(path.join(dir, `.relayout-${move.src}.${ext}`), path.join(dir, `${move.dst}.${ext}`))
+                await ifExists(fs.promises.rename(path.join(dir, `.relayout-${move.src}.${ext}`), path.join(dir, `${move.dst}.${ext}`)))
         return pages
     }
 
@@ -301,8 +293,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             if (pages.length === 0) {
                 await fs.promises.mkdir(dir, { recursive: true })
                 await writeAtomic(path.join(dir, "1.excalidraw"), EMPTY_SCENE)
-                await writeAtomic(path.join(dir, "1.png"), BLANK_PNG)
-                await writeAtomic(path.join(dir, "1.svg"), BLANK_SVG)
+                await writeAtomic(path.join(dir, "1.png"),        BLANK_PNG)
+                await writeAtomic(path.join(dir, "1.svg"),        BLANK_SVG)
                 await this.index(dir)
                 pages = [ { page: 1 } ]
                 this.changed(ref, dir, 1, "create")
@@ -316,11 +308,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     /*  list the books of a shelf  */
     async listBooks (shelf: string): Promise<string[]> {
         const root    = this.booksDir(shelf)
-        const entries = await fs.promises.readdir(root, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
-            if (err.code === "ENOENT")
-                return []
-            throw err
-        })
+        const entries = await ifExists(fs.promises.readdir(root, { withFileTypes: true })) ?? []
         return entries.filter((entry) => entry.isDirectory() && NAME.test(entry.name))
             .map((entry) => entry.name).sort()
     }
@@ -350,12 +338,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         return this.locked(dir, async () => {
             const pages = await this.scanExisting(ref, dir)
             const list  = ref.page === undefined && ref.alias === undefined ? pages : [ this.find(ref, pages) ]
-            const read  = (file: string): Promise<Buffer | null> =>
-                fs.promises.readFile(path.join(dir, file)).catch((err: NodeJS.ErrnoException) => {
-                    if (err.code === "ENOENT")
-                        return null
-                    throw err
-                })
+            const read  = (file: string): Promise<Buffer | null> => ifExists(fs.promises.readFile(path.join(dir, file)))
             return Promise.all(list.map(async (p) =>
                 ({ png: await read(`${baseName(p)}.png`), svg: await read(`${baseName(p)}.svg`) })))
         })

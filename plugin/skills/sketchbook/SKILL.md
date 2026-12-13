@@ -5,7 +5,7 @@ description: >-
     Open a SketchBook book of Excalidraw pages for sketching concepts together
     with the user, and keep the renderings of all its pages in the context. Use
     when the user calls "/sketchbook", wants to "sketch", "handdraw", "draw", or
-    "paint" an aspect, or refers to an URI starting with "sk:".
+    "paint" an aspect, or refers to a URI starting with "sk:".
 ---
 
 SketchBook
@@ -106,7 +106,7 @@ Procedure
         **SketchBook**: URI ▶ <uri/>, page <n/> ▷ *added*
         </template>
 
-    -   Read every page <n/>' PNG file whose `hash` differs from the previous
+    -   Read every page <n/>'s PNG file whose `hash` differs from the previous
         state again with the `Read` tool, as its earlier rendering in your context
         is outdated. Report this with the following output template:
 

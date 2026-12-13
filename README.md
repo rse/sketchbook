@@ -28,74 +28,71 @@ SketchBook
 About
 -----
 
-**SketchBook** is a handy tool, of renowned and prolific author Dr. Ralf S. Engelschall, for easy
+**SketchBook** is a handy tool of renowned and prolific author *Dr. Ralf S. Engelschall* for easy
 sketching your concepts and ideas for use in an AI agent session.
 
-**SketchBook** provides a sketchbook between you and your AI agent: you sketch on an order set of pages in an
-[*Excalidraw*](https://excalidraw.com)-based user interface in the browser, and the AI agent sees
-every page as a rendered image &mdash; always up-to-date, without any copy & paste of screenshots.
+**SketchBook** provides an order set of sketchbook pages between you and your AI agent: you sketch
+on the pages in an [*Excalidraw*](https://excalidraw.com)-based user interface in the browser, and
+the AI agent sees every page as a rendered image &mdash; always up-to-date, without any copy & paste
+of screenshots. The pages are saved automatically while you sketch, all browsers on the same book
+stay in sync, and a QR-Code can bring a book onto your touch device for advanced sketching with a
+pencil. All books live on shelfs: temporary per agent session, persistent per project, or persistent
+per user.
 
-The pages are saved automatically while you sketch, all browsers on the same book stay in sync, and
-a QR-Code brings a book onto your touch devices for advanced sketching with a pencil. A book lives
-on a shelf: temporary per agent session, persistent per project, or persistent per user.
-
-**SketchBook** ships with a Command-Line Interface (CLI), a TypeScript Application Programming Interface (API),
-and a Model-Context-Protocol (MCP) interface &mdash; so humans,
-programs, and AI agents all reach the same functionality.
+**SketchBook** ships with a Command-Line Interface (CLI), a TypeScript Application Programming
+Interface (API), and a Model-Context-Protocol (MCP) interface &mdash; so humans, programs, and AI
+agents all reach the same functionality.
 
 A single **SketchBook** setup plugs it into *Claude Code*, *GitHub Copilot CLI*, or *OpenAI Codex
-CLI*, where the skill command `/sketchbook` opens a sketchbook and keeps its pages in the context of the agent.
-Through a tunnel and a token, even remote agents (like the *PowerPoint* *Claude* plugin) can join.
+CLI*, where the skill command `/sketchbook` opens a sketchbook and keeps its pages in the context of
+the agent. Through a tunnel and a token, even remote agents (like the *PowerPoint* *Claude* plugin)
+can join.
 
 Sketchbooks
 -----------
 
-A book is addressed by a *sketchbook URI* of the syntax
-`sk:[//<shelf>][/<book>][#<page>|#<alias>]`. An omitted `<book>` is the singleton
-book `default`, an all-digit fragment is a 1-based page number `<page>` (default: `1`),
-otherwise an `<alias>`. Book names and aliases match `^[a-z][a-z0-9_-]{0,63}$`, and aliases
-are unique per book. Pages are *positions*: deleting or moving a page renumbers the pages after
-it, so only aliases are stable references. A book always has at least one page, as opening a
-missing or empty book creates an empty page `1`.
+### Sketchbook URI
 
-The canonical form of a sketchbook URI is `sk://<shelf>/<book>[#<page>|#<alias>]`. The `sk:`
-prefix is optional, and the unambiguous short forms `<book>`, `<shelf>/<book>`, `//<shelf>`, and
-`#<page>` are accepted, too: e.g., `foo` is `sk://temp/foo`, `user/foo` is `sk://user/foo`,
-`//user` is `sk://user/default`, and `#1` is `sk://temp/default#1` (with default shelf `temp`).
+A book is addressed by a *sketchbook URI* of the syntax `sk:[//<shelf>][/<book>][#<page>]`. An
+omitted `<book>` is the singleton book `default`, an all-digit `<page>` is a 1-based page number
+(default: `1`), otherwise an alias. Book names and aliases have to match the regular expression
+`^[a-z][a-z0-9_-]{0,63}$`, and aliases are unique per book. Pages are *positions*: deleting or
+moving a page renumbers the pages after it, so only aliases are stable references. A book always has
+at least one page, as opening a missing or empty book creates an empty page `1`.
+
+The canonical form of a sketchbook URI is `sk://<shelf>/<book>[#<page>]`. The `sk:` prefix is
+optional, and the unambiguous short forms `<book>`, `<shelf>/<book>`, `//<shelf>`, and `#<page>`
+are accepted, too: e.g., `foo` is `sk://temp/foo`, `user/foo` is `sk://user/foo`, `//user` is
+`sk://user/default`, and `#1` is `sk://temp/default#1`.
+
+### Shelf Identifiers
 
 A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/`:
 
--   `T-<id>`: a *temporary* shelf, non-persistent, one per *session* (one `sketchbook mcp`
+-   generated `T-<id>`: a *temporary* shelf, non-persistent, one per *session* (one `sketchbook mcp`
     bridge, one CLI invocation, or `T-REMOTE` for requests without a session, like the remote
     MCP connector), all removed when the service stops.
--   `P-<id>`: a *project* shelf, persistent in `<git-root>/.sketchbook/` of a working copy,
-    whose stable id is derived from its directory and registered in `~/.sketchbook/projects.json`.
--   `user`: the *user* shelf, persistent in `~/.sketchbook/`.
 
-Session and project ids are 8 upper-case letters and digits. Besides these explicit shelf ids,
-a sketchbook URI accepts the keywords `temp` (the temporary shelf of the own session, the default
-in Claude Code), `project` (the project shelf of the own working copy, the default of the CLI
-inside a Git working copy), and `user` (the default of the CLI otherwise), which the service
-resolves into the explicit shelf ids of the rich client URLs.
+-   generated `P-<id>`: a *project* shelf, persistent in `<git-root>/.sketchbook/` of a working copy,
+    whose stable id is derived from its directory and registered in `~/.sketchbook/projects.json`.
+
+-   fixed `user`: the *user* shelf, persistent in `~/.sketchbook/`.
+
+Session and project ids are 8 upper-case letters and digits. Besides these explicit shelf ids, a
+sketchbook URI accepts the keywords `temp` (the temporary shelf of the own session, the default in
+*Claude Code*), `project` (the project shelf of the own working copy, the default of the CLI inside
+a *Git* working copy), and `user` (the default of the CLI otherwise), which the service resolves
+into the explicit shelf ids of the user interface URLs.
+
+### Book Storage Format
 
 A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its renderings `<n>.png`
-and `<n>.svg` (or `<n>-<alias>.{excalidraw,png,svg}` with an alias), and the book directory
-holds the index `index.json` of all pages, in the form
-`{ "index": [ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`,
-whose SHA-1 hashes of the renderings let agents detect added, removed, and changed pages.
-Its identical copy `index.watch.json` is rewritten together with it, as an agent like Claude
-Code reports external changes only for files it has written itself before.
-
-The rich client shows a sidebar with the logo on top, the shelf and name of the book below it,
-preview tiles of the pages (to remove them, to rename them in place, and to move them by
-dragging and dropping a tile onto another one), an add tab (for a new page), and the version at
-the bottom, next to the Excalidraw canvas of the current page, whose top left corner holds the
-icons toggling a menu exporting the page as PNG, SVG, or PDF, or the book as one PDF (as a
-download), and clearing the canvas, and whose top right corner holds the icons toggling
-the light/dark theme and an overlay with the QR-Codes of the book URL (directly and, while
-established, through the tunnel, each with its base URL below it). It saves the page
-automatically after 1 second of inactivity, and all clients of a book stay in sync (last writer
-wins).
+and `<n>.svg` (or `<n>-<alias>.{excalidraw,png,svg}` when an alias was set for the page), and the
+book directory holds the index `index.json` of all pages, in the form `{ "index": [ { "page": <n>,
+"alias": <alias>|null, "hash": <sha1>|null }, ... ] }`, whose SHA-1 hashes of the renderings let
+agents detect added, removed, and changed pages. Its identical copy `index.watch.json` is rewritten
+together with it, as an agent like *Claude Code* reports external changes only for files it has
+written itself before.
 
 Installation
 ------------

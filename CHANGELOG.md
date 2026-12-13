@@ -13,6 +13,18 @@ ChangeLog
     Adds a darker and a lighter variant of the accent and signal colors to the stroke and
     background palettes of the Excalidraw color pickers.
 
+-   BUGFIX [code]: Lost Local Edits in Rich Client
+    Keeps a local edit or page switch made while a foreign change is fetched, and saves a pending
+    edit before reloading on a changed route, instead of silently discarding it.
+
+-   BUGFIX [code]: Failing Plugin Listing in Setup Status
+    Lets `sketchbook setup status` fail if `<cli> plugin list` fails, instead of misleadingly
+    reporting the plugin as not installed.
+
+-   REFACTOR [code, infr, othr]: Code Quality Cleanups
+    Factors out the TLS setup, tunnel acceptor, and MCP result rewrite of long functions,
+    unifies missing-file handling in the store, and corrects typings, naming, and comments.
+
 0.9.1 (2026-12-13)
 ------------------
 

@@ -29,6 +29,7 @@ import { registerRest }                  from "./sketchbook-service-rest.js"
 import { ServiceAuth }                   from "./sketchbook-service-auth.js"
 import { sessionResolver }               from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
+import type { Certificate }              from "./sketchbook-util-acme.js"
 import { parseInteger, collect, tokenOption, tunnelHeaderOption,
     tunnelTokenOption, tunnelHeaders,
     writeStdout }                        from "./sketchbook-util-cli.js"
@@ -135,6 +136,43 @@ const probeTls = (opts: Pick<ServiceOptions, "addr" | "port">): Promise<ServiceS
         request.on("error", () => { resolve(null) })
     })
 
+/*  determine the TLS setup of the service: none, the given certificate and key files,
+    or a Let's Encrypt certificate (which needs port 80 for its HTTP-01 challenge)  */
+const serviceTls = async (opts: ServiceOptions): Promise<{ certificate: Certificate | null, tls: https.ServerOptions | undefined }> => {
+    if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
+        throw new Error("TLS requires both certificate and key")
+    if (opts.letsencrypt && opts.tlsCert !== undefined)
+        throw new Error("Let's Encrypt excludes TLS certificate and key")
+    if (opts.letsencrypt && opts.port === 80)
+        throw new Error("Let's Encrypt excludes port 80, as its HTTP-01 challenge needs it")
+    if (!opts.letsencrypt && opts.letsencryptDomain !== undefined)
+        throw new Error("Let's Encrypt domains require Let's Encrypt")
+    const certificate = opts.letsencrypt ? await acme(opts.addr, opts.letsencryptDomain ?? []) : null
+    if (certificate !== null)
+        log.write("info", `service: acme: certificate valid until ${certificate.expires.toISOString()}`)
+    const tls = certificate !== null ?
+        { cert: certificate.cert, key: certificate.key } :
+        opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
+            { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } :
+            undefined
+    return { certificate, tls }
+}
+
+/*  renew a Let's Encrypt certificate at its renewal time (retrying hourly on failure)
+    and swap it into a running TLS listener, which keeps the existing connections  */
+const renewCertificate = (listener: TLSServer, addr: string, domains: string[], at: Date): void => {
+    setTimeout(() => {
+        acme(addr, domains).then((renewed) => {
+            listener.setSecureContext({ cert: renewed.cert, key: renewed.key })
+            log.write("info", `service: acme: certificate renewed, valid until ${renewed.expires.toISOString()}`)
+            renewCertificate(listener, addr, domains, renewed.renewAt)
+        }).catch((err: unknown) => {
+            log.write("warning", `service: acme: renewal failed: ${errorMessage(err)}, retrying in 1h`)
+            renewCertificate(listener, addr, domains, new Date(Date.now() + 60 * 60 * 1000))
+        })
+    }, Math.max(at.getTime() - Date.now(), 0)).unref()
+}
+
 /*  add the CLI options of the backing service to a command starting it  */
 const serviceOptions = (command: Command): Command => command
     .addOption(addrOption("IP address to listen on"))
@@ -217,24 +255,9 @@ export class SketchbookCmdService {
         and the SketchBook MCP tools over Streamable HTTP for the "sketchbook mcp" bridge  */
     static async serve (opts: ServiceOptions): Promise<void> {
         /*  serve over HTTPS if both TLS certificate and key are given,
-            or with a Let's Encrypt certificate (which needs port 80 for its challenge)  */
-        if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
-            throw new Error("TLS requires both certificate and key")
-        if (opts.letsencrypt && opts.tlsCert !== undefined)
-            throw new Error("Let's Encrypt excludes TLS certificate and key")
-        if (opts.letsencrypt && opts.port === 80)
-            throw new Error("Let's Encrypt excludes port 80, as its HTTP-01 challenge needs it")
-        if (!opts.letsencrypt && opts.letsencryptDomain !== undefined)
-            throw new Error("Let's Encrypt domains require Let's Encrypt")
-        const domains     = opts.letsencryptDomain ?? []
-        const certificate = opts.letsencrypt ? await acme(opts.addr, domains) : null
-        if (certificate !== null)
-            log.write("info", `service: acme: certificate valid until ${certificate.expires.toISOString()}`)
-        const tls = certificate !== null ?
-            { cert: certificate.cert, key: certificate.key } :
-            opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
-                { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } :
-                undefined
+            or with a Let's Encrypt certificate  */
+        const domains              = opts.letsencryptDomain ?? []
+        const { certificate, tls } = await serviceTls(opts)
 
         /*  determine the shelf directories (where the default temporary directory is removed
             on exit in any case), where an explicitly given project directory pins the shelf
@@ -414,23 +437,9 @@ export class SketchbookCmdService {
         if (process.connected)
             process.send?.("ready", undefined, undefined, () => {})
 
-        /*  renew the Let's Encrypt certificate at its renewal time (retrying hourly on failure)
-            and swap it into the running listener, which keeps the existing connections  */
-        if (certificate !== null) {
-            const renew = (at: Date): void => {
-                setTimeout(() => {
-                    acme(opts.addr, domains).then((renewed) => {
-                        (server.listener as unknown as TLSServer).setSecureContext({ cert: renewed.cert, key: renewed.key })
-                        log.write("info", `service: acme: certificate renewed, valid until ${renewed.expires.toISOString()}`)
-                        renew(renewed.renewAt)
-                    }).catch((err: unknown) => {
-                        log.write("warning", `service: acme: renewal failed: ${errorMessage(err)}, retrying in 1h`)
-                        renew(new Date(Date.now() + 60 * 60 * 1000))
-                    })
-                }, Math.max(at.getTime() - Date.now(), 0)).unref()
-            }
-            renew(certificate.renewAt)
-        }
+        /*  renew the Let's Encrypt certificate in the running listener  */
+        if (certificate !== null)
+            renewCertificate(server.listener as unknown as TLSServer, opts.addr, domains, certificate.renewAt)
 
         /*  stop the service after the idle timeout  */
         if (opts.timeout > 0) {

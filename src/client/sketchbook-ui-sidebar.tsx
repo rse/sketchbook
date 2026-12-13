@@ -36,6 +36,7 @@ export const Sidebar = (props: {
     onRename: (page: number, alias: string) => Promise<void>
     onRemove: (page: Page) => void
 }): ReactElement => {
+    /*  the page of the dragged tile, of the drop target, and of the alias in editing  */
     const [ dragged, setDragged ] = useState<number | null>(null)
     const [ target,  setTarget  ] = useState<number | null>(null)
     const [ editing, setEditing ] = useState<number | null>(null)

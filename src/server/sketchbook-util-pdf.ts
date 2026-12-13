@@ -83,7 +83,7 @@ export const pagesToPdf = async (renderings: { svg: Buffer | null, png: Buffer |
     return new Promise((resolve, reject) => {
         const doc    = new PDFDocument({ autoFirstPage: false,
             info: { Creator: "SketchBook", Producer: "SketchBook" } })
-        const chunks = [] as Buffer[]
+        const chunks: Buffer[] = []
         doc.on("data",  (chunk: Buffer) => { chunks.push(chunk) })
         doc.on("end",   () => { resolve(Buffer.concat(chunks)) })
         doc.on("error", reject)

@@ -71,8 +71,8 @@ excalidraw-dark-theme()
     .App-mobile-menu, .App-menu__left
         --button-hover-bg:             var(--color-accent-7)
 
-/*  the buttons in the corners of Excalidraw (our clear button, our QR-Code and theme
-    toggles, its zoom and undo/redo groups, and its help button) like its toolbar island:
+/*  the buttons in the corners of Excalidraw (our export menu toggle and clear button, our QR-Code
+    and theme toggles, its zoom and undo/redo groups, and its help button) like its toolbar island:
     with the island background and the island shadow, instead of a grey background
     (but not the extra tools trigger inside the toolbar island, excluded without raising the
     specificity above the one of the focus marking below)  */
@@ -119,8 +119,8 @@ excalidraw-dark-theme()
             left:                      0
             width:                     max-content
 
-/*  the hover color of the menu buttons of Excalidraw (our clear button and our
-    QR-Code and theme toggles), which it defines on its own, too  */
+/*  the hover color of the menu buttons of Excalidraw (our export menu toggle, our clear
+    button, and our QR-Code and theme toggles), which it defines on its own, too  */
 :root .excalidraw, :root .excalidraw.theme--dark
     .dropdown-menu-button:hover
         --background:                  var(--button-hover-bg)

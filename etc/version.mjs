@@ -19,9 +19,7 @@ console.log(`++ bumped version part: ${bump}`)
 
 /*  find old version  */
 console.log("++ read file: \"package.json\"")
-const ast = json.parse(fs.readFileSync("package.json", "utf8"))
-const node = ast.query("./ object / member [ / string [ @value == \"version\" ] ] / string [ pos() == 2 ]")[0]
-let version = node.get("value")
+let version = JSON.parse(fs.readFileSync("package.json", "utf8")).version
 console.log(`++ old version: ${version}`)
 
 /*  determine new version  */

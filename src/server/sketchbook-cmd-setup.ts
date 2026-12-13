@@ -66,18 +66,18 @@ const requireClaudeScope = (tool: SetupTool, scope: SetupScope): void => {
 /*  run a sub-process, suppressing its output on success and emitting it on failure
     (a failure is skipped with "ignoreError", but only if its output matches "ignoreMatch")  */
 const run = async (cmd: string, args: string[],
-    opts: { cwd?: string, retries?: number, ignoreError?: string, ignoreMatch?: RegExp } = {}): Promise<void> => {
-    const { cwd, retries = 1, ignoreError, ignoreMatch } = opts
+    opts: { cwd?: string, attempts?: number, ignoreError?: string, ignoreMatch?: RegExp } = {}): Promise<void> => {
+    const { cwd, attempts = 1, ignoreError, ignoreMatch } = opts
     const cmdline = `${cmd} ${args.join(" ")}`
     log.write("info", `setup: $ ${cmdline}${cwd !== undefined ? ` (cwd: ${cwd})` : ""}`)
-    for (let i = 0; i < retries; i++) {
+    for (let i = 0; i < attempts; i++) {
         try {
             await execa(cmd, args, { stdio: "pipe", cwd })
             return
         }
         catch (err: unknown) {
-            if (i < retries - 1) {
-                log.write("warning", `setup: attempt ${i + 1}/${retries} failed for "${cmdline}": retrying...`)
+            if (i < attempts - 1) {
+                log.write("warning", `setup: attempt ${i + 1}/${attempts} failed for "${cmdline}": retrying...`)
                 await sleep(1000)
                 continue
             }
@@ -176,14 +176,16 @@ const togglePlugin = async (tool: SetupTool, scope: SetupScope, action: "enable"
     const args = tool === "claude" ?
         [ "plugin", action, PLUGIN, ...scopeArgs(tool, scope) ] :
         [ "plugin", action === "enable" ? spec.pInstall : spec.pRemove, PLUGIN ]
-    await run(spec.cli, args, { retries: tool === "claude" ? 1 : 3 })
+    await run(spec.cli, args, { attempts: tool === "claude" ? 1 : 3 })
 }
 
 /*  probe the plugin registrations by scraping the human-readable
     output of "<cli> plugin list", whose format differs per tool  */
 const pluginStatus = async (tool: SetupTool): Promise<{ scope: string, status: string }[]> => {
     const result  = await execa(toolSpecs[tool].cli, [ "plugin", "list" ], { stdio: "pipe", reject: false })
-    const lines   = (result.stdout ?? "").split(/\r?\n/)
+    if (result.failed)
+        throw new Error(`command "${toolSpecs[tool].cli} plugin list" failed (exit code ${result.exitCode ?? -1})`)
+    const lines   = result.stdout.split(/\r?\n/)
     const entries: { scope: string, status: string }[] = []
     if (tool === "claude") {
         /*  Claude Code renders one indented block per plugin, with "Scope:" and "Status:"
@@ -317,7 +319,7 @@ export class SketchbookCmdSetup {
         await ensureTool(spec.cli)
         log.write("info", `setup: install: installing SketchBook ${Version.current()} plugin into ${spec.label}`)
         await run(spec.cli, [ "plugin", "marketplace", "add", pkgdir, ...scopeArgs(tool, scope) ])
-        await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN, ...scopeArgs(tool, scope) ], { retries: 3 })
+        await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN, ...scopeArgs(tool, scope) ], { attempts: 3 })
     }
 
     /*  update the CLI and the plugin to their latest versions, or, in development mode,
@@ -338,7 +340,7 @@ export class SketchbookCmdSetup {
             log.write("info", `setup: ${op}: re-installing SketchBook plugin into ${spec.label}`)
             await run(spec.cli, [ "plugin", spec.pRemove, PLUGIN, ...scopeArgs(tool, scope) ],
                 { ignoreError: "plugin not installed", ignoreMatch: absentPlugin })
-            await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN, ...scopeArgs(tool, scope) ], { retries: 3 })
+            await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN, ...scopeArgs(tool, scope) ], { attempts: 3 })
         }
         else {
             /*  check the latest version directly in the NPM registry (current one on failure)  */
@@ -364,7 +366,7 @@ export class SketchbookCmdSetup {
             else {
                 await run(spec.cli, [ "plugin", spec.pRemove, PLUGIN ],
                     { ignoreError: "plugin not installed", ignoreMatch: absentPlugin })
-                await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN ], { retries: 3 })
+                await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN ], { attempts: 3 })
             }
         }
 

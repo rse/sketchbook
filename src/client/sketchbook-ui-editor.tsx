@@ -10,7 +10,7 @@ import { Excalidraw, MainMenu, exportToBlob,
     exportToSvg }                                from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     ExcalidrawImperativeAPI,
-    ExcalidrawInitialDataState }                 from "@excalidraw/excalidraw/types"
+    ExcalidrawInitialDataState, UIOptions }      from "@excalidraw/excalidraw/types"
 import type { ExcalidrawElement,
     NonDeletedExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 
@@ -18,8 +18,8 @@ import { BLANK_SVG }                             from "../common/sketchbook-comm
 import type { PageFormat }                       from "../common/sketchbook-common"
 import type { Theme }                            from "./sketchbook-ui-theme"
 
-/*  the entries of the export menu, with their labels: the formats of the
-    current page, and the PDF of all pages of the book  */
+/*  the formats of the exports, and the entries of the export menu, with their labels:
+    the formats of the current page, and the PDF of all pages of the book  */
 export type ExportFormat = Exclude<PageFormat, "excalidraw">
 const EXPORTS: { book: boolean, format: ExportFormat, label: string }[] = [
     { book: false, format: "png", label: "Export page as PNG image" },
@@ -30,8 +30,8 @@ const EXPORTS: { book: boolean, format: ExportFormat, label: string }[] = [
 
 /*  the disabled canvas actions of Excalidraw (also their keyboard shortcuts), as the pages
     live in the book: opening, saving, and exporting scenes, and saving images  */
-const UI_OPTIONS = {
-    canvasActions: { loadScene: false, saveToActiveFile: false, export: false as const, saveAsImage: false }
+const UI_OPTIONS: UIOptions = {
+    canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false }
 }
 
 /*  the icons of the QR-Code toggle and the theme toggle (at the top right of the canvas)  */
@@ -188,7 +188,7 @@ export const Editor = (props: {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [])
 
-    /*  render the canvas and the button clearing it  */
+    /*  render the canvas with its toggles, and the export menu toggle and the button clearing it  */
     return (
         <div className="editor">
             {props.scene !== null && (
@@ -225,7 +225,7 @@ export const Editor = (props: {
                     )}
                 >
                     {/*  an empty main menu (instead of the default one), whose trigger is hidden,
-                        but keeps its place for the button clearing the canvas below  */}
+                        but keeps its place for the export menu toggle and the clear button below  */}
                     <MainMenu />
                 </Excalidraw>
             )}
