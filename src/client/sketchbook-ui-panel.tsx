@@ -209,7 +209,9 @@ export const Panel = (): ReactElement => {
         return list
     }
 
-    /*  show a page in the canvas, from its scene JSON (re-mounting the canvas)  */
+    /*  show a page in the canvas, from its scene JSON (re-mounting the canvas), with the thinnest
+        stroke width for all tools (instead of the "bold" one of Excalidraw), as long as not chosen
+        otherwise (as the scene does not store it)  */
     const show = (page: number, json: string): void => {
         const data = JSON.parse(json) as { elements?: ExcalidrawElement[], appState?: Partial<AppState>, files?: BinaryFiles }
         version.current    = hashElementsVersion(data.elements ?? [])
@@ -218,7 +220,8 @@ export const Panel = (): ReactElement => {
         setCurrent(page)
         setScene((old) => ({
             key:  (old?.key ?? 0) + 1,
-            data: { elements: data.elements ?? [], appState: data.appState ?? {}, files: data.files ?? {}, scrollToContent: true }
+            data: { elements: data.elements ?? [], appState: { currentItemStrokeWidth: 1, ...data.appState },
+                files: data.files ?? {}, scrollToContent: true }
         }))
     }
 

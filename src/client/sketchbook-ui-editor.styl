@@ -20,8 +20,8 @@ excalidraw-light-theme()
     --color-slider-track:              var(--color-accent-30)
     --button-hover-bg:                 var(--color-accent-32)
     --button-active-bg:                var(--color-accent-31)
-    --focus-highlight-color:           var(--c-signal)
-    --button-hover-border:             var(--c-signal)
+    --focus-highlight-color:           var(--c-accent)
+    --button-hover-border:             var(--c-accent)
 
 /*  the selection and highlight colors of Excalidraw in the dark theme, where the selection
     on the canvas is a dark one, as Excalidraw inverts the canvas in its dark theme  */
@@ -40,8 +40,8 @@ excalidraw-dark-theme()
     --color-slider-track:              var(--color-accent-12)
     --button-hover-bg:                 var(--color-accent-7)
     --button-active-bg:                var(--color-accent-9)
-    --focus-highlight-color:           var(--c-signal)
-    --button-hover-border:             var(--c-signal)
+    --focus-highlight-color:           var(--c-accent)
+    --button-hover-border:             var(--c-accent)
 
 /*  the color theme of Excalidraw, including its modals, as switched by the theme toggle
     (with a higher specificity than its own definitions of its theme colors)  */
@@ -73,13 +73,14 @@ excalidraw-dark-theme()
 
 /*  the buttons in the corners of Excalidraw (our export menu toggle and clear button, our QR-Code
     and theme toggles, its zoom and undo/redo groups, and its help button) like its toolbar island:
-    with the island background and the island shadow, instead of a grey background
-    (but not the extra tools trigger inside the toolbar island, excluded without raising the
-    specificity above the one of the focus marking below)  */
+    with the island background and the island shadow, instead of a grey background, and without
+    a border, even on hover (but not the extra tools trigger inside the toolbar island, excluded
+    without raising the specificity above the one of the focus marking below)  */
 :root .excalidraw, :root .excalidraw.theme--dark
     .dropdown-menu-button:where(:not(.App-toolbar__extra-tools-trigger))
         --background:                  var(--island-bg-color)
         --button-border:               transparent
+        --button-hover-border:         transparent
 .excalidraw
     .dropdown-menu-button:where(:not(.App-toolbar__extra-tools-trigger)),
     .zoom-actions,
@@ -125,7 +126,7 @@ excalidraw-dark-theme()
     .dropdown-menu-button:hover
         --background:                  var(--button-hover-bg)
 
-/*  the focused element of Excalidraw, marked more prominently in signal color (with the
+/*  the focused element of Excalidraw, marked more prominently in accent color (with the
     same specificity as its own definition, so its more specific suppressions still win)  */
 .excalidraw
     .welcome-screen-menu-item:focus-visible,

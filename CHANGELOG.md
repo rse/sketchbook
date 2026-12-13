@@ -5,6 +5,14 @@ ChangeLog
 0.9.2 (2026-12-13)
 ------------------
 
+-   IMPROVEMENT [code]: Accent Color for Focus and Hover in Rich Client
+    Marks the focused and hovered buttons of Excalidraw with a border in the accent color (blue),
+    instead of the signal color (brown), but the own canvas buttons, like Excalidraw, with none.
+
+-   IMPROVEMENT [code]: Thinnest Stroke Width by Default
+    Starts all tools of the rich client with the thinnest stroke width (instead of the "bold" one
+    of Excalidraw) on each shown page, as long as no other one is chosen there.
+
 -   BUGFIX [code, docs]: Rich Client as Home Screen Web App on iOS/iPadOS
     Provides a PNG `apple-touch-icon` (instead of the generic letter icon), and an opaque top strip
     in standalone mode, from which iOS 26+ colors its status bar (instead of blurring the page top).
