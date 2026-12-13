@@ -161,8 +161,9 @@
                 background:     var(--c-focus)
                 color:          var(--c-select-text)
 
-    /*  the actions of a tile, as plain buttons with a slight border, always shown on touch
-        devices, and else on hover only  */
+    /*  the actions of a tile, as plain buttons with a slight border, in the size of the back
+        button of the sidebar (for fingers on touch devices), always shown on touch devices,
+        and else on hover only  */
     .actions
         position:       absolute
         bottom:         4px
@@ -170,11 +171,17 @@
         display:        flex
         gap:            4px
         button
-            padding:        0 4px
+            box-sizing:     border-box
+            display:        grid
+            place-items:    center
+            width:          22px
+            height:         22px
+            padding:        0
             border:         1px solid var(--c-button-border)
             border-radius:  4px
             background:     var(--c-island)
-            font-size:      11px
+            font-size:      13px
+            line-height:    1
             color:          var(--c-text)
             cursor:         pointer
             &:hover

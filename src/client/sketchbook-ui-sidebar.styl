@@ -23,20 +23,26 @@
         font-family: inherit
 
 /*  the actions of a box (hidden until revealed), as plain buttons with a slight border,
-    on hover in the colors of the selected tool in the toolbar of Excalidraw  */
+    in the size of the back button (for fingers on touch devices), on hover in the colors
+    of the selected tool in the toolbar of Excalidraw  */
 actions()
     position:       absolute
     right:          4px
     display:        none
     gap:            4px
     button
-        padding:        0 4px
+        box-sizing:     border-box
+        display:        grid
+        place-items:    center
+        width:          22px
+        height:         22px
+        padding:        0
         border:         1px solid var(--c-button-border)
         border-radius:  4px
         background:     var(--c-island)
-        font-size:      11px
+        font-size:      13px
         font-weight:    normal
-        line-height:    normal
+        line-height:    1
         color:          var(--c-text)
         cursor:         pointer
         &:hover:not(:disabled)
@@ -148,14 +154,16 @@ actions()
     cursor:         pointer
 
 /*  the info about the book, with its name as a box aligned with the tiles below it
-    (and the same gap to them as between them)  */
+    (and the same gap to them as between them), and with the back button to the dashboard
+    vertically centered at its left (and the same space at its right, keeping the name centered)  */
 .info
     flex:           0 0 auto
     padding:        0 var(--pad)
     text-align:     center
     font-size:      12px
     .book
-        padding:        7px
+        position:       relative
+        padding:        7px 30px
         border:         1px solid var(--c-box-border)
         border-radius:  6px
         background:     var(--c-title)
@@ -168,6 +176,25 @@ actions()
             font-size:      14.4px
         .prefix
             font-weight:    normal
+        .back
+            position:       absolute
+            top:            50%
+            left:           4px
+            transform:      translateY(-50%)
+            box-sizing:     border-box
+            display:        grid
+            place-items:    center
+            width:          22px
+            height:         22px
+            padding:        0
+            border:         1px solid var(--c-button-border)
+            border-radius:  4px
+            background:     transparent
+            color:          var(--c-text-soft)
+            cursor:         pointer
+            &:hover
+                background:     var(--c-select)
+                color:          var(--c-select-text)
 
     /*  the error message, as a box like the book name, in error color  */
     .error

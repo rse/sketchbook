@@ -184,8 +184,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the confirmations of a page removal and of a canvas
         clearing, and the notice of a book removed by another client (offering its re-creation)
 
-    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo leading to the
-        dashboard, info, tiles with drag and drop and in-place alias editing, add tab, footer)
+    -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and back arrow
+        leading to the dashboard, info, tiles with drag and drop and in-place alias editing, add tab, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also

@@ -103,6 +103,11 @@ export const Sidebar = (props: {
             />
             <div className="info">
                 <div className="book">
+                    <button className="back" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M18 3L4 12l14 9z" />
+                        </svg>
+                    </button>
                     <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
                     <span className="prefix">Book:</span> {props.book}
                 </div>
