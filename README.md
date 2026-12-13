@@ -31,12 +31,12 @@ About
 **SketchBook** is a handy tool of renowned and prolific author *Dr. Ralf S. Engelschall* for easy
 sketching your concepts and ideas for use in an AI agent session.
 
-**SketchBook** provides an order set of sketchbook pages between you and your AI agent: you sketch
+**SketchBook** provides an ordered set of sketchbook pages between you and your AI agent: you sketch
 on the pages in an [*Excalidraw*](https://excalidraw.com)-based user interface in the browser, and
 the AI agent sees every page as a rendered image &mdash; always up-to-date, without any copy & paste
 of screenshots. The pages are saved automatically while you sketch, all browsers on the same book
 stay in sync, and a QR-Code can bring a book onto your touch device for advanced sketching with a
-pencil. All books live on shelfs: temporary per agent session, persistent per project, or persistent
+pencil. All books live on shelves: temporary per agent session, persistent per project, or persistent
 per user.
 
 **SketchBook** ships with a Command-Line Interface (CLI), a TypeScript Application Programming
