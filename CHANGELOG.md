@@ -17,6 +17,10 @@ ChangeLog
     Gates the hover effects by the current pointer (mouse or pen) instead of the primary one,
     so a hovering Apple Pencil highlights tiles and tabs, while a finger touch never sticks.
 
+-   FEATURE [code, docs]: Zoom-to-Fit Button in Rich Client
+    Adds a button right of the pencil pressure toggle at the top right of the canvas, which zooms
+    and scrolls to fit all elements of the page, like "Zoom to fit all elements" (`Shift+1`).
+
 -   FEATURE [code, docs]: Explode Attachment Preview into Movable Pieces
     Cuts an SVG attachment preview into one movable image per drawn piece, in place and order.
     AI results come cut and grouped in their frame. *Explode* ungroups the pieces.

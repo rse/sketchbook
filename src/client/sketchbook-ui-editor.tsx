@@ -85,8 +85,13 @@ const pressureStore = {
     }
 }
 
-/*  the icons of the pressure, QR-Code, and theme toggles (at the top right of the canvas,
-    the latter two also at the top right of the dashboard)  */
+/*  the icons of the zoom-to-fit button and of the pressure, QR-Code, and theme toggles (at the
+    top right of the canvas, the latter two also at the top right of the dashboard)  */
+const FIT_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" />
+    </svg>
+)
 const PRESSURE_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
         <path d="M3 19c4-1 6-5 9-9s6-6 9-6c-2 1-4 3-7 7s-6 8-11 8z" />
@@ -576,9 +581,10 @@ const AiPopup = (props: {
 }
 
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
-    pressure, QR-Code, and theme toggles at its top right, the export menu toggle, the import
-    button, the attachment button, and the AI button (if an agent is available) at its top
-    left, and the clear button right of the undo/redo buttons at its bottom left  */
+    pressure toggle, zoom-to-fit button, and QR-Code and theme toggles at its top right, the export
+    menu toggle, the import button, the attachment button, and the AI button (if an agent is
+    available) at its top left, and the clear button right of the undo/redo buttons at its bottom
+    left  */
 export const Editor = (props: {
     scene:                { key: number, data: ExcalidrawInitialDataState } | null
     theme:                Theme
@@ -659,7 +665,31 @@ export const Editor = (props: {
         return () => { window.SKETCHBOOK_PRESSURE_FIELD = undefined }
     }, [])
 
-    /*  the pressure, QR-Code, and theme toggles at the top right of the canvas  */
+    /*  zoom and scroll the canvas to fit all its elements, like "Zoom to fit all elements"
+        (Shift+1) of Excalidraw, clear of its toolbar and properties panel (as the offsets
+        of the canvas, which Excalidraw determines for its own action only)  */
+    const editor = useRef<HTMLDivElement | null>(null)
+    const zoomToFit = useCallback((): void => {
+        const api    = excalidraw.current
+        const canvas = editor.current?.querySelector(".excalidraw-container")
+        if (!api || !canvas)
+            return
+        const box     = canvas.getBoundingClientRect()
+        const toolbar = canvas.querySelector(".App-toolbar")?.getBoundingClientRect()
+        const panel   = canvas.querySelector(".App-menu__left")?.getBoundingClientRect()
+        api.scrollToContent(api.getSceneElements(), {
+            fitToContent:  true,
+            canvasOffsets: {
+                top:    (toolbar ? toolbar.bottom - box.top  : 0) + 16,
+                left:   (panel   ? panel.right    - box.left : 0) + 16,
+                right:  16,
+                bottom: 16
+            }
+        })
+    }, [])
+
+    /*  the pressure toggle, the zoom-to-fit button (disabled on an empty canvas), and the
+        QR-Code and theme toggles at the top right of the canvas  */
     const { qrAvailable, qrActive, theme } = props
     const renderTopRightUI = useCallback(() => (
         <div className="toggles">
@@ -669,6 +699,14 @@ export const Editor = (props: {
                 onClick={() => { pressureStore.set(!pressure) }}
             >
                 {PRESSURE_ICON}
+            </button>
+            <button
+                className="dropdown-menu-button"
+                title="zoom to fit all elements"
+                disabled={!content}
+                onClick={zoomToFit}
+            >
+                {FIT_ICON}
             </button>
             {qrAvailable && (
                 <button
@@ -687,7 +725,7 @@ export const Editor = (props: {
                 {theme === "dark" ? SUN_ICON : MOON_ICON}
             </button>
         </div>
-    ), [ pressure, qrAvailable, qrActive, theme ])
+    ), [ content, pressure, qrAvailable, qrActive, theme ])
 
     /*  an empty main menu (instead of the default one), whose trigger is hidden, but keeps its
         place for the export menu toggle below (memoized, as a new child element would
@@ -726,7 +764,7 @@ export const Editor = (props: {
 
     /*  render the canvas with its toggles and the button clearing it, and the export menu toggle  */
     return (
-        <div className="editor">
+        <div className="editor" ref={editor}>
             {props.scene !== null && (
                 <Excalidraw
                     key={props.scene.key}

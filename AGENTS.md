@@ -256,7 +256,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         and copying, add tab, paste tab of a copied page, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
-        the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
+        the zoom-to-fit button (like `Shift+1` of Excalidraw), the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
         toggled by a field in the properties panel of the freedraw tool), QR-Code, and theme
         toggles at its top right, the export menu toggle (page and book), the import button (SVG
         or PNG file picker), the attachment button (with its speech-bubble popup of the preview,

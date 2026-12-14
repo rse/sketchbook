@@ -451,11 +451,15 @@ excalidraw-dark-theme()
 .excalidraw .context-menu-item:hover.dangerous .context-menu-item__label
     color:            var(--popup-bg-color)
 
-/*  the pressure, QR-Code, and theme toggles at the top right of the canvas, closer
-    together than the items Excalidraw places there  */
+/*  the zoom-to-fit button and the pressure, QR-Code, and theme toggles at the top right of the
+    canvas, closer together than the items Excalidraw places there, where the zoom-to-fit
+    button is dimmed on an empty canvas  */
 .excalidraw .toggles
     display:        flex
     gap:            0.375rem
+    .dropdown-menu-button:disabled
+        opacity:    0.4
+        cursor:     default
 
 /*  the disabled Mermaid-to-Excalidraw tool of Excalidraw: the heading of its group and its entry
     in the extra tools menu (the second one carrying the test id of the embeddable tool),
