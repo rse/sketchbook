@@ -243,9 +243,10 @@ export class Api {
     /*  generate a new content of a page by the agent tool of the service, stored as the
         attachment of the page itself or of a new page appended to the book, reporting the
         target page or failure, streamed after heartbeat spaces (where an abort of the signal
-        cancels the generation, and a missing model or effort means the default of the tool)  */
+        cancels the generation, a missing model means the default of the tool, and a missing
+        effort the default effort, where "auto" is the default of the tool)  */
     async generate (page: number, opts: { style: string, theme: string, prompt: string, append: boolean,
-        model?: string, effort?: AgentEffort }, signal: AbortSignal): Promise<Page> {
+        model?: string, effort?: AgentEffort | "auto" }, signal: AbortSignal): Promise<Page> {
         const result = await (await this.call("POST", "generate",
             { shelf: this.route.shelf, book: this.route.book, page, ...opts }, signal)).json() as Page | { error: string }
         if ("error" in result)

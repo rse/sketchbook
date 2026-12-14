@@ -240,8 +240,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
         change events, theme, page and book export as download, image import into the page, the
-        attachment of the page with its download, upload, and removal, and the AI generation with
-        its settings per book in the browser storage and its cancellation), the
+        attachment of the page with its download, upload, explosion, and removal, and the AI
+        generation with its settings per book in the browser storage, its cancellation, and its
+        result cut into pieces, reassembled as a group inside its frame), the
         floating overlay of the QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared
         with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
         import or attachment into a non-empty page, and the notice of a book removed by another
@@ -256,7 +257,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         toggled by a field in the properties panel of the freedraw tool), QR-Code, and theme
         toggles at its top right, the export menu toggle (page and book), the import button (SVG
         or PNG file picker), the attachment button (with its speech-bubble popup of the preview,
-        download, upload, and removal), the AI button (if an agent is available, with its
+        download, upload, explosion, and removal), the AI button (if an agent is available, with its
         speech-bubble popup of the collapsible settings style, theme (with a pulldown menu of
         pre-defined ones), model, and effort, the prompt, re-generation, and generation) at its
         top left, the clear button right of the undo/redo buttons at its bottom left, the
@@ -277,6 +278,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `#ff0000` for the refinements of the AI generation) and background palettes
         (`window.SKETCHBOOK_PALETTE`)
 
+    -   `src/client/sketchbook-util-explode.ts`: the explosion `explodeSvg()` of an SVG into its
+        pieces (the drawn children of its root, or of its sole drawn group), each the whole SVG
+        without the other pieces, cropped to its box as measured in a hidden, sandboxed frame
+
     -   `src/client/sketchbook-util-cache.ts`: the persistent cache of the last seen 100 tile
         renderings in the IndexedDB of the browser (`cachedTile()`, `cacheTile()`), from which
         the dashboard and the sidebar show them at once, while refreshing them in the background
@@ -286,7 +291,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     scene, and the styles `STYLES`, pre-defined themes `THEMES`, default theme `DEFAULT_THEME`,
     theme expansion
     `themeRamps()`, suggested models per agent tool `AGENT_MODELS`, model syntax
-    `AGENT_MODEL_SYNTAX`, and effort levels `AGENT_EFFORTS` of the AI generation)
+    `AGENT_MODEL_SYNTAX`, and effort levels `AGENT_EFFORTS` with default `DEFAULT_EFFORT` of the
+    AI generation)
 
 -   `etc/`: the build configuration
 

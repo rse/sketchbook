@@ -71,6 +71,11 @@ the page, as in `sk://user/foo#3@` or `sk://user/foo#cover@`. Setting an attachm
 Excalidraw frame named `Attachment`, both tagged as the preview. The attachment follows its page
 on renumbering, aliasing, moving, cloning, and deletion.
 
+*Explode* in the attachment popup of the rich client cuts the preview of an SVG attachment into
+its pieces (the drawn children of its root): one image per piece, at its original place and in
+its original stacking order, each movable on its own. Only a background covering the whole
+preview stays locked.
+
 ### Shelf Identifiers
 
 A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/`:
@@ -246,16 +251,19 @@ button (a magic wand) of the editor then opens a popup with a *Style* (example i
 *Theme* (an `@rse/mrcs` color ramp specification, picked from the pre-defined themes
 "RSE blue/brown" (the default `grey:#808080/8,blue:#336699+5-5/8,brown:#336699^+5-5/8`),
 "msg red/petrol", and "NVIDIA green", and refinable), a *Model* (per agent tool, with
-suggestions, empty for `auto`), an *Effort* (`auto`, `low`, `medium`, or `high`), and a *Prompt*,
-remembered per book, where `auto` takes the default of the agent tool.
+suggestions, empty for `auto`), an *Effort* (`auto`, `low` (the default), `medium`, or `high`),
+and a *Prompt*, remembered per book, where `auto` takes the default of the agent tool.
 *Re-Generate* (current page) and *Generate* (new page appended) run the agent headless
 (`claude -p`, `codex exec`, or `copilot -p`, limited to reading and writing the files of a
 temporary directory, never reading any `.env` file, and without the customizations of the user)
 on the attachment of the page (the source, if any), the style example, the theme, and the PNG
 rendering of the current page (the delta, where everything drawn in red `#ff0000` is a refinement
 instruction), and store the
-resulting SVG as the attachment and sole content of the page. This way, a concept is refined
-step by step: sketch, generate, draw red refinements onto the result, generate again.
+resulting SVG as the attachment and sole content of the page. Its preview is already cut into
+its pieces, reassembled as a group inside its frame: a drag moves the whole group, and a piece
+moves alone after a double-click into the group (or after *Explode*, which ungroups them).
+This way, a concept is refined step by step: sketch, generate, move pieces around
+or draw red refinements onto the result, generate again.
 
 With `--tunnel`, the service additionally exposes itself to external
 clients through a [pipenet](https://github.com/punkpeye/pipenet) tunnel
@@ -448,8 +456,9 @@ project directory bound to it by the header `Sketchbook-Project`:
     attachment of a page, whose preview becomes the sole content of the page.
 -   `DELETE /api/{shelf}/{book}/{page}@`: delete the attachment of a page (keeping the page).
 -   `POST /api/generate` with `{ shelf, book, page, style, theme, prompt, append, model?, effort? }`:
-    generate a new content of a page by the AI agent (`409` without one), with a model and an effort
-    (`low`, `medium`, or `high`, else the defaults of the agent), stored as the attachment of the
+    generate a new content of a page by the AI agent (`409` without one), with a model (else the
+    default of the agent) and an effort (`low`, the default, `medium`, `high`, or `auto` for the
+    default of the agent), stored as the attachment of the
     page itself or (with `append`) of a new page appended to the book, reporting this page as
     `{ page, alias? }`, where a disconnect of the client cancels the generation.
 -   `GET /api/info`: determine `{ version, projectDir, directUrl, tunnelUrl, agent }`.

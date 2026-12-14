@@ -5,9 +5,17 @@ ChangeLog
 0.9.4 (2026-12-13)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Low Effort as Default of AI Mode
+    Generates with effort `low` unless chosen otherwise, in both the API and the rich client,
+    where the effort `auto` still selects the default of the agent tool.
+
 -   BUGFIX [code]: Hover Effect of Tiles and Tabs with Pen on Touch Devices
     Gates the hover effects by the current pointer (mouse or pen) instead of the primary one,
     so a hovering Apple Pencil highlights tiles and tabs, while a finger touch never sticks.
+
+-   FEATURE [code, docs]: Explode Attachment Preview into Movable Pieces
+    Cuts an SVG attachment preview into one movable image per drawn piece, in place and order.
+    AI results come cut and grouped in their frame. *Explode* ungroups the pieces.
 
 -   FEATURE [code, othr, docs]: Page Attachments
     Every page carries an optional PNG or SVG attachment `#<page>@`, exchanged via CLI, REST, MCP,

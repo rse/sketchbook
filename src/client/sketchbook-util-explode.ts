@@ -1,0 +1,107 @@
+/*
+**  SketchBook - Easy Concept Sketching
+**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  a piece of an exploded SVG: its box (relative to the rendering of the whole SVG) and
+    its own SVG (as a Base64 data URL)  */
+export interface Piece {
+    x:       number
+    y:       number
+    width:   number
+    height:  number
+    dataURL: string
+}
+
+/*  the SVG namespace, the elements drawing nothing on their own, the attribute marking the
+    pieces, and the padding of the box of a piece (covering its strokes and markers, which
+    the measured geometry excludes)  */
+const SVG_NS  = "http://www.w3.org/2000/svg"
+const HIDDEN  = new Set([ "defs", "style", "title", "desc", "metadata", "script", "symbol", "clipPath",
+    "mask", "marker", "linearGradient", "radialGradient", "pattern", "filter", "font", "font-face" ])
+const MARK    = "data-sketchbook-piece"
+const PADDING = 8
+
+/*  round a coordinate to two decimals  */
+const round = (n: number): number => Math.round(n * 100) / 100
+
+/*  encode an SVG as a Base64 data URL (of its UTF-8 encoding, in chunks)  */
+const dataUrl = (svg: string): string => {
+    const bytes = new TextEncoder().encode(svg)
+    let binary  = ""
+    for (let i = 0; i < bytes.length; i += 0x8000)
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return `data:image/svg+xml;base64,${btoa(binary)}`
+}
+
+/*  explode an SVG, rendered at a size, into its pieces: the drawn children of its root (or of
+    its sole drawn group, recursively), each as the whole SVG without the other pieces (keeping
+    all definitions, styles, and transformations) cropped to its box, as measured in a hidden
+    rendering of the SVG in a sandboxed frame (isolating its styles, and never running its scripts)  */
+export const explodeSvg = async (text: string, width: number, height: number): Promise<Piece[]> => {
+    const doc  = new DOMParser().parseFromString(text, "image/svg+xml")
+    const root = doc.documentElement
+    if (root.namespaceURI !== SVG_NS || root.localName !== "svg" || doc.getElementsByTagName("parsererror").length > 0)
+        throw new Error("invalid SVG attachment")
+    root.setAttribute("width",  String(width))
+    root.setAttribute("height", String(height))
+
+    /*  determine and mark the pieces  */
+    const drawn = (el: Element): Element[] =>
+        Array.from(el.children).filter((child) => child.namespaceURI === SVG_NS && !HIDDEN.has(child.localName))
+    let pieces = drawn(root)
+    while (pieces.length === 1 && (pieces[0].localName === "g" || pieces[0].localName === "a"))
+        pieces = drawn(pieces[0])
+    pieces.forEach((el, i) => { el.setAttribute(MARK, String(i)) })
+
+    /*  measure the boxes of the pieces, relative to the rendering of the whole SVG  */
+    const frame = document.createElement("iframe")
+    frame.setAttribute("sandbox", "allow-same-origin")
+    frame.style.cssText = "position: fixed; left: -10000px; top: 0; width: 1px; height: 1px; border: 0; visibility: hidden"
+    document.body.appendChild(frame)
+    let boxes: DOMRect[]
+    try {
+        const inner = frame.contentDocument
+        if (inner === null)
+            throw new Error("failed to measure SVG attachment")
+        inner.body.appendChild(root)
+        await inner.fonts.ready
+        const all = root.getBoundingClientRect()
+        const sx  = all.width  > 0 ? width  / all.width  : 1
+        const sy  = all.height > 0 ? height / all.height : 1
+        boxes = pieces.map((el) => {
+            const r = el.getBoundingClientRect()
+            return new DOMRect((r.x - all.x) * sx, (r.y - all.y) * sy, r.width * sx, r.height * sy)
+        })
+    }
+    finally {
+        frame.remove()
+    }
+
+    /*  cut out the pieces, skipping those without any extent  */
+    const serializer = new XMLSerializer()
+    return pieces.flatMap((_el, i) => {
+        const b = boxes[i]
+        if (b.width <= 0 && b.height <= 0)
+            return []
+        const x0 = round(Math.max(0, b.left - PADDING))
+        const y0 = round(Math.max(0, b.top  - PADDING))
+        const x1 = round(Math.min(width,  b.right  + PADDING))
+        const y1 = round(Math.min(height, b.bottom + PADDING))
+        if (x1 <= x0 || y1 <= y0)
+            return []
+        const clone = root.cloneNode(true) as Element
+        for (const other of Array.from(clone.querySelectorAll(`[${MARK}]`))) {
+            if (other.getAttribute(MARK) !== String(i))
+                other.remove()
+            else
+                other.removeAttribute(MARK)
+        }
+        const [ w, h ] = [ round(x1 - x0), round(y1 - y0) ]
+        const svg = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
+            `${serializer.serializeToString(clone)}</svg>`
+        return [ { x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
+    })
+}
+

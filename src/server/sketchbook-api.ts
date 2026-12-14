@@ -118,8 +118,8 @@ export class SketchBook {
         return this.use().writePage(ref, excalidraw, png, svg)
     }
 
-    /*  generate a new content of a page by an agent tool (with a model and an effort, else its
-        defaults), from its attachment (the source, if any), the example image of a style, a
+    /*  generate a new content of a page by an agent tool (with a model, else its default, and an
+        effort, else "low", where "auto" is the default of the tool), from its attachment (the source, if any), the example image of a style, a
         theme, its PNG rendering (the delta), and a prompt, stored as the attachment (and hence
         the sole content) of the page itself or of a new page appended to the book  */
     async generate (ref: SketchbookRef, opts: { agent: AgentTool, model?: string, effort?: string,

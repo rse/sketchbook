@@ -10,7 +10,7 @@ import * as path                from "node:path"
 import { fileURLToPath }        from "node:url"
 
 import { STYLES, themeRamps,
-    AGENT_EFFORTS,
+    AGENT_EFFORTS, DEFAULT_EFFORT,
     AGENT_MODEL_SYNTAX }        from "../common/sketchbook-common.js"
 import type { AgentEffort }     from "../common/sketchbook-common.js"
 import { SketchBookError }      from "./sketchbook-api-store.js"
@@ -75,10 +75,11 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
 const themeText = (theme: string): string =>
     themeRamps(theme).map((ramp) => `- ${ramp.name}: ${ramp.colors.join(", ")}\n`).join("")
 
-/*  generate a new page content as an SVG by an agent tool (with a model and an effort, else its
-    defaults), from the source image (null for the first generation), the example image of a
-    style, a theme, the current page (as the delta specification, in its PNG rendering), and the
-    prompt of the user, inside a temporary directory  */
+/*  generate a new page content as an SVG by an agent tool (with a model, else its default, and
+    an effort, else the default effort, where "auto" is the default of the tool), from the
+    source image (null for the first generation), the example image of a style, a theme, the
+    current page (as the delta specification, in its PNG rendering), and the prompt of the
+    user, inside a temporary directory  */
 export const generateSvg = async (agent: { tool: AgentTool, model?: string, effort?: string }, inputs: {
     source: { data: Buffer, format: ImportFormat } | null
     style:  string
@@ -89,8 +90,9 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
     /*  determine the inputs, rejecting an invalid model or effort, an unknown style, or an invalid theme  */
     if (agent.model !== undefined && !AGENT_MODEL_SYNTAX.test(agent.model))
         throw new SketchBookError("invalid", `invalid model "${agent.model}"`)
-    if (agent.effort !== undefined && !(AGENT_EFFORTS as readonly string[]).includes(agent.effort))
-        throw new SketchBookError("invalid", `invalid effort "${agent.effort}"`)
+    const effort = agent.effort ?? DEFAULT_EFFORT
+    if (effort !== "auto" && !(AGENT_EFFORTS as readonly string[]).includes(effort))
+        throw new SketchBookError("invalid", `invalid effort "${effort}"`)
     const style = STYLES.find((s) => s.id === inputs.style)
     if (style === undefined)
         throw new SketchBookError("invalid", `unknown style "${inputs.style}"`)
@@ -118,7 +120,7 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
         for (const image of images)
             await fs.promises.writeFile(path.join(dir, image.file), image.data)
         const prompt = PROMPT(source, { label: style.label, svg: example }, theme, inputs.prompt.trim())
-        const reply = await runAgent({ ...agent, effort: agent.effort as AgentEffort | undefined },
+        const reply = await runAgent({ ...agent, effort: effort !== "auto" ? effort as AgentEffort : undefined },
             prompt, dir, images, TIMEOUT, signal).catch((err: unknown) => {
             throw new SketchBookError("failed", err instanceof Error ? err.message : String(err))
         })

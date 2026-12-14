@@ -11,13 +11,16 @@ import { CaptureUpdateAction,
     hashElementsVersion, newElementWith,
     serializeAsJSON }                            from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
+    BinaryFileData, DataURL,
     ExcalidrawImperativeAPI,
     ExcalidrawInitialDataState }                 from "@excalidraw/excalidraw/types"
-import type { ExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
+import type { ExcalidrawElement,
+    ExcalidrawImageElement, FileId }             from "@excalidraw/excalidraw/element/types"
 import QRCode                                    from "qrcode"
 
 import { EMPTY_SCENE, BLANK_SVG, clientHash,
-    STYLES, DEFAULT_THEME, ATTACHMENT_TAG }      from "../common/sketchbook-common"
+    STYLES, DEFAULT_THEME, DEFAULT_EFFORT,
+    ATTACHMENT_TAG }                             from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl,
     readClip, writeClip, watchClip }             from "./sketchbook-api"
@@ -30,6 +33,7 @@ import { Editor, blankPng, renderPng,
 import type { ExportFormat, AiSettings }         from "./sketchbook-ui-editor"
 import { tileKey, cachedTile, cacheTile,
     samePng }                                    from "./sketchbook-util-cache"
+import { explodeSvg }                            from "./sketchbook-util-explode"
 
 /*  the inactivity in milliseconds after which the current page is saved  */
 const AUTOSAVE_DELAY = 1000
@@ -150,7 +154,7 @@ const download = (blob: Blob, name: string): void => {
 /*  the settings of the AI generation of a book, remembered in the browser (per book)  */
 const aiKey = (route: Route): string => `sketchbook-ai:${route.shelf}/${route.book}`
 const readAiSettings = (route: Route): AiSettings => {
-    const settings: AiSettings = { style: STYLES[0].id, theme: DEFAULT_THEME, models: {}, effort: "auto", prompt: "" }
+    const settings: AiSettings = { style: STYLES[0].id, theme: DEFAULT_THEME, models: {}, effort: DEFAULT_EFFORT, prompt: "" }
     try {
         const stored = JSON.parse(window.localStorage.getItem(aiKey(route)) ?? "{}") as Partial<AiSettings>
         return { ...settings, ...stored }
@@ -171,6 +175,70 @@ const writeAiSettings = (route: Route, settings: AiSettings): void => {
 /*  the tag of the elements of the preview of an attachment  */
 const isAttachment = (el: ExcalidrawElement): boolean =>
     (el.customData as { sketchbook?: unknown } | undefined)?.sketchbook === ATTACHMENT_TAG.sketchbook
+
+/*  the kind of a piece of the cut preview of an attachment (also tagged as the preview), where
+    a background stays locked on the explosion of the pieces  */
+type PieceKind = "background" | "content"
+const pieceOf = (el: ExcalidrawElement): PieceKind | undefined =>
+    isAttachment(el) ? (el.customData as { piece?: PieceKind }).piece : undefined
+
+/*  the minimum share of the width and height of the preview of an attachment covered by a
+    piece of it which makes it a background  */
+const BACKGROUND_SHARE = 0.95
+
+/*  a random id of an element, a group, or a file (also outside of a secure context)  */
+const randomId = (): string =>
+    Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => b.toString(16).padStart(2, "0")).join("")
+
+/*  cut the locked preview of an SVG attachment among the elements of a page into its pieces,
+    each an image at its original place and stacking order, still inside its frame, with a
+    background locked, and the other pieces either assembled (grouped, so they move as a
+    whole, or individually within the group) or exploded (individually movable), replacing
+    the preview (marked as deleted, so the replacement can be undone), or null without such
+    a preview  */
+const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Blob,
+    assembled: boolean): Promise<{ elements: ExcalidrawElement[], files: BinaryFileData[] } | null> => {
+    const image = elements.find((el) => el.type === "image" && !el.isDeleted && el.locked
+        && isAttachment(el) && pieceOf(el) === undefined)
+    if (image?.type !== "image" || !attachment.type.startsWith("image/svg"))
+        return null
+    const pieces = await explodeSvg(await attachment.text(), image.width, image.height)
+    if (pieces.length === 0)
+        return null
+    const now     = Date.now()
+    const groupId = randomId()
+    const files: BinaryFileData[] = []
+    const parts = pieces.map((p): ExcalidrawImageElement => {
+        const fileId = randomId() as FileId
+        const kind: PieceKind = p.width >= image.width * BACKGROUND_SHARE
+            && p.height >= image.height * BACKGROUND_SHARE ? "background" : "content"
+        files.push({ id: fileId, mimeType: "image/svg+xml", dataURL: p.dataURL as DataURL, created: now })
+        return {
+            ...image,
+            id:            randomId(),
+            fileId,
+            x:             image.x + p.x,
+            y:             image.y + p.y,
+            width:         p.width,
+            height:        p.height,
+            scale:         [ 1, 1 ],
+            crop:          null,
+            locked:        kind === "background",
+            index:         null,
+            groupIds:      assembled && kind === "content" ? [ groupId ] : [],
+            boundElements: null,
+            customData:    { ...ATTACHMENT_TAG, piece: kind },
+            seed:          Math.floor(Math.random() * 2 ** 31),
+            version:       1,
+            versionNonce:  Math.floor(Math.random() * 2 ** 31),
+            updated:       now
+        }
+    })
+    return {
+        elements: elements.flatMap<ExcalidrawElement>((el) => el === image ? [ newElementWith(el, { isDeleted: true }), ...parts ] : [ el ]),
+        files
+    }
+}
 
 /*  determine the new position of a page at "cur" after a move of the page at "from" to "to"  */
 const shiftedPage = (cur: number, from: number, to: number): number =>
@@ -615,8 +683,44 @@ export const Panel = (): ReactElement => {
         })
     }
 
+    /*  explode the preview of the SVG attachment of the current page into its individually
+        movable pieces (except a background): ungroup its assembled pieces, or else cut its
+        locked preview into them (as an undoable change, which the autosave then picks up)  */
+    const explodePage = async (): Promise<void> => {
+        const editor = excalidraw.current
+        if (editor === null)
+            return
+        const elements  = editor.getSceneElementsIncludingDeleted()
+        const assembled = new Set(elements.filter((el) => !el.isDeleted && pieceOf(el) !== undefined && el.groupIds.length > 0))
+        if (assembled.size > 0) {
+            editor.updateScene({
+                elements: elements.map((el) => assembled.has(el) ? newElementWith(el, { groupIds: [] }) : el),
+                captureUpdate: CaptureUpdateAction.IMMEDIATELY
+            })
+            return
+        }
+        const cut = attached !== null ? await cutPreview(elements, attached, false) : null
+        if (cut === null)
+            throw new Error("no unexploded preview of an SVG attachment on this page")
+        editor.addFiles(cut.files)
+        editor.updateScene({ elements: cut.elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+    }
+
+    /*  assemble the pieces of the preview of the SVG attachment of a page into its scene JSON
+        (dropping the replaced preview), or null without such a preview  */
+    const assemble = async (page: number, json: string): Promise<string | null> => {
+        const attachment = await api.attachment(page)
+        const data = JSON.parse(json) as { elements?: ExcalidrawElement[], files?: BinaryFiles }
+        const cut  = attachment !== null ? await cutPreview(data.elements ?? [], attachment, true) : null
+        if (cut === null)
+            return null
+        return JSON.stringify({ ...data, elements: cut.elements.filter((el) => !el.isDeleted),
+            files: { ...data.files, ...Object.fromEntries(cut.files.map((f) => [ f.id, f ])) } })
+    }
+
     /*  generate a new content of the current page (saved first) by the AI agent of the service,
-        into the page itself or a new page appended to the book, and show this page, where the
+        into the page itself or a new page appended to the book, and show this page with the
+        preview of the generated attachment assembled from its pieces (saved soon), where the
         generated content supersedes a local edit of the page made meanwhile, and a cancellation
         is no failure  */
     const generate = async (append: boolean): Promise<void> => {
@@ -632,7 +736,7 @@ export const Panel = (): ReactElement => {
                 prompt: aiConfig.prompt,
                 append,
                 ...(model !== "" ? { model } : {}),
-                ...(aiConfig.effort !== "auto" ? { effort: aiConfig.effort } : {})
+                effort: aiConfig.effort
             }, controller.signal)
             if (append)
                 await refreshTiles(await refreshPages())
@@ -646,7 +750,15 @@ export const Panel = (): ReactElement => {
                 }
                 await refreshTiles(pagesRef.current.filter((p) => p.page === page))
             }
-            show(page, await api.scene(page))
+            const json      = await api.scene(page)
+            const assembled = await assemble(page, json)
+            show(page, assembled ?? json)
+            if (assembled !== null) {
+                dirty.current = true
+                if (timer.current !== null)
+                    window.clearTimeout(timer.current)
+                timer.current = window.setTimeout(() => { run(save) }, AUTOSAVE_DELAY)
+            }
         }
         catch (err: unknown) {
             if (!controller.signal.aborted)
@@ -861,6 +973,7 @@ export const Panel = (): ReactElement => {
                 onDownloadAttachment={downloadAttachment}
                 onUploadAttachment={requestAttach}
                 onRemoveAttachment={() => { run(detachPage) }}
+                onExplodeAttachment={() => { run(explodePage) }}
                 onGenerate={({ append }) => { run(() => generate(append)) }}
                 onCancelGenerate={() => { generation.current?.abort() }}
             />

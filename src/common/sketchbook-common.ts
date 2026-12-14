@@ -98,9 +98,11 @@ export const AGENT_MODELS: Readonly<Record<string, readonly string[]>> = {
     mistaken for an option of the agent tool)  */
 export const AGENT_MODEL_SYNTAX = /^[A-Za-z0-9][\w.:/[\]-]*$/
 
-/*  the effort levels of the AI generation (where none means the default effort of the agent tool)  */
+/*  the effort levels of the AI generation and its default level, where the effort "auto"
+    means the default effort of the agent tool  */
 export const AGENT_EFFORTS = [ "low", "medium", "high" ] as const
 export type AgentEffort = typeof AGENT_EFFORTS[number]
+export const DEFAULT_EFFORT: AgentEffort = "low"
 
 /*  the pre-defined themes of the AI generation: named "@rse/mrcs" color ramps  */
 export const THEMES: readonly { label: string, spec: string }[] = [

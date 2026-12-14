@@ -177,8 +177,8 @@ const AI_ICON = (
     </svg>
 )
 
-/*  the icons of the download, upload, and remove buttons of the attachment popup, and of the
-    prompt clear, re-generate, and generate buttons of the AI popup  */
+/*  the icons of the download, upload, explode, and remove buttons of the attachment popup, and
+    of the prompt clear, re-generate, and generate buttons of the AI popup  */
 const CLEAR_ICON = (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M18 6 6 18M6 6l12 12" />
@@ -192,6 +192,13 @@ const DOWNLOAD_ICON = (
 const UPLOAD_ICON = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+    </svg>
+)
+const EXPLODE_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <path d="M8.12 8.12 12 12M20 4 8.12 15.88M14.8 14.8 20 20" />
     </svg>
 )
 const REMOVE_ICON = (
@@ -340,11 +347,13 @@ const PressureField = (): ReactElement => {
 }
 
 /*  the popup of the attachment of the current page: its preview (twice as large as a tile of the
-    sidebar) and the buttons downloading, uploading (through a hidden file picker), and removing it  */
+    sidebar) and the buttons downloading, uploading (through a hidden file picker), exploding
+    (an SVG one into its pieces on the page), and removing it  */
 const AttachmentPopup = (props: {
     attachment: Blob | null
     onDownload: () => void
     onUpload:   (file: File) => void
+    onExplode:  () => void
     onRemove:   () => void
 }): ReactElement => {
     const picker = useRef<HTMLInputElement | null>(null)
@@ -361,6 +370,14 @@ const AttachmentPopup = (props: {
             <div className="actions">
                 <button type="button" disabled={props.attachment === null} onClick={props.onDownload}>{DOWNLOAD_ICON}Download</button>
                 <button type="button" onClick={() => { picker.current?.click() }}>{UPLOAD_ICON}Upload</button>
+                <button
+                    type="button"
+                    disabled={props.attachment?.type.startsWith("image/svg") !== true}
+                    title="explode the preview into individually movable pieces"
+                    onClick={props.onExplode}
+                >
+                    {EXPLODE_ICON}Explode
+                </button>
                 <button type="button" disabled={props.attachment === null} onClick={props.onRemove}>{REMOVE_ICON}Remove</button>
             </div>
             <input
@@ -583,7 +600,8 @@ export const Editor = (props: {
     onDownloadAttachment: () => void
     onUploadAttachment:   (file: File) => void
     onRemoveAttachment:   () => void
-    onGenerate:           (opts: { append: boolean }) => void
+    onExplodeAttachment:  () => void
+    onGenerate:          (opts: { append: boolean }) => void
     onCancelGenerate:     () => void
 }): ReactElement => {
     /*  the Excalidraw API, the open export menu, attachment popup, and AI popup with their
@@ -795,6 +813,10 @@ export const Editor = (props: {
                                 onUpload={(file) => {
                                     setAttaching(false)
                                     props.onUploadAttachment(file)
+                                }}
+                                onExplode={() => {
+                                    setAttaching(false)
+                                    props.onExplodeAttachment()
                                 }}
                                 onRemove={() => {
                                     setAttaching(false)
