@@ -146,6 +146,19 @@ excalidraw-dark-theme()
     background-color: var(--color-signal-24)
     border-color:     var(--color-signal-24)
 
+/*  the dangerous items of the context menu of Excalidraw (like the deletion) in the same shades
+    of the signal color, as the label and, on hover, as the background  */
+.excalidraw .context-menu-item.dangerous .context-menu-item__label
+    color:            var(--color-signal-18)
+.excalidraw .context-menu-item:hover.dangerous
+    background-color: var(--color-signal-18)
+.excalidraw.theme--dark .context-menu-item.dangerous .context-menu-item__label
+    color:            var(--color-signal-24)
+.excalidraw.theme--dark .context-menu-item:hover.dangerous
+    background-color: var(--color-signal-24)
+.excalidraw .context-menu-item:hover.dangerous .context-menu-item__label
+    color:            var(--popup-bg-color)
+
 /*  the pressure, QR-Code, and theme toggles at the top right of the canvas, closer
     together than the items Excalidraw places there  */
 .excalidraw .toggles
