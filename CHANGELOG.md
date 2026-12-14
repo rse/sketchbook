@@ -5,6 +5,10 @@ ChangeLog
 0.9.4 (2026-12-13)
 ------------------
 
+-   BUGFIX [code]: Hover Effect of Tiles and Tabs with Pen on Touch Devices
+    Gates the hover effects by the current pointer (mouse or pen) instead of the primary one,
+    so a hovering Apple Pencil highlights tiles and tabs, while a finger touch never sticks.
+
 -   FEATURE [code, othr, docs]: Page Attachments
     Every page carries an optional PNG or SVG attachment `#<page>@`, exchanged via CLI, REST, MCP,
     and an editor popup, whose preview (in a frame `Attachment`) becomes the page content.

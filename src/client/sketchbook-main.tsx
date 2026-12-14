@@ -41,6 +41,18 @@ if (window.matchMedia("(display-mode: standalone)").matches
     || (navigator as Navigator & { standalone?: boolean }).standalone === true)
     document.documentElement.dataset.standalone = "true"
 
+/*  mark the document while its pointer can hover (a mouse, or a pen like the Apple Pencil
+    hovering above an iPad), but not after a touch of a finger (where a hover effect would
+    stick), as the media query "hover" reports the primary pointer only (the finger on an iPad)  */
+const pointing = (ev: PointerEvent): void => {
+    if (ev.pointerType === "touch")
+        delete document.documentElement.dataset.hover
+    else
+        document.documentElement.dataset.hover = "true"
+}
+window.addEventListener("pointermove", pointing, { passive: true })
+window.addEventListener("pointerdown", pointing, { passive: true })
+
 /*  render the rich client: the dashboard for a route without a book, else the panel of the book  */
 createRoot(document.getElementById("root") as HTMLElement).render(
     parseRoute(window.location.hash).dashboard ? <Dashboard /> : <Panel />)

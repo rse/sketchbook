@@ -69,14 +69,12 @@ actions()
     cursor:         pointer
 
     /*  the current tile (and any other one on hover), in the colors of the selected tool
-        in the toolbar of Excalidraw, where the hover applies to devices with a real hover
-        only, as on touch devices it would consume the first tap (as it reveals the actions
-        below)  */
+        in the toolbar of Excalidraw, where the hover applies while the pointer can hover only
+        (like a hovering pen on a touch device), as it would stick after the touch of a finger  */
     &.current
         background:     var(--c-select)
-    @media (hover: hover)
-        &:hover
-            background:     var(--c-select)
+    :root[data-hover] &:hover
+        background:     var(--c-select)
 
     /*  the dragged tile and the drop target, marked on the side the dragged page lands on  */
     &.dragged

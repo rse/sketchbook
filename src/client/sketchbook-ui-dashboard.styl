@@ -18,7 +18,7 @@
         font-family: inherit
 
 /*  the header with the logo, the tabs of the shelf kinds, and the toggles, the current tab (and any other one
-    on hover, on devices with a real hover only) in the colors of the selected tool in the
+    on hover, while the pointer can hover only) in the colors of the selected tool in the
     toolbar of Excalidraw, with the island shadow of Excalidraw cast onto the tiles  */
 .dashboard-header
     position:       relative
@@ -69,11 +69,10 @@
                 color:          var(--c-select-text)
                 .count
                     border-color:   var(--c-accent-soft)
-            @media (hover: hover)
-                &:hover
-                    background:     var(--c-select)
-                    .count
-                        border-color:   var(--c-accent-soft)
+            :root[data-hover] &:hover
+                background:     var(--c-select)
+                .count
+                    border-color:   var(--c-accent-soft)
 
     /*  the QR-Code and theme toggles at the right end, as boxes like the tabs,
         the active one (and any one on hover) in the colors of the current tab  */
@@ -92,9 +91,8 @@
             &.active
                 background:     var(--c-select)
                 color:          var(--c-select-text)
-            @media (hover: hover)
-                &:hover
-                    background:     var(--c-select)
+            :root[data-hover] &:hover
+                background:     var(--c-select)
 
 /*  the error message, as a box in error color  */
 .dashboard-error
@@ -119,7 +117,7 @@
     gap:                   16px
 
 /*  the tile of a book, like the page tiles of the sidebar, but with the island shadow
-    of Excalidraw, like the header  */
+    of Excalidraw, like the header (on hover, while the pointer can hover only)  */
 .book-tile
     position:       relative
     border:         1px solid var(--c-box-border)
@@ -127,9 +125,8 @@
     background:     var(--c-tile)
     box-shadow:     var(--c-shadow)
     cursor:         pointer
-    @media (hover: hover)
-        &:hover
-            background:     var(--c-select)
+    :root[data-hover] &:hover
+        background:     var(--c-select)
 
     /*  the preview of the book (or its placeholder while loading), with its paper blended
         into the tile background, and its label (name and shelf hint), with the input field
