@@ -7,7 +7,8 @@
 import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
 import type { Page, PageFormat, Info,
-    Change, BookEntry, AgentEffort }   from "../common/sketchbook-common"
+    Change, BookEntry, AgentEffort,
+    StyleImage }                       from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
@@ -97,8 +98,31 @@ export const watchClip = (listener: (clip: BookRef | null) => void): () => void 
     return () => { window.removeEventListener("storage", onStorage) }
 }
 
+/*  the own style images of the AI generation (each with its id), kept in the storage of the
+    browser, so they are shared by all its books, where storing them fails without access to
+    the storage or on its exhausted quota  */
+export type OwnStyle = { id: string } & StyleImage
+const STYLES_KEY = "sketchbook-styles"
+export const readStyles = (): OwnStyle[] => {
+    try {
+        const styles = JSON.parse(window.localStorage.getItem(STYLES_KEY) ?? "[]") as unknown
+        return Array.isArray(styles) ? styles as OwnStyle[] : []
+    }
+    catch {
+        return []
+    }
+}
+export const writeStyles = (styles: OwnStyle[]): void => {
+    try {
+        window.localStorage.setItem(STYLES_KEY, JSON.stringify(styles))
+    }
+    catch {
+        throw new Error("browser storage not accessible or full")
+    }
+}
+
 /*  convert a blob into Base64  */
-const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
+export const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload  = () => { resolve((reader.result as string).replace(/^data:[^,]*,/, "")) }
     reader.onerror = () => { reject(reader.error ?? new Error("failed to read blob")) }
@@ -244,8 +268,9 @@ export class Api {
         attachment of the page itself or of a new page appended to the book, reporting the
         target page or failure, streamed after heartbeat spaces (where an abort of the signal
         cancels the generation, a missing model means the default of the tool, and a missing
-        effort the default effort, where "auto" is the default of the tool)  */
-    async generate (page: number, opts: { style: string, theme: string, prompt: string, append: boolean,
+        effort the default effort, where "auto" is the default of the tool, and the style is the
+        id of a built-in one or an own style image)  */
+    async generate (page: number, opts: { style: string | StyleImage, theme: string, prompt: string, append: boolean,
         model?: string, effort?: AgentEffort | "auto" }, signal: AbortSignal): Promise<Page> {
         const result = await (await this.call("POST", "generate",
             { shelf: this.route.shelf, book: this.route.book, page, ...opts }, signal)).json() as Page | { error: string }

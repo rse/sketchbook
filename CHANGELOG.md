@@ -5,6 +5,10 @@ ChangeLog
 0.9.5 (2026-12-14)
 ------------------
 
+-   FEATURE [code, docs]: Own Style Images in AI Mode
+    Uploads own SVG or PNG style example images (up to 1 MB) in the AI popup, renameable and
+    removable, kept in the browser storage for all books, and passed with `POST /api/generate`.
+
 -   BUGFIX [code]: Lost Attachment of Page Appended by AI Generation
     Counts the page creation as local, so its change event no longer shifts the shown page,
     whose autosave then wrote the assembled pieces into a further page without the attachment.

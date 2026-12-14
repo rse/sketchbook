@@ -119,11 +119,13 @@ export class SketchBook {
     }
 
     /*  generate a new content of a page by an agent tool (with a model, else its default, and an
-        effort, else "low", where "auto" is the default of the tool), from its attachment (the source, if any), the example image of a style, a
-        theme, its PNG rendering (the delta), and a prompt, stored as the attachment (and hence
-        the sole content) of the page itself or of a new page appended to the book  */
+        effort, else "low", where "auto" is the default of the tool), from its attachment (the source, if any), the example image of a style
+        (a built-in one by its id, or an own one), a theme, its PNG rendering (the delta), and a
+        prompt, stored as the attachment (and hence the sole content) of the page itself or of a
+        new page appended to the book  */
     async generate (ref: SketchbookRef, opts: { agent: AgentTool, model?: string, effort?: string,
-        style: string, theme: string, prompt: string, append: boolean, signal?: AbortSignal }): Promise<Page> {
+        style: string | { label: string, data: Buffer, format: ImportFormat }, theme: string, prompt: string,
+        append: boolean, signal?: AbortSignal }): Promise<Page> {
         const store  = this.use()
         const source = await store.readAttachment(ref).catch((err: unknown) => {
             if (err instanceof SketchBookError && err.kind === "missing")

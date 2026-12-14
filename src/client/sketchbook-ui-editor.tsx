@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo,
     useRef, useState, useSyncExternalStore }     from "react"
+import { flushSync }                             from "react-dom"
 import type { ReactElement }                     from "react"
 import { Excalidraw, Footer, MainMenu,
     exportToBlob, exportToSvg }                  from "@excalidraw/excalidraw"
@@ -18,6 +19,8 @@ import type { ExcalidrawElement,
 import { AGENT_EFFORTS, AGENT_MODELS,
     BLANK_SVG, STYLES, THEMES, themeRamps }      from "../common/sketchbook-common"
 import type { AgentEffort, PageFormat }          from "../common/sketchbook-common"
+import { readStyles, writeStyles, base64 }       from "./sketchbook-api"
+import type { OwnStyle }                         from "./sketchbook-api"
 import type { Theme }                            from "./sketchbook-util-theme"
 
 /*  the settings of the AI generation: the style, the theme, the model per agent tool (empty
@@ -401,8 +404,15 @@ const AttachmentPopup = (props: {
     )
 }
 
+/*  the maximum size of an own style image (in bytes), as the storage of the browser is small,
+    and the data URL of an own style image  */
+const STYLE_MAX_SIZE = 1024 * 1024
+const styleUrl = (style: OwnStyle): string =>
+    `data:image/${style.format === "svg" ? "svg+xml" : "png"};base64,${style.data}`
+
 /*  the popup of the AI generation: the collapsible settings (collapsed by default, summarized
-    in their toggle) of the style examples, the theme (pre-defined one picked from a pulldown
+    in their toggle) of the style examples (the built-in ones, plus the own ones, uploaded,
+    renamed, and removed here), the theme (pre-defined one picked from a pulldown
     menu, and refined in its input field) with its color ramps, the model of the agent
     tool with its suggestions, and the effort, the prompt with its clear button (center), and the
     buttons re-generating the current page and generating a new page (bottom left), plus the
@@ -420,7 +430,66 @@ const AiPopup = (props: {
     const { settings } = props
     const prompt = useRef<HTMLTextAreaElement | null>(null)
     const styles = useRef<HTMLDivElement | null>(null)
+    const picker = useRef<HTMLInputElement | null>(null)
+    const label  = useRef<HTMLInputElement | null>(null)
     const [ expanded, setExpanded ] = useState(false)
+
+    /*  the own style images, the one whose label is in editing, and the error of their last
+        change, where an unknown selected style falls back to the first built-in one  */
+    const [ own,     setOwn     ] = useState<OwnStyle[]>(readStyles)
+    const [ editing, setEditing ] = useState<string | null>(null)
+    const [ error,   setError   ] = useState("")
+    const style = [ ...STYLES, ...own ].find((s) => s.id === settings.style) ?? STYLES[0]
+
+    /*  store the changed own style images, reporting a failure  */
+    const storeStyles = (list: OwnStyle[]): boolean => {
+        try {
+            writeStyles(list)
+            setOwn(list)
+            setError("")
+            return true
+        }
+        catch (err: unknown) {
+            setError(err instanceof Error ? err.message : String(err))
+            return false
+        }
+    }
+
+    /*  upload an own style image (an SVG or PNG file up to the maximum size), named after its
+        file, and select it  */
+    const uploadStyle = async (file: File): Promise<void> => {
+        const format = /\.svg$/i.test(file.name) || file.type === "image/svg+xml" ? "svg" :
+            /\.png$/i.test(file.name) || file.type === "image/png" ? "png" : null
+        if (format === null)
+            setError("only SVG or PNG images supported")
+        else if (file.size > STYLE_MAX_SIZE)
+            setError("image larger than 1 MB")
+        else {
+            const id = `own-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+            const image: OwnStyle = { id, label: file.name.replace(/\.[^.]*$/, "") || file.name, format, data: await base64(file) }
+            if (storeStyles([ ...own, image ]))
+                props.onSettings({ ...settings, style: id })
+        }
+    }
+
+    /*  remove an own style image, deselecting it  */
+    const removeStyle = (id: string): void => {
+        if (storeStyles(own.filter((s) => s.id !== id)) && settings.style === id)
+            props.onSettings({ ...settings, style: STYLES[0].id })
+    }
+
+    /*  start the in-place editing of the label of an own style image, rendering and focusing its
+        input field synchronously within the click (for the on-screen keyboard of touch devices),
+        and rename it on its end (where the Escape key closes the popup without renaming)  */
+    const editLabel = (id: string): void => {
+        flushSync(() => { setEditing(id) })
+        label.current?.focus()
+    }
+    const renameStyle = (id: string, name: string): void => {
+        setEditing(null)
+        if (name !== "")
+            storeStyles(own.map((s) => s.id === id ? { ...s, label: name } : s))
+    }
 
     /*  on expanding the settings, scroll the list of styles to center the selected one
         (without scrolling any ancestors, as scrollIntoView() would do)  */
@@ -453,7 +522,7 @@ const AiPopup = (props: {
                 <span className="title">Settings</span>
                 {!expanded && (
                     <span className="summary">
-                        {STYLES.find((s) => s.id === settings.style)?.label ?? settings.style}
+                        {style.label}
                         {" · "}{THEMES.find((t) => t.spec === settings.theme.trim())?.label ?? "custom"}
                         {" · "}{(settings.models[props.agent] ?? "") !== "" ? settings.models[props.agent] : "auto"}
                         {" · "}{settings.effort}
@@ -469,14 +538,66 @@ const AiPopup = (props: {
                                 <button
                                     key={s.id}
                                     type="button"
-                                    className={`style-item${settings.style === s.id ? " active" : ""}`}
+                                    className={`style-item${style.id === s.id ? " active" : ""}`}
                                     onClick={() => { props.onSettings({ ...settings, style: s.id }) }}
                                 >
                                     <img src={`./sketchbook-style-${s.id}.svg`} alt={s.label} />
                                     <span>{s.label}</span>
                                 </button>
                             ))}
+                            {own.map((s) => (
+                                <div key={s.id} className="style-own">
+                                    {editing === s.id ? (
+                                        <div className="style-item editing">
+                                            <img src={styleUrl(s)} alt={s.label} />
+                                            <input
+                                                ref={label}
+                                                defaultValue={s.label}
+                                                spellCheck={false}
+                                                onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur() }}
+                                                onBlur={(ev) => { renameStyle(s.id, ev.currentTarget.value.trim()) }}
+                                            />
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className={`style-item${style.id === s.id ? " active" : ""}`}
+                                                onClick={() => { props.onSettings({ ...settings, style: s.id }) }}
+                                            >
+                                                <img src={styleUrl(s)} alt={s.label} />
+                                                <span>{s.label}</span>
+                                            </button>
+                                            <div className="tools">
+                                                <button type="button" title="rename" onClick={() => { editLabel(s.id) }}>✎</button>
+                                                <button type="button" title="remove" onClick={() => { removeStyle(s.id) }}>✕</button>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            ))}
+                            <button
+                                type="button"
+                                className="style-add"
+                                title="upload an own style image (SVG or PNG)"
+                                onClick={() => { picker.current?.click() }}
+                            >
+                                {ADD_ICON} Upload Style
+                            </button>
                         </div>
+                        {error !== "" && <div className="error">{error}</div>}
+                        <input
+                            ref={picker}
+                            type="file"
+                            accept=".svg,.png,image/svg+xml,image/png"
+                            style={{ display: "none" }}
+                            onChange={(ev) => {
+                                const file = ev.target.files?.[0]
+                                ev.target.value = ""
+                                if (file !== undefined)
+                                    uploadStyle(file).catch((err: unknown) => { setError(err instanceof Error ? err.message : String(err)) })
+                            }}
+                        />
                     </div>
                     <div className="area theme">
                         <div className="title">Theme</div>

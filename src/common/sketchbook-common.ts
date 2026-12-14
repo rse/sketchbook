@@ -103,6 +103,14 @@ export const STYLES: readonly { id: string, label: string }[] = [
     { id: "business-diagram",     label: "Business Diagram" }
 ]
 
+/*  an own style example image of the AI generation (kept in the browser), with its label, its
+    format, and its Base64-encoded data  */
+export interface StyleImage {
+    label:  string
+    format: "svg" | "png"
+    data:   string
+}
+
 /*  the suggested models of the AI generation per agent tool (where any other model id is
     accepted, too, and none means the default model of the agent tool)  */
 export const AGENT_MODELS: Readonly<Record<string, readonly string[]>> = {

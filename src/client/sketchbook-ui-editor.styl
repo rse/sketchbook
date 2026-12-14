@@ -375,6 +375,44 @@ excalidraw-dark-theme()
                 border-color:          var(--c-accent)
                 background:            var(--c-select)
                 color:                 var(--c-select-text)
+            &.editing
+                border:                1px solid var(--c-accent)
+                border-radius:         0.375rem
+
+        /*  an own style image, with its rename and remove buttons at its top right (shown on
+            hover, or while selected, as on touch devices), and the upload tab after them  */
+        .style-own
+            position:                  relative
+            flex:                      0 0 auto
+            display:                   flex
+            flex-direction:            column
+            .tools
+                position:              absolute
+                top:                   0.25rem
+                right:                 0.25rem
+                display:               none
+                gap:                   0.25rem
+                button
+                    display:           grid
+                    place-items:       center
+                    width:             22px
+                    height:            22px
+                    padding:           0
+                    font-size:         13px
+                    line-height:       1
+            .style-item.active + .tools
+                display:               flex
+            @media (hover: hover)
+                &:hover .tools
+                    display:           flex
+        .style-add
+            flex:                      0 0 auto
+            display:                   flex
+            align-items:               center
+            justify-content:           center
+            gap:                       0.375rem
+            border-style:              dashed
+            color:                     var(--c-accent)
         .ramps
             display:                   flex
             flex-direction:            column

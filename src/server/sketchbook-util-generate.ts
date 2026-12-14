@@ -30,11 +30,12 @@ const TIMEOUT = 15 * 60 * 1000
 
 /*  the prompt of a generation, explaining the processing to the agent (for a generation with
     a source image as an attached file, with an inlined SVG source image, or without a source
-    image), where the page itself is attached as a compact PNG image (its SVG rendering is far
-    larger), all textual inputs are inlined, and the result is the reply (sparing the agent all
-    round-trips of reading and writing files)  */
+    image, and with a style example as an attached file or an inlined SVG), where the page itself
+    is attached as a compact PNG image (its SVG rendering is far larger), all textual inputs are
+    inlined, and the result is the reply (sparing the agent all round-trips of reading and
+    writing files)  */
 const PROMPT = (source: { file: string } | { svg: string } | null,
-    style: { label: string, svg: string }, theme: string, prompt: string, layout: string | null): string => [
+    style: { label: string } & ({ file: string } | { svg: string }), theme: string, prompt: string, layout: string | null): string => [
     "You generate the new content of a page of a sketchbook as one standalone SVG image,",
     "step by step refining it from the hand-drawn input of the user.",
     "",
@@ -56,7 +57,8 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
         "- \"delta.png\" (attached image): the current page, a hand-drawn sketch of the",
         "  user, which is the specification of the image to generate (there is no SOURCE image yet)."
     ]),
-    `- <style-example> (below): an example of the visual style "${style.label}" the result has`,
+    ("file" in style ? `- "${style.file}" (attached image)` : "- <style-example> (below)") +
+    `: an example of the visual style "${style.label}" the result has`,
     "  to follow (take over its visual style only, never its content).",
     "- <theme> (below): the color theme, as named color ramps (from dark to light), whose colors",
     "  (plus white and black) are the only colors the result may use.",
@@ -79,8 +81,7 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
     "- Read and write no files at all, and reply with the SVG document alone, from \"<svg\" to",
     "  \"</svg>\", without any other text before or after it and without any Markdown code fence.",
     "",
-    `<style-example>\n${style.svg.trim()}\n</style-example>`,
-    "",
+    ...("svg" in style ? [ `<style-example>\n${style.svg.trim()}\n</style-example>`, "" ] : []),
     `<theme>\n${theme}</theme>`,
     "",
     ...(source !== null && "svg" in source ? [ `<source-image>\n${source.svg.trim()}\n</source-image>`, "" ] : []),
@@ -162,27 +163,30 @@ const layoutChanges = (svg: string, scene: string): string | null => {
 
 /*  generate a new page content as an SVG by an agent tool (with a model, else its default, and
     an effort, else the default effort, where "auto" is the default of the tool), from the
-    source image (null for the first generation), the example image of a style, a theme, the
-    current page (as the delta specification, in its PNG rendering, plus the layout changes of
-    the pieces of an SVG source image from its scene), and the prompt of the user, inside a
-    temporary directory  */
+    source image (null for the first generation), the example image of a style (a built-in one by
+    its id, or an own one), a theme, the current page (as the delta specification, in its PNG
+    rendering, plus the layout changes of the pieces of an SVG source image from its scene), and
+    the prompt of the user, inside a temporary directory  */
 export const generateSvg = async (agent: { tool: AgentTool, model?: string, effort?: string }, inputs: {
     source: { data: Buffer, format: ImportFormat } | null
-    style:  string
+    style:  string | { label: string, data: Buffer, format: ImportFormat }
     theme:  string
     delta:  Buffer
     scene:  string
     prompt: string
 }, signal?: AbortSignal): Promise<string> => {
-    /*  determine the inputs, rejecting an invalid model or effort, an unknown style, or an invalid theme  */
+    /*  determine the inputs, rejecting an invalid model or effort, an unknown style, an invalid
+        own style image, or an invalid theme  */
     if (agent.model !== undefined && !AGENT_MODEL_SYNTAX.test(agent.model))
         throw new SketchBookError("invalid", `invalid model "${agent.model}"`)
     const effort = agent.effort ?? DEFAULT_EFFORT
     if (effort !== "auto" && !(AGENT_EFFORTS as readonly string[]).includes(effort))
         throw new SketchBookError("invalid", `invalid effort "${effort}"`)
-    const style = STYLES.find((s) => s.id === inputs.style)
+    const style = typeof inputs.style !== "string" ? inputs.style : STYLES.find((s) => s.id === inputs.style)
     if (style === undefined)
-        throw new SketchBookError("invalid", `unknown style "${inputs.style}"`)
+        throw new SketchBookError("invalid", `unknown style "${inputs.style as string}"`)
+    if ("data" in style)
+        attachmentSize(style.data, style.format)
     let theme: string
     try {
         theme = themeText(inputs.theme)
@@ -190,13 +194,16 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
     catch (err: unknown) {
         throw new SketchBookError("invalid", `invalid theme: ${err instanceof Error ? err.message : String(err)}`)
     }
-    const example = await fs.promises.readFile(fileURLToPath(new URL(`../client/sketchbook-style-${style.id}.svg`, import.meta.url)), "utf8")
+    const example = "data" in style ? style : { label: style.label, format: "svg" as const,
+        data: await fs.promises.readFile(fileURLToPath(new URL(`../client/sketchbook-style-${style.id}.svg`, import.meta.url))) }
 
     /*  run the agent on the attached images (the PNG images only, also stored as files),
         and take the SVG document out of its reply  */
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "sketchbook-generate-"))
     try {
         const images: AgentImage[] = [ { file: "delta.png", data: inputs.delta } ]
+        if (example.format === "png")
+            images.unshift({ file: "style.png", data: example.data })
         let source: { file: string } | { svg: string } | null = null
         if (inputs.source?.format === "png") {
             images.unshift({ file: "source.png", data: inputs.source.data })
@@ -207,7 +214,8 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
         for (const image of images)
             await fs.promises.writeFile(path.join(dir, image.file), image.data)
         const layout = source !== null && "svg" in source ? layoutChanges(source.svg, inputs.scene) : null
-        const prompt = PROMPT(source, { label: style.label, svg: example }, theme, inputs.prompt.trim(), layout)
+        const prompt = PROMPT(source, example.format === "png" ? { label: example.label, file: "style.png" } :
+            { label: example.label, svg: example.data.toString("utf8") }, theme, inputs.prompt.trim(), layout)
         const reply = await runAgent({ ...agent, effort: effort !== "auto" ? effort as AgentEffort : undefined },
             prompt, dir, images, TIMEOUT, signal).catch((err: unknown) => {
             throw new SketchBookError("failed", err instanceof Error ? err.message : String(err))

@@ -219,7 +219,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         cancellation)
 
     -   `src/server/sketchbook-util-generate.ts`: the AI generation `generateSvg()` of the content
-        of a page by an agent tool, from the source attachment, the style example, the theme
+        of a page by an agent tool, from the source attachment, the style example (built-in, or
+        an own SVG inlined or PNG attached), the theme
         (as text), the page PNG (delta), the moved, resized, duplicated, or removed pieces of an
         SVG source on the page (`layoutChanges()`, from the scene of the page), and the prompt
         (embedded into the processing `PROMPT`, with all textual inputs inlined), as the SVG
@@ -261,7 +262,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         toggles at its top right, the export menu toggle (page and book), the import button (SVG
         or PNG file picker), the attachment button (with its speech-bubble popup of the preview,
         download, upload, explosion, and removal), the AI button (if an agent is available, with its
-        speech-bubble popup of the collapsible settings style, theme (with a pulldown menu of
+        speech-bubble popup of the collapsible settings style (plus the upload, renaming, and
+        removal of own style images), theme (with a pulldown menu of
         pre-defined ones), model, and effort, the prompt, re-generation, and generation) at its
         top left, the clear button right of the undo/redo buttons at its bottom left, the
         Excalidraw tweaks) and the PNG and SVG renderings `render{Png,Svg}()`
@@ -272,8 +274,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the service
 
     -   `src/client/sketchbook-api.ts`: the hash route, the access to `/api` (relative URLs only),
-        and the clipboard of a copied book or page (`{read,write,watch}Clip()`, in the browser
-        storage)
+        the clipboard of a copied book or page (`{read,write,watch}Clip()`, in the browser
+        storage), and the own style images of the AI generation (`{read,write}Styles()`, in the
+        browser storage)
 
     -   `src/client/sketchbook-util-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement),
@@ -292,7 +295,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 -   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
     and ids, session ids, the rich client URL hash, page, change, and info types, the empty
     scene, the tags of the preview of an attachment `ATTACHMENT_TAG` and of its pieces
-    `PieceTag`, the undrawn SVG elements `SVG_UNDRAWN`, and the styles `STYLES`, pre-defined
+    `PieceTag`, the undrawn SVG elements `SVG_UNDRAWN`, and the styles `STYLES`, own style
+    image type `StyleImage`, pre-defined
     themes `THEMES`, default theme `DEFAULT_THEME`, theme expansion `themeRamps()`, suggested
     models per agent tool `AGENT_MODELS`, model syntax `AGENT_MODEL_SYNTAX`, and effort levels
     `AGENT_EFFORTS` with default `DEFAULT_EFFORT` of the AI generation)

@@ -23,7 +23,8 @@ import { EMPTY_SCENE, BLANK_SVG, clientHash,
     ATTACHMENT_TAG }                             from "../common/sketchbook-common"
 import type { Page, Info, Change, PieceTag }     from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl,
-    readClip, writeClip, watchClip }             from "./sketchbook-api"
+    readClip, writeClip, watchClip,
+    readStyles }                                 from "./sketchbook-api"
 import type { Route, BookRef }                   from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
 import type { Theme }                            from "./sketchbook-util-theme"
@@ -720,6 +721,7 @@ export const Panel = (): ReactElement => {
     }
 
     /*  generate a new content of the current page (saved first) by the AI agent of the service,
+        in the selected built-in or own style (else the first built-in one),
         into the page itself or a new page appended to the book (whose creation is caused by this
         client, so it never shifts the shown page), and show this page with the
         preview of the generated attachment assembled from its pieces (saved soon), where the
@@ -732,10 +734,13 @@ export const Panel = (): ReactElement => {
         setRunning(true)
         try {
             const model   = aiConfig.models[info?.agent ?? ""]?.trim() ?? ""
+            const own     = readStyles().find((s) => s.id === aiConfig.style)
+            const style   = own !== undefined ? { label: own.label, format: own.format, data: own.data } :
+                STYLES.some((s) => s.id === aiConfig.style) ? aiConfig.style : STYLES[0].id
             let page      = currentRef.current
             const request = async (): Promise<void> => {
                 ({ page } = await api.generate(currentRef.current, {
-                    style:  aiConfig.style,
+                    style,
                     theme:  aiConfig.theme,
                     prompt: aiConfig.prompt,
                     append,

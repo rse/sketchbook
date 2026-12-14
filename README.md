@@ -247,7 +247,9 @@ given directory serves all sessions (e.g. `--project-dir docs/sketch`).
 
 With `--agent` (default: `claude`), the service takes the AI agent tool of the *AI mode* of the
 rich client, which is enabled only if this tool is found in the `$PATH` on its start. The AI
-button (a magic wand) of the editor then opens a popup with a *Style* (example images), a
+button (a magic wand) of the editor then opens a popup with a *Style* (example images, the
+built-in ones plus own SVG or PNG images of up to 1 MB, uploaded, renamed, and removed there,
+and kept in the browser storage for all books), a
 *Theme* (an `@rse/mrcs` color ramp specification, picked from the pre-defined themes
 "RSE blue/brown" (the default `grey:#808080/8,blue:#336699+5-5/8,brown:#336699^+5-5/8`),
 "msg red/petrol", and "NVIDIA green", and refinable), a *Model* (per agent tool, with
@@ -458,8 +460,9 @@ project directory bound to it by the header `Sketchbook-Project`:
     attachment of a page, whose preview becomes the sole content of the page.
 -   `DELETE /api/{shelf}/{book}/{page}@`: delete the attachment of a page (keeping the page).
 -   `POST /api/generate` with `{ shelf, book, page, style, theme, prompt, append, model?, effort? }`:
-    generate a new content of a page by the AI agent (`409` without one), with a model (else the
-    default of the agent) and an effort (`low`, the default, `medium`, `high`, or `auto` for the
+    generate a new content of a page by the AI agent (`409` without one), in a `style` (the id of a
+    built-in style, or an own style image `{ label, format: "svg"|"png", data: <base64> }`), with
+    a model (else the default of the agent) and an effort (`low`, the default, `medium`, `high`, or `auto` for the
     default of the agent), stored as the attachment of the
     page itself or (with `append`) of a new page appended to the book, reporting this page as
     `{ page, alias? }`, where a disconnect of the client cancels the generation.

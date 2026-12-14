@@ -9,7 +9,7 @@ import { Readable }                      from "node:stream"
 import type Hapi                         from "@hapi/hapi"
 
 import type { Page, Change, Info,
-    PageFormat }                         from "../common/sketchbook-common.js"
+    PageFormat, StyleImage }             from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage, isShelf }            from "./sketchbook-api-url.js"
@@ -139,7 +139,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         })
     })
 
-    /*  generate a new content of a page by the agent tool, stored as the attachment of the page
+    /*  generate a new content of a page by the agent tool (in the style of a built-in style id, or
+        of an own style image), stored as the attachment of the page
         itself or of a new page appended to the book, reporting the target page or the failure
         as JSON, streamed after a space every 10 seconds, so no idle timeout (like the 30 seconds
         of a tunnel) cuts the long-running request (where a disconnect of the client cancels the
@@ -147,12 +148,16 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     server.route({
         method:  "POST",
         path:    "/api/generate",
-        options: { payload: { parse: true, allow: "application/json" } },
+        options: { payload: { parse: true, allow: "application/json", maxBytes: 4 * 1024 * 1024 } },
         handler: api(async (request, h) => {
             const body = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown,
                 style?: unknown, theme?: unknown, prompt?: unknown, append?: unknown, model?: unknown, effort?: unknown }
+            const image = body.style as Partial<StyleImage> | null
             if (typeof body.book !== "string" || (typeof body.page !== "string" && typeof body.page !== "number")
-                || typeof body.style !== "string" || typeof body.theme !== "string"
+                || (typeof body.style !== "string" && (typeof image !== "object" || image === null
+                    || typeof image.label !== "string" || (image.format !== "svg" && image.format !== "png")
+                    || typeof image.data !== "string"))
+                || typeof body.theme !== "string"
                 || typeof body.prompt !== "string" || typeof body.append !== "boolean"
                 || (body.model !== undefined && typeof body.model !== "string")
                 || (body.effort !== undefined && typeof body.effort !== "string"))
@@ -185,7 +190,10 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             }
             emit(" ")
             const timer = setInterval(() => { emit(" ") }, 10 * 1000)
-            sketchbook.generate(ref, { agent: ctx.agent, model: body.model, effort: body.effort, style: body.style,
+            const own   = image as StyleImage
+            const style = typeof body.style === "string" ? body.style :
+                { label: own.label, format: own.format, data: Buffer.from(own.data, "base64") }
+            sketchbook.generate(ref, { agent: ctx.agent, model: body.model, effort: body.effort, style,
                 theme: body.theme, prompt: body.prompt, append: body.append, signal: abort.signal }).then((page) =>
                 pageOf(page), (err: unknown) => {
                 log.write("warning", `service: generate: ${errorMessage(err)}`)
