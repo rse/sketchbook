@@ -9,8 +9,19 @@ ChangeLog
     A click on the shelf/book box shows the creation and last modification times and the numbers
     of pages and attachments of the book, provided by the new `GET /api/{shelf}/{book}/info`.
 
+-   IMPROVEMENT [code, docs]: Nested Pieces of Exploded SVG Attachments
+    Cuts SVG previews down into all groups, nested as Excalidraw groups (reached by double-clicks),
+    where the AI groups each logical unit and the layout changes report moved groups as a whole.
+
 -   IMPROVEMENT [code]: Closing of AI Popup on Generation
     Closes the AI popup on pressing Re-Generate or Generate, where the AI button shows the progress.
+
+-   IMPROVEMENT [code]: Accent Color of AI Button During Generation
+    Shows the AI button in the blue accent color of its spinner instead of the brown signal color.
+
+-   BUGFIX [code]: Sidebar Not Following Current Page
+    Scrolls the sidebar to the current page, e.g. one appended by a generation, and to its end
+    (revealing the add tab) for the last page.
 
 0.9.5 (2026-12-14)
 ------------------

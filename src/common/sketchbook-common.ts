@@ -43,13 +43,14 @@ export type PageFormat = "excalidraw" | "png" | "svg" | "pdf"
 export const ATTACHMENT_TAG = { sketchbook: "attachment" } as const
 
 /*  the tag of a piece of the cut preview of an SVG attachment (a background stays locked), with
-    the number of its element among the drawn children of the root of the SVG (or of its sole
-    drawn group, recursively), its original box (in the rendering of the SVG at the size of the
-    preview), and the original position of the preview on the page  */
+    the path of its element (its position and the ones of the groups it is nested in among their
+    drawn siblings, skipping a sole drawn group, or a single number of a top-level element by an
+    earlier version), its original box (in the rendering of the SVG at the size of the preview),
+    and the original position of the preview on the page  */
 export type PieceTag = {
     sketchbook: typeof ATTACHMENT_TAG.sketchbook
     piece:      "background" | "content"
-    index:      number
+    index:      number[] | number
     box:        [ number, number, number, number ]
     origin:     [ number, number ]
 }

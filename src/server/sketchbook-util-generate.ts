@@ -21,9 +21,10 @@ import { SketchBookError }      from "./sketchbook-api-store.js"
 import { runAgent }             from "./sketchbook-util-agent.js"
 import type { AgentTool,
     AgentImage }                from "./sketchbook-util-agent.js"
-import { svgRoot, svgPieces,
+import { svgRoot, svgTree,
     attachmentSize }            from "./sketchbook-util-import.js"
-import type { ImportFormat }    from "./sketchbook-util-import.js"
+import type { ImportFormat,
+    SvgNode }                   from "./sketchbook-util-import.js"
 
 /*  the maximum duration of a generation by the agent (in milliseconds)  */
 const TIMEOUT = 15 * 60 * 1000
@@ -46,12 +47,13 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
         "- \"delta.png\" (attached image): the current page, the DELTA specification:",
         "  the SOURCE image as previewed on the page, plus everything the user changed or drew",
         "  onto or around it. The preview may consist of individual pieces of the SOURCE image",
-        "  (its drawn top-level elements), which the user may have moved, resized, duplicated,",
-        "  or removed.",
+        "  (its drawn elements, grouped like in the SOURCE image), which the user may have moved,",
+        "  resized, duplicated, or removed, individually or by their groups.",
         ...(layout !== null ? [
-            "- <layout-changes> (below): the exact changes of these pieces, numbered in document order",
-            "  of the drawn children of the root element of the SOURCE image (or of its sole group),",
-            "  with their boxes in the user coordinates of its root element."
+            "- <layout-changes> (below): the exact changes of these pieces and groups, numbered by their",
+            "  path (like \"2.4.1\") of positions in document order among the drawn elements of the",
+            "  SOURCE image, descending into its groups (skipping a sole group), with their boxes in",
+            "  the user coordinates of its root element."
         ] : [])
     ] : [
         "- \"delta.png\" (attached image): the current page, a hand-drawn sketch of the",
@@ -73,9 +75,13 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
         "  the result, and adjust everything depending on it (like connectors, alignment, and spacing)."
     ] : []),
     ...(layout !== null ? [
-        "- Apply all <layout-changes> exactly: place each moved piece at its new box (keeping its",
-        "  content), repeat a duplicated piece at each of its boxes, and leave out a removed piece."
+        "- Apply all <layout-changes> exactly: place each moved piece or group at its new box",
+        "  (keeping its content), repeat a duplicated piece at each of its boxes, and leave out a",
+        "  removed piece or group."
     ] : []),
+    "- Wrap every logical unit (like a box together with its label, an icon with its caption, a",
+    "  legend entry, a connector with its label, or a whole panel) into its own group \"<g>\",",
+    "  nested along the composition, so the user can move each unit as a whole.",
     "- Produce a clean, high-fidelity SVG with \"viewBox\", \"width\", and \"height\", without any",
     "  scripts and without any external references (embed everything).",
     "- Read and write no files at all, and reply with the SVG document alone, from \"<svg\" to",
@@ -96,9 +102,9 @@ const themeText = (theme: string): string =>
     themeRamps(theme).map((ramp) => `- ${ramp.name}: ${ramp.colors.join(", ")}\n`).join("")
 
 /*  describe the layout changes of the pieces of the cut preview of an SVG source image on a page
-    (moved or resized, duplicated, or removed), relative to their original boxes and to the
-    background piece (as the preview as a whole may have been moved), in the user coordinates
-    of the root of the SVG, one change per line (or null without any pieces or changes)  */
+    (moved or resized, duplicated, or removed, also by groups), relative to their original boxes
+    and to the background piece (as the preview as a whole may have been moved), in the user
+    coordinates of the root of the SVG, one change per line (or null without any pieces or changes)  */
 const layoutChanges = (svg: string, scene: string): string | null => {
     type Elem = { isDeleted?: boolean, x: number, y: number, width: number, height: number, customData?: Partial<PieceTag> }
     let elements: Elem[]
@@ -111,9 +117,10 @@ const layoutChanges = (svg: string, scene: string): string | null => {
         return null
     }
     const pieces = elements.flatMap((el) => {
-        const tag = el.customData
-        return !el.isDeleted && tag?.sketchbook === ATTACHMENT_TAG.sketchbook && typeof tag.index === "number"
-            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag } ] : []
+        const tag  = el.customData
+        const path = typeof tag?.index === "number" ? [ tag.index ] : tag?.index
+        return !el.isDeleted && tag?.sketchbook === ATTACHMENT_TAG.sketchbook && Array.isArray(path)
+            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag, key: path.join(".") } ] : []
     })
     if (pieces.length === 0)
         return null
@@ -140,24 +147,57 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     const fmt = (b: number[]): string =>
         `(x ${r((b[0] - tx) / s)}, y ${r((b[1] - ty) / s)}, width ${r(b[2] / s)}, height ${r(b[3] / s)})`
 
-    /*  compare the pieces with their original boxes, identifying each by its element  */
+    /*  the union of boxes  */
+    const union = (boxes: number[][]): number[] => {
+        const x0 = Math.min(...boxes.map((b) => b[0]))
+        const y0 = Math.min(...boxes.map((b) => b[1]))
+        const x1 = Math.max(...boxes.map((b) => b[0] + b[2]))
+        const y1 = Math.max(...boxes.map((b) => b[1] + b[3]))
+        return [ x0, y0, x1 - x0, y1 - y0 ]
+    }
+
+    /*  compare the pieces with their original boxes, identifying each by its element in the
+        tree of the pieces: a node without any pieces is removed, an own piece of a node (one not
+        cut further, also by an earlier version) is moved, resized, or duplicated, and a group
+        whose pieces all moved by the same offset (at their sizes) is moved as a whole, where
+        inside of it only removals remain to describe  */
     const lines: string[] = []
-    svgPieces(root).forEach((el, i) => {
-        const id   = el.getAttribute("id")
-        const text = (el.textContent ?? "").replace(/\s+/g, " ").trim()
-        const name = `piece ${i + 1}, <${el.localName ?? ""}${id ? ` id="${id}"` : ""}>` +
+    const describe = (node: SvgNode, moved: boolean): void => {
+        const el    = node.el
+        const id    = el.getAttribute("id")
+        const text  = (el.textContent ?? "").replace(/\s+/g, " ").trim()
+        const name  = `piece ${node.path.map((n) => n + 1).join(".")}, <${el.localName ?? ""}${id ? ` id="${id}"` : ""}>` +
             (text !== "" ? ` with text "${text.length > 40 ? `${text.slice(0, 40)}...` : text}"` : "")
-        const own  = pieces.filter((p) => p.tag.index === i)
-        if (own.length === 0)
+        const key   = node.path.join(".")
+        const own   = pieces.filter((p) => p.key === key)
+        const inner = pieces.filter((p) => p.key.startsWith(`${key}.`))
+        if (own.length === 0 && inner.length === 0)
             lines.push(`- ${name}: removed`)
-        else {
+        else if (own.length > 0) {
             const from  = own[0].tag.box
             const boxes = own.map(box)
-            if (boxes.length > 1 || boxes[0].some((v, k) => Math.abs(v - from[k]) > 1))
+            if (!moved && (boxes.length > 1 || boxes[0].some((v, k) => Math.abs(v - from[k]) > 1)))
                 lines.push(`- ${name}: ${boxes.length > 1 ? "duplicated and " : ""}moved from ${fmt(from)} ` +
                     `to ${boxes.map(fmt).join(" and ")}`)
         }
-    })
+        else if (node.children !== null) {
+            if (!moved) {
+                const deltas  = inner.map((p) => box(p).map((v, k) => v - p.tag.box[k]))
+                const uniform = new Set(inner.map((p) => p.key)).size === inner.length
+                    && deltas.every((d) => Math.abs(d[2]) <= 1 && Math.abs(d[3]) <= 1
+                        && Math.abs(d[0] - deltas[0][0]) <= 1 && Math.abs(d[1] - deltas[0][1]) <= 1)
+                if (uniform && (Math.abs(deltas[0][0]) > 1 || Math.abs(deltas[0][1]) > 1)) {
+                    lines.push(`- ${name}: moved as a whole from ${fmt(union(inner.map((p) => p.tag.box)))} ` +
+                        `to ${fmt(union(inner.map(box)))}`)
+                    moved = true
+                }
+            }
+            for (const child of node.children)
+                describe(child, moved)
+        }
+    }
+    for (const node of svgTree(root))
+        describe(node, false)
     return lines.length > 0 ? lines.join("\n") : null
 }
 

@@ -193,10 +193,10 @@ const randomId = (): string =>
 
 /*  cut the locked preview of an SVG attachment among the elements of a page into its pieces,
     each an image at its original place and stacking order, still inside its frame, with a
-    background locked, and the other pieces either assembled (grouped, so they move as a
-    whole, or individually within the group) or exploded (individually movable), replacing
-    the preview (marked as deleted, so the replacement can be undone), or null without such
-    a preview  */
+    background locked, and the other pieces nested into the groups of the SVG (holding at least
+    two of them) and either assembled (all of them grouped, so they move as a whole, or by
+    group within it) or exploded (movable by group), replacing the preview (marked as deleted,
+    so the replacement can be undone), or null without such a preview  */
 const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Blob,
     assembled: boolean): Promise<{ elements: ExcalidrawElement[], files: BinaryFileData[] } | null> => {
     const image = elements.find((el) => el.type === "image" && !el.isDeleted && el.locked
@@ -208,11 +208,22 @@ const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Bl
         return null
     const now     = Date.now()
     const groupId = randomId()
+    const kinds   = pieces.map((p): PieceKind => p.width >= image.width * BACKGROUND_SHARE
+        && p.height >= image.height * BACKGROUND_SHARE ? "background" : "content")
+
+    /*  the ids of the groups of the SVG holding at least two content pieces  */
+    const members = new Map<string, number>()
+    pieces.forEach((p, i) => {
+        if (kinds[i] === "content")
+            for (const group of p.groups)
+                members.set(group, (members.get(group) ?? 0) + 1)
+    })
+    const groupIds = new Map([ ...members ].filter(([ , n ]) => n > 1).map(([ group ]) => [ group, randomId() ]))
+
     const files: BinaryFileData[] = []
-    const parts = pieces.map((p): ExcalidrawImageElement => {
+    const parts = pieces.map((p, i): ExcalidrawImageElement => {
         const fileId = randomId() as FileId
-        const kind: PieceKind = p.width >= image.width * BACKGROUND_SHARE
-            && p.height >= image.height * BACKGROUND_SHARE ? "background" : "content"
+        const kind   = kinds[i]
         files.push({ id: fileId, mimeType: "image/svg+xml", dataURL: p.dataURL as DataURL, created: now })
         return {
             ...image,
@@ -226,9 +237,10 @@ const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Bl
             crop:          null,
             locked:        kind === "background",
             index:         null,
-            groupIds:      assembled && kind === "content" ? [ groupId ] : [],
+            groupIds:      kind === "content" ? [ ...p.groups.flatMap((group) => groupIds.get(group) ?? []).reverse(),
+                ...(assembled ? [ groupId ] : []) ] : [],
             boundElements: null,
-            customData:    { ...ATTACHMENT_TAG, piece: kind, index: p.index, box: [ p.x, p.y, p.width, p.height ],
+            customData:    { ...ATTACHMENT_TAG, piece: kind, index: p.path, box: [ p.x, p.y, p.width, p.height ],
                 origin: [ image.x, image.y ] } satisfies PieceTag,
             seed:          Math.floor(Math.random() * 2 ** 31),
             version:       1,
@@ -685,18 +697,20 @@ export const Panel = (): ReactElement => {
         })
     }
 
-    /*  explode the preview of the SVG attachment of the current page into its individually
-        movable pieces (except a background): ungroup its assembled pieces, or else cut its
-        locked preview into them (as an undoable change, which the autosave then picks up)  */
+    /*  explode the preview of the SVG attachment of the current page into its pieces (movable
+        by their groups, except a background): remove the outermost group shared by all its pieces
+        (the one of the assembled pieces), or else cut its locked preview into them (as an undoable
+        change, which the autosave then picks up)  */
     const explodePage = async (): Promise<void> => {
         const editor = excalidraw.current
         if (editor === null)
             return
-        const elements  = editor.getSceneElementsIncludingDeleted()
-        const assembled = new Set(elements.filter((el) => !el.isDeleted && pieceOf(el) !== undefined && el.groupIds.length > 0))
-        if (assembled.size > 0) {
+        const elements = editor.getSceneElementsIncludingDeleted()
+        const content  = elements.filter((el) => !el.isDeleted && pieceOf(el) === "content")
+        const outer    = content[0]?.groupIds[content[0].groupIds.length - 1]
+        if (outer !== undefined && content.every((el) => el.groupIds[el.groupIds.length - 1] === outer)) {
             editor.updateScene({
-                elements: elements.map((el) => assembled.has(el) ? newElementWith(el, { groupIds: [] }) : el),
+                elements: elements.map((el) => content.includes(el) ? newElementWith(el, { groupIds: el.groupIds.slice(0, -1) }) : el),
                 captureUpdate: CaptureUpdateAction.IMMEDIATELY
             })
             return

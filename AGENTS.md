@@ -209,9 +209,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         flattened via `svgpath`) as polylines (filled outlines closed and filled, their holes with
         the page background) and image elements, the scene `attachmentPage()` of the preview of an
         attachment (a locked image in a frame `Attachment`, both tagged by `customData`, at the
-        size `attachmentSize()`), the pieces `svgPieces()` of an SVG (as cut by the rich client),
-        plus the PNG and SVG renderings of the scene (rendered by itself, with SVG images inlined,
-        rasterized via `@resvg/resvg-js`)
+        size `attachmentSize()`), the tree of the pieces `svgTree()` of an SVG (as cut by the rich
+        client), plus the PNG and SVG renderings of the scene (rendered by itself, with SVG images
+        inlined, rasterized via `@resvg/resvg-js`)
 
     -   `src/server/sketchbook-util-agent.ts`: the abstraction of the agent tools `claude`,
         `codex`, and `copilot` (`AgentTool`, with model and effort `Agent`): their availability in
@@ -224,9 +224,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-util-generate.ts`: the AI generation `generateSvg()` of the content
         of a page by an agent tool, from the source attachment, the style example (built-in, or
         an own SVG inlined or PNG attached), the theme
-        (as text), the page PNG (delta), the moved, resized, duplicated, or removed pieces of an
-        SVG source on the page (`layoutChanges()`, from the scene of the page), and the prompt
-        (embedded into the processing `PROMPT`, with all textual inputs inlined), as the SVG
+        (as text), the page PNG (delta), the moved, resized, duplicated, or removed pieces and
+        groups of an SVG source on the page (`layoutChanges()`, from the scene of the page), and the
+        prompt (embedded into the processing `PROMPT`, with all textual inputs inlined), as the SVG
         document of the reply of the agent
 
     -   `src/server/sketchbook-util-version.ts`: the class `Version` with `current()` (from
@@ -249,7 +249,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         change events, theme, page and book export as download, image import into the page, the
         attachment of the page with its download, upload, explosion, and removal, and the AI
         generation with its settings per book in the browser storage, its cancellation, and its
-        result cut into pieces, reassembled as a group inside its frame), the
+        result cut into pieces, nested into groups like the SVG, reassembled as a group inside its
+        frame), the
         floating overlay of the QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared
         with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
         import or attachment into a non-empty page, and the notice of a book removed by another
@@ -289,8 +290,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         (`window.SKETCHBOOK_PALETTE`)
 
     -   `src/client/sketchbook-util-explode.ts`: the explosion `explodeSvg()` of an SVG into its
-        pieces (the drawn children of its root, or of its sole drawn group), each the whole SVG
-        without the other pieces, cropped to its box as measured in a hidden, sandboxed frame
+        pieces (its drawn elements, down into all its groups, each with its path and the paths of
+        its groups), each the whole SVG without the other pieces, cropped to its box as measured
+        in a hidden, sandboxed frame
 
     -   `src/client/sketchbook-util-cache.ts`: the persistent cache of the last seen 100 tile
         renderings in the IndexedDB of the browser (`cachedTile()`, `cacheTile()`), from which

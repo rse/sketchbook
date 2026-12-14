@@ -72,9 +72,10 @@ Excalidraw frame named `Attachment`, both tagged as the preview. The attachment 
 on renumbering, aliasing, moving, cloning, and deletion.
 
 *Explode* in the attachment popup of the rich client cuts the preview of an SVG attachment into
-its pieces (the drawn children of its root): one image per piece, at its original place and in
-its original stacking order, each movable on its own. Only a background covering the whole
-preview stays locked.
+its pieces (its drawn elements, down into all its groups): one image per piece, at its original
+place and in its original stacking order, nested into Excalidraw groups like the groups of the
+SVG. A click moves a whole group, and each double-click into it reaches one level deeper, down to
+a single piece. Only a background covering the whole preview stays locked.
 
 ### Shelf Identifiers
 
@@ -261,11 +262,12 @@ temporary directory, never reading any `.env` file, and without the customizatio
 on the attachment of the page (the source, if any), the style example, the theme, and the PNG
 rendering of the current page (the delta, where everything drawn in red `#ff0000` is a refinement
 instruction), and store the
-resulting SVG as the attachment and sole content of the page. Its preview is already cut into
-its pieces, reassembled as a group inside its frame: a drag moves the whole group, and a piece
-moves alone after a double-click into the group (or after *Explode*, which ungroups them).
-The next generation takes moved, resized, duplicated, and removed pieces into account,
-passed to the agent as exact layout changes of the elements of the SVG.
+resulting SVG as the attachment and sole content of the page, where the agent wraps every logical
+unit (like a box with its label) into its own group. Its preview is already cut into its pieces,
+reassembled as a group inside its frame: a drag moves the whole group, and its nested groups
+and pieces move alone after double-clicks into it (or after *Explode*, which removes the
+outermost group). The next generation takes moved, resized, duplicated, and removed pieces and
+groups into account, passed to the agent as exact layout changes of the elements of the SVG.
 This way, a concept is refined step by step: sketch, generate, move pieces around
 or draw red refinements onto the result, generate again.
 

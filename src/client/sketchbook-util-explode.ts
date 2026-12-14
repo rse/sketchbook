@@ -6,10 +6,12 @@
 
 import { SVG_UNDRAWN } from "../common/sketchbook-common"
 
-/*  a piece of an exploded SVG: the number of its element among the drawn children, its box
-    (relative to the rendering of the whole SVG), and its own SVG (as a Base64 data URL)  */
+/*  a piece of an exploded SVG: the path of its element (see "svgLeaves"), the paths of the
+    groups it is nested in (outermost first), its box (relative to the rendering of the whole
+    SVG), and its own SVG (as a Base64 data URL)  */
 export interface Piece {
-    index:   number
+    path:    number[]
+    groups:  string[]
     x:       number
     y:       number
     width:   number
@@ -35,10 +37,34 @@ const dataUrl = (svg: string): string => {
     return `data:image/svg+xml;base64,${btoa(binary)}`
 }
 
-/*  explode an SVG, rendered at a size, into its pieces: the drawn children of its root (or of
-    its sole drawn group, recursively), each as the whole SVG without the other pieces (keeping
-    all definitions, styles, and transformations) cropped to its box, as measured in a hidden
-    rendering of the SVG in a sandboxed frame (isolating its styles, and never running its scripts)  */
+/*  determine the leaves of an SVG: its drawn elements other than groups ("g" and "a"), found by
+    descending into all groups, each with its path (the positions of its element and of the groups
+    it is nested in among their drawn siblings, where a sole drawn group is skipped) and with the
+    paths of these groups (outermost first)  */
+const svgLeaves = (root: Element): { el: Element, path: number[], groups: string[] }[] => {
+    const drawn = (el: Element): Element[] =>
+        Array.from(el.children).filter((child) => child.namespaceURI === SVG_NS && !SVG_UNDRAWN.includes(child.localName))
+    const group  = (el: Element): boolean => el.localName === "g" || el.localName === "a"
+    const leaves: { el: Element, path: number[], groups: string[] }[] = []
+    const walk   = (el: Element, path: number[], groups: string[]): void => {
+        let children = drawn(el)
+        while (children.length === 1 && group(children[0]))
+            children = drawn(children[0])
+        children.forEach((child, i) => {
+            if (group(child))
+                walk(child, [ ...path, i ], [ ...groups, [ ...path, i ].join(".") ])
+            else
+                leaves.push({ el: child, path: [ ...path, i ], groups })
+        })
+    }
+    walk(root, [], [])
+    return leaves
+}
+
+/*  explode an SVG, rendered at a size, into its pieces: its leaves (see "svgLeaves"), each as the
+    whole SVG without the other pieces (keeping all definitions, styles, and transformations, also
+    of its groups) cropped to its box, as measured in a hidden rendering of the SVG in a sandboxed
+    frame (isolating its styles, and never running its scripts)  */
 export const explodeSvg = async (text: string, width: number, height: number): Promise<Piece[]> => {
     const doc  = new DOMParser().parseFromString(text, "image/svg+xml")
     const root = doc.documentElement
@@ -48,11 +74,8 @@ export const explodeSvg = async (text: string, width: number, height: number): P
     root.setAttribute("height", String(height))
 
     /*  determine and mark the pieces  */
-    const drawn = (el: Element): Element[] =>
-        Array.from(el.children).filter((child) => child.namespaceURI === SVG_NS && !SVG_UNDRAWN.includes(child.localName))
-    let pieces = drawn(root)
-    while (pieces.length === 1 && (pieces[0].localName === "g" || pieces[0].localName === "a"))
-        pieces = drawn(pieces[0])
+    const leaves = svgLeaves(root)
+    const pieces = leaves.map((leaf) => leaf.el)
     pieces.forEach((el, i) => { el.setAttribute(MARK, String(i)) })
 
     /*  measure the boxes of the pieces, relative to the rendering of the whole SVG  */
@@ -101,7 +124,7 @@ export const explodeSvg = async (text: string, width: number, height: number): P
         const [ w, h ] = [ round(x1 - x0), round(y1 - y0) ]
         const svg = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
             `${serializer.serializeToString(clone)}</svg>`
-        return [ { index: i, x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
+        return [ { path: leaves[i].path, groups: leaves[i].groups, x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
     })
 }
 

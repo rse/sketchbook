@@ -591,9 +591,18 @@ export const attachmentSize = (data: Buffer, format: ImportFormat): Point => {
     return w > 0 && h > 0 ? [ w, h ] : ATTACHMENT_SIZE
 }
 
-/*  determine the pieces of an SVG, as cut by the rich client: the drawn children of its root
-    (or of its sole drawn group, recursively)  */
-export const svgPieces = (root: Element): Element[] => {
+/*  a node of the tree of the pieces of an SVG: its element, its path (its position and the
+    ones of the groups it is nested in among their drawn siblings), and its children (null for
+    a leaf, the element of a piece)  */
+export interface SvgNode {
+    el:       Element
+    path:     number[]
+    children: SvgNode[] | null
+}
+
+/*  determine the tree of the pieces of an SVG, as cut by the rich client: its drawn elements,
+    where all groups ("g" and "a") are descended into, skipping a sole drawn group  */
+export const svgTree = (root: Element): SvgNode[] => {
     const drawn = (el: Element): Element[] => {
         const result: Element[] = []
         for (let i = 0; i < el.childNodes.length; i++) {
@@ -604,10 +613,15 @@ export const svgPieces = (root: Element): Element[] => {
         }
         return result
     }
-    let pieces = drawn(root)
-    while (pieces.length === 1 && (pieces[0].localName === "g" || pieces[0].localName === "a"))
-        pieces = drawn(pieces[0])
-    return pieces
+    const group = (el: Element): boolean => el.localName === "g" || el.localName === "a"
+    const walk  = (el: Element, path: number[]): SvgNode[] => {
+        let children = drawn(el)
+        while (children.length === 1 && group(children[0]))
+            children = drawn(children[0])
+        return children.map((child, i) => ({ el: child, path: [ ...path, i ],
+            children: group(child) ? walk(child, [ ...path, i ]) : null }))
+    }
+    return walk(root, [])
 }
 
 /*  make the preview of an SVG or PNG attachment the sole content of a page: the attachment as a

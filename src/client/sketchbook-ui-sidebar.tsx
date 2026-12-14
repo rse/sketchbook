@@ -94,6 +94,26 @@ export const Sidebar = (props: {
         aliasInput.current?.focus()
     }
 
+    /*  keep the current tile visible in the list of the tiles (e.g. a page appended by a
+        generation), scrolled to its end for the last page (revealing the add tab), and else by
+        the minimum distance, scrolling the list only (as scrollIntoView() would also scroll the
+        clipping sidebar)  */
+    const tilesList = useRef<HTMLDivElement | null>(null)
+    useEffect(() => {
+        const list = tilesList.current
+        const tile = list?.querySelector<HTMLElement>(".tile.current")
+        if (!list || !tile)
+            return
+        const top    = tile.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 12
+        const bottom = top + tile.offsetHeight + 24
+        if (props.current === props.pages.length)
+            list.scrollTo({ top: list.scrollHeight, behavior: "smooth" })
+        else if (top < list.scrollTop)
+            list.scrollTo({ top, behavior: "smooth" })
+        else if (bottom > list.scrollTop + list.clientHeight)
+            list.scrollTo({ top: bottom - list.clientHeight, behavior: "smooth" })
+    }, [ props.current, props.pages.length ])
+
     /*  drag a tile, carrying its page and book as custom type (also across browser tabs)  */
     const onDragStart = (ev: DragEvent, page: number): void => {
         ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ shelf: props.shelf, book: props.book, page }))
@@ -168,7 +188,7 @@ export const Sidebar = (props: {
                 </div>
                 {props.error !== "" && <div className="error">ERROR: {props.error}</div>}
             </div>
-            <div className="tiles">
+            <div className="tiles" ref={tilesList}>
                 {props.pages.map((p) => (
                     <div
                         key={p.page}
