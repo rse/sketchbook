@@ -98,9 +98,10 @@ const palette = (greys: readonly [ number, number, number, number ], accent: Ste
 /*  provide the ramps as the Excalidraw palettes: dark colors for the strokes and light colors
     for the backgrounds; the colors are the ones of the light theme in both themes, as Excalidraw
     renders its dark theme by inverting the colors of the canvas, which maps them onto the dark
-    theme on its own (and keeps the PNG renderings of both alike)  */
+    theme on its own (and keeps the PNG renderings of both alike); the strokes additionally
+    get a full red (after all others), the color of the refinement instructions of the AI generation  */
 export const applyPalette = (): void => {
-    const stroke     = palette([ 12, 20, 28, 30 ], [  8, 16, 24 ], [ 12, 20, 28 ])
+    const stroke     = { ...palette([ 12, 20, 28, 30 ], [  8, 16, 24 ], [ 12, 20, 28 ]), red: "#ff0000" }
     const background = palette([ 32, 30, 28, 12 ], [ 24, 28, 32 ], [ 24, 28, 32 ])
     window.SKETCHBOOK_PALETTE = {
         elementStroke: {

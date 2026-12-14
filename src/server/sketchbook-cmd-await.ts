@@ -13,7 +13,8 @@ import WebSocket                                        from "ws"
 import { SketchbookCmdService, serviceUrl,
     addrOption, portOption }                            from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
-import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
+import { parseSketchbookUri, formatSketchbookUri,
+    noAttachment }                                      from "./sketchbook-api-url.js"
 import { sessionId }                                    from "./sketchbook-service-session.js"
 import { parseInteger, parseService, tokenOption,
     writeStdout }                                       from "./sketchbook-util-cli.js"
@@ -81,7 +82,7 @@ export class SketchbookCmdAwait {
     static async await (uri: string, opts: AwaitOptions): Promise<AwaitResult> {
         const local     = opts.service === "local"
         const project   = local ? projectDirOf(process.cwd()) : null
-        const ref       = parseSketchbookUri(uri, project !== null ? "project" : "user")
+        const ref       = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "await")
         const page      = ref.page !== undefined ? String(ref.page) : ref.alias
         const canonical = formatSketchbookUri(ref)
         if (local)

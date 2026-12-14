@@ -6,8 +6,10 @@
 an MCP service `sketchbook mcp` with tools `sketchbook_<cmd>`, where CLI and MCP are based entirely
 on the API. Its subject are Excalidraw *sketchbooks*: books of pages, addressed by URIs
 `sk:[//<shelf>][/<book>][#<page>|#<alias>]` (rich client:
-`#/<shelf>/<book>/<page-or-alias>/<ticket>`), stored as
-`<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png,svg}` plus `index.json`, sketched by humans
+`#/<shelf>/<book>/<page-or-alias>/<ticket>`), each page with an optional PNG or SVG *attachment*
+`#<page>@` (whose preview is then the sole content of the page), stored as
+`<shelf-dir>/books/<book>/<n>[-<alias>].{excalidraw,png,svg}` (attachment
+`<n>[-<alias>]@.{png,svg}`) plus `index.json`, sketched by humans
 in a React/Excalidraw *rich client* (served at `/`, CRUD API at `/api`, change events on the
 WebSocket `/api/events`), and seen by agents through the MCP tools `sketchbook_open`,
 `sketchbook_read`, `sketchbook_export`, `sketchbook_import`, and `sketchbook_remove` and the
@@ -25,6 +27,12 @@ directory (header `Sketchbook-Project`, unless pinned by `--project-dir`). The C
 opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
 replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, and `await`
 waits for a change of a page or a book, followed by a delay without further changes.
+
+The *AI mode* of the rich client lets the agent tool of `sketchbook service start --agent <tool>`
+(`claude`, `codex`, or `copilot`; enabled if found in `$PATH`), with a selected model and effort,
+generate the new content of a page (re-generated in place or appended) as an SVG attachment, from
+the attachment (source), a style example, a theme, the page (delta, red `#ff0000` marking
+refinements), and a prompt.
 
 The MCP tools are served over HTTP by the backing service `sketchbook service start` (which
 detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
@@ -50,21 +58,24 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 -   `src/server/`: the TypeScript sources of the Node.js side
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
-        `open()`, `books()`, `catalog()`, `pages()`, `read()`, `index()`, `write()`, `import()`,
-        `remove()`, `clone()`, `rename()`, `renameBook()`, `move()`, `watch()`) and the `version`
+        `open()`, `books()`, `catalog()`, `pages()`, `read()`, `readAttachment()`, `index()`,
+        `write()`, `import()`, `generate()`, `remove()`, `clone()`, `rename()`, `renameBook()`,
+        `move()`, `watch()`) and the `version`
         constant, taken from `Version.current()`, where `read()` also generates the PDF export of a
         page (or, without a page, of the whole book), `import()` replaces a page by an SVG or PNG
-        image, `remove()` deletes a page (or, without a page, the whole book), `clone()` duplicates
+        image (or stores it as the attachment of a page), `generate()` generates the content of a
+        page by the agent tool, `remove()` deletes a page (or, without a page, the whole book, or
+        the attachment of a page), `clone()` duplicates
         a page (also into another book) or, without a page, a book (also onto another shelf),
         `catalog()` lists all books of all shelves, and `watch()` without a book watches all books
 
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
         (shelf resolution, registry of the project shelves, per-book mutex, atomic writes,
-        containment checks, `change` events)
+        containment checks, `change` events, page attachments)
 
     -   `src/server/sketchbook-api-url.ts`: the book reference `SketchbookRef` of the API, the
         sketchbook URI parser (also of the short forms) and formatter (of the canonical form), and
-        the page designation parser
+        the page designation parser (with the `@` of an attachment, rejected by `noAttachment()`)
 
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
@@ -115,21 +126,25 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
         the `service` sub-commands, the report of the MCP endpoints and dashboard URLs of a running service
-        (`SketchbookCmdService.endpoints()`, via `/api/info`), and the shared address and
-        port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`)
+        (`SketchbookCmdService.endpoints()`, via `/api/info`), the shared address and
+        port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`), and the agent
+        tool of the AI generation (`--agent`, checked once on start via `agentAvailable()`)
 
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
         pages, thin wrapper over the API, including the raw SVG or PNG import into a page via
-        `POST /api/{shelf}/{book}/{page}` and the cloning of a page or book via `POST /api/clone`)
-        and the WebSocket `/api/events` (change events of a book
+        `POST /api/{shelf}/{book}/{page}`, the attachment of a page via
+        `{GET,POST,DELETE} /api/{shelf}/{book}/{page}@`, the AI generation via
+        `POST /api/generate` (its JSON result streamed after heartbeat spaces against idle
+        timeouts, and cancelled by a client disconnect), and the cloning of a page or book
+        via `POST /api/clone`) and the WebSocket `/api/events` (change events of a book
         or of all books), registered by `registerRest()`
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
         registered by `registerMcp()`, with the tools `sketchbook_open`, `sketchbook_read` (the
         page renderings, for clients without file access), `sketchbook_export` (a page as PNG,
-        SVG, or PDF, or a book as PDF, as an embedded resource), `sketchbook_import` (an SVG or
-        PNG image into a page), and `sketchbook_remove` (a page or book), all thin wrappers over
-        the API
+        SVG, or PDF, or a book as PDF, or the attachment of a page, as an embedded resource),
+        `sketchbook_import` (an SVG or PNG image into a page or its attachment), and
+        `sketchbook_remove` (a page or book), all thin wrappers over the API
 
     -   `src/server/sketchbook-service-session.ts`: the session ids (header `Sketchbook-Session`,
         fixed session `REMOTE`), the session determination of a request (`sessionResolver()`, header
@@ -189,8 +204,23 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-util-import.ts`: the import `importPage()` of an SVG or PNG file
         into the scene of a page: a PNG as an image element, an SVG (parsed via `@xmldom/xmldom`,
         flattened via `svgpath`) as polylines (filled outlines closed and filled, their holes with
-        the page background) and image elements, plus the PNG and SVG renderings of the scene
-        (rendered by itself, rasterized via `@resvg/resvg-js`)
+        the page background) and image elements, the scene `attachmentPage()` of the preview of an
+        attachment (a locked image in a frame `Attachment`, both tagged by `customData`), plus the
+        PNG and SVG renderings of the scene (rendered by itself, with SVG images inlined,
+        rasterized via `@resvg/resvg-js`)
+
+    -   `src/server/sketchbook-util-agent.ts`: the abstraction of the agent tools `claude`,
+        `codex`, and `copilot` (`AgentTool`, with model and effort `Agent`): their availability in
+        `$PATH` (`agentAvailable()`, via `which`) and their headless single-reply run on a prompt
+        with attached images inside a directory, with the model and effort flags of the tool,
+        Claude without any tools, Codex and Copilot limited to reading files of this
+        directory, but never any `.env` file (`runAgent()`, via `execa`, with timeout and
+        cancellation)
+
+    -   `src/server/sketchbook-util-generate.ts`: the AI generation `generateSvg()` of the content
+        of a page by an agent tool, from the source attachment, the style example, the theme
+        (as text), the page PNG (delta), and the prompt (embedded into the processing `PROMPT`,
+        with all textual inputs inlined), as the SVG document of the reply of the agent
 
     -   `src/server/sketchbook-util-version.ts`: the class `Version` with `current()` (from
         `package.json`) and `latest()` (NPM registry, via `update-notifier`, cached or direct)
@@ -209,11 +239,13 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
-        change events, theme, page and book export as download, image import into the page), the
+        change events, theme, page and book export as download, image import into the page, the
+        attachment of the page with its download, upload, and removal, and the AI generation with
+        its settings per book in the browser storage and its cancellation), the
         floating overlay of the QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared
         with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
-        import into a non-empty page, and the notice of a book removed by another client (offering
-        its re-creation)
+        import or attachment into a non-empty page, and the notice of a book removed by another
+        client (offering its re-creation)
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and exit button
         leading to the dashboard, info, tiles with drag and drop, in-place alias editing, cloning,
@@ -223,8 +255,17 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
         toggled by a field in the properties panel of the freedraw tool), QR-Code, and theme
         toggles at its top right, the export menu toggle (page and book), the import button (SVG
-        or PNG file picker), and the clear button at its top left, the Excalidraw tweaks) and the
-        PNG and SVG renderings `render{Png,Svg}()` of a scene
+        or PNG file picker), the attachment button (with its speech-bubble popup of the preview,
+        download, upload, and removal), the AI button (if an agent is available, with its
+        speech-bubble popup of the collapsible settings style, theme (with a pulldown menu of
+        pre-defined ones), model, and effort, the prompt, re-generation, and generation) at its
+        top left, the clear button right of the undo/redo buttons at its bottom left, the
+        Excalidraw tweaks) and the PNG and SVG renderings `render{Png,Svg}()`
+        of a scene
+
+    -   `src/client/sketchbook-style-*.svg`: the example images of the styles of the AI
+        generation, copied into `dst/client/`, shown by the rich client and passed to the agent by
+        the service
 
     -   `src/client/sketchbook-api.ts`: the hash route, the access to `/api` (relative URLs only),
         and the clipboard of a copied book or page (`{read,write,watch}Clip()`, in the browser
@@ -232,16 +273,20 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-util-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement),
-        exposed as CSS variables `--color-<ramp>-{1..32}` and as the Excalidraw stroke and
-        background palettes (`window.SKETCHBOOK_PALETTE`)
+        exposed as CSS variables `--color-<ramp>-{1..32}` and as the Excalidraw stroke (plus red
+        `#ff0000` for the refinements of the AI generation) and background palettes
+        (`window.SKETCHBOOK_PALETTE`)
 
     -   `src/client/sketchbook-util-cache.ts`: the persistent cache of the last seen 100 tile
         renderings in the IndexedDB of the browser (`cachedTile()`, `cacheTile()`), from which
         the dashboard and the sidebar show them at once, while refreshing them in the background
 
 -   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
-    and ids, session ids, the rich client URL hash, page, change, and info types, and the empty
-    scene)
+    and ids, session ids, the rich client URL hash, page, change, and info types, the empty
+    scene, and the styles `STYLES`, pre-defined themes `THEMES`, default theme `DEFAULT_THEME`,
+    theme expansion
+    `themeRamps()`, suggested models per agent tool `AGENT_MODELS`, model syntax
+    `AGENT_MODEL_SYNTAX`, and effort levels `AGENT_EFFORTS` of the AI generation)
 
 -   `etc/`: the build configuration
 
@@ -252,8 +297,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, bundling it into a single
         JavaScript file in the flat `dst/client/`, copying the current Excalidraw fonts flat into it
-        (with their URIs flattened), and patching the Excalidraw color pickers to take their
-        palettes from `window.SKETCHBOOK_PALETTE`, and its freedraw tool to use the real or
+        (with their URIs flattened) and the style examples `sketchbook-style-*.svg`, and patching the
+        Excalidraw color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`, and its freedraw tool to use the real or
         simulated pressure only with `window.SKETCHBOOK_PRESSURE`, else a constant one, and to
         render `window.SKETCHBOOK_PRESSURE_FIELD` in its properties panel
 

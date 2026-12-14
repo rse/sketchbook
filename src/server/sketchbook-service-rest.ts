@@ -4,6 +4,8 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import { Readable }                      from "node:stream"
+
 import type Hapi                         from "@hapi/hapi"
 
 import type { Page, Change, Info,
@@ -13,10 +15,11 @@ import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage, isShelf }            from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
+import type { AgentTool }                from "./sketchbook-util-agent.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 
-/*  the HTTP status codes of the store errors  */
-const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const
+/*  the HTTP status codes of the store (and generation) errors  */
+const STATUS = { invalid: 400, missing: 404, conflict: 409, failed: 502 } as const
 
 /*  the media types of the page formats  */
 export const MEDIA_TYPE: Record<PageFormat, string> = {
@@ -28,14 +31,15 @@ export const MEDIA_TYPE: Record<PageFormat, string> = {
 
 /*  the context of the REST endpoints: the shared SketchBook instance, the default project
     directory, the session determination, the direct base URL of the service, its tunnel base
-    URL (while established), and the notification of a connected (true) or disconnected
-    (false) WebSocket peer  */
+    URL (while established), the agent tool of the AI generation (null if unavailable), and the
+    notification of a connected (true) or disconnected (false) WebSocket peer  */
 export interface RestContext {
     sketchbook: SketchBook
     projectDir: string | null
     sessionOf:  SessionOf
     directUrl:  () => string
     tunnelUrl:  () => string | null
+    agent:      AgentTool | null
     peer:       (connected: boolean) => void
 }
 
@@ -68,16 +72,21 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         return sketchbook.shelf(shelf, sessionOf(request))
     }
 
-    /*  determine the reference of an API request, with an optional page designation  */
-    const refOf = async (request: Hapi.Request, page?: string): Promise<SketchbookRef> => {
+    /*  determine the reference of an API request, with an optional page designation,
+        which may designate the attachment of the page only if permitted  */
+    const refOf = async (request: Hapi.Request, page?: string, attachment = false): Promise<SketchbookRef> => {
         const shelf = await shelfOf(request, request.params.shelf)
         const ref: SketchbookRef = { shelf, book: (request.params.book as string | undefined) ?? "" }
+        let result: SketchbookRef
         try {
-            return page !== undefined ? { ...ref, ...parsePage(page) } : ref
+            result = page !== undefined ? { ...ref, ...parsePage(page) } : ref
         }
         catch (err: unknown) {
             throw new SketchBookError("invalid", errorMessage(err))
         }
+        if (result.attachment && !attachment)
+            throw new SketchBookError("invalid", "attachment not supported by this operation")
+        return result
     }
 
     /*  provide the information the rich client needs about the service
@@ -91,7 +100,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             const host     = new URL(url).hostname
             const loopback = /^127\./.test(host) || host === "[::1]" || host === "localhost"
             return { version: sketchbook.version(), projectDir: project ?? ctx.projectDir,
-                directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl() } satisfies Info
+                directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl(), agent: ctx.agent } satisfies Info
         })
     })
 
@@ -127,6 +136,66 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 shelf: to.shelf !== undefined ? await shelfOf(request, to.shelf) : undefined,
                 book:  to.book as string | undefined
             })
+        })
+    })
+
+    /*  generate a new content of a page by the agent tool, stored as the attachment of the page
+        itself or of a new page appended to the book, reporting the target page or the failure
+        as JSON, streamed after a space every 10 seconds, so no idle timeout (like the 30 seconds
+        of a tunnel) cuts the long-running request (where a disconnect of the client cancels the
+        generation)  */
+    server.route({
+        method:  "POST",
+        path:    "/api/generate",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: api(async (request, h) => {
+            const body = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown,
+                style?: unknown, theme?: unknown, prompt?: unknown, append?: unknown, model?: unknown, effort?: unknown }
+            if (typeof body.book !== "string" || (typeof body.page !== "string" && typeof body.page !== "number")
+                || typeof body.style !== "string" || typeof body.theme !== "string"
+                || typeof body.prompt !== "string" || typeof body.append !== "boolean"
+                || (body.model !== undefined && typeof body.model !== "string")
+                || (body.effort !== undefined && typeof body.effort !== "string"))
+                throw new SketchBookError("invalid", "expected { shelf, book, page, style, theme, prompt, append, model?, effort? }")
+            if (ctx.agent === null)
+                throw new SketchBookError("conflict", "no agent tool available for the AI generation")
+            let ref: SketchbookRef = { shelf: await shelfOf(request, body.shelf), book: body.book }
+            try {
+                ref = { ...ref, ...parsePage(String(body.page)) }
+            }
+            catch (err: unknown) {
+                throw new SketchBookError("invalid", errorMessage(err))
+            }
+            if (ref.attachment)
+                throw new SketchBookError("invalid", "attachment not supported by this operation")
+            const abort = new AbortController()
+            request.raw.res.once("close", () => {
+                if (!request.raw.res.writableFinished)
+                    abort.abort()
+            })
+
+            /*  stream the response, flushing a compressor (if any) after each chunk  */
+            let compressor: { flush: () => void } | null = null
+            const stream = Object.assign(new Readable({ read: () => {} }), {
+                setCompressor: (c: { flush: () => void }) => { compressor = c }
+            })
+            const emit = (chunk: string): void => {
+                stream.push(chunk)
+                compressor?.flush()
+            }
+            emit(" ")
+            const timer = setInterval(() => { emit(" ") }, 10 * 1000)
+            sketchbook.generate(ref, { agent: ctx.agent, model: body.model, effort: body.effort, style: body.style,
+                theme: body.theme, prompt: body.prompt, append: body.append, signal: abort.signal }).then((page) =>
+                pageOf(page), (err: unknown) => {
+                log.write("warning", `service: generate: ${errorMessage(err)}`)
+                return { error: err instanceof SketchBookError ? err.message : errorMessage(err) }
+            }).then((result) => {
+                clearInterval(timer)
+                emit(JSON.stringify(result))
+                stream.push(null)
+            })
+            return h.response(stream).type("application/json")
         })
     })
 
@@ -200,16 +269,24 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             h.response(await sketchbook.read(await refOf(request), "pdf")).type(MEDIA_TYPE.pdf))
     })
 
-    /*  read the scene, a rendering, or the PDF export of a page  */
+    /*  read the scene, a rendering, or the PDF export of a page, or the attachment
+        of a page "<page>@" (of its own media type)  */
     server.route({
         method:  "GET",
         path:    "/api/{shelf}/{book}/{page}",
         handler: api(async (request, h) => {
-            const m = (request.params.page as string).match(/^(.+)\.(excalidraw|png|svg|pdf)$/)
-            if (m === null)
-                throw new SketchBookError("invalid", "expected \"<page>.{excalidraw,png,svg,pdf}\"")
-            const format = m[2] as PageFormat
-            const data   = await sketchbook.read(await refOf(request, m[1]), format)
+            const page = request.params.page as string
+            let format: PageFormat
+            let data:   Buffer
+            if (page.endsWith("@"))
+                ({ data, format } = await sketchbook.readAttachment(await refOf(request, page, true)))
+            else {
+                const m = page.match(/^(.+)\.(excalidraw|png|svg|pdf)$/)
+                if (m === null)
+                    throw new SketchBookError("invalid", "expected \"<page>.{excalidraw,png,svg,pdf}\" or \"<page>@\"")
+                format = m[2] as PageFormat
+                data   = await sketchbook.read(await refOf(request, m[1]), format)
+            }
             const result = h.response(data).type(MEDIA_TYPE[format])
 
             /*  keep an SVG opened directly from running any script in the origin of the service  */
@@ -234,7 +311,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     })
 
     /*  import an SVG or PNG file (raw, its format taken from its media type) into a page,
-        replacing its scene and its renderings  */
+        replacing its scene and its renderings, or into the attachment of a page "<page>@"
+        (whose preview then becomes the sole content of the page)  */
     server.route({
         method:  "POST",
         path:    "/api/{shelf}/{book}/{page}",
@@ -242,17 +320,17 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             maxBytes: 50 * 1024 * 1024 } },
         handler: api(async (request) => {
             const format = request.mime === MEDIA_TYPE.svg ? "svg" : "png"
-            return pageOf(await sketchbook.import(await refOf(request, request.params.page as string),
+            return pageOf(await sketchbook.import(await refOf(request, request.params.page as string, true),
                 request.payload as Buffer, format))
         })
     })
 
-    /*  delete a page  */
+    /*  delete a page, or the attachment of a page "<page>@"  */
     server.route({
         method:  "DELETE",
         path:    "/api/{shelf}/{book}/{page}",
         handler: api(async (request, h) => {
-            await sketchbook.remove(await refOf(request, request.params.page as string))
+            await sketchbook.remove(await refOf(request, request.params.page as string, true))
             return h.response().code(204)
         })
     })
@@ -281,7 +359,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     })
 
     /*  push the changes of a book to the WebSocket peers which subscribed
-        to it (by a message "{ shelf, book }") or to all books (by a message "{ all: true }")  */
+        to it (by a message "{ shelf, book }") or to all books (by a message "{ all: true }"),
+        pinging them within the idle timeout of 30 seconds of a tunnel  */
     server.route({
         method:  "POST",
         path:    "/api/events",
@@ -290,7 +369,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 websocket: {
                     only:       true,
                     initially:  true,
-                    autoping:   30 * 1000,
+                    autoping:   20 * 1000,
                     connect:    () => { ctx.peer(true) },
                     disconnect: ({ ctx: wsCtx }) => {
                         ctx.peer(false)
@@ -313,8 +392,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                     return h.response().code(204)
                 const unwatch = wsCtx.unwatch as (() => void) | undefined
                 unwatch?.()
-                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op, from, to }) => {
-                    const change: Change = { shelf, book, page, op, from, to }
+                wsCtx.unwatch = sketchbook.watch(ref, ({ shelf, book, page, op, from, to, attachment }) => {
+                    const change: Change = { shelf, book, page, op, from, to, attachment }
                     if (ws.readyState === ws.OPEN)
                         ws.send(JSON.stringify(change))
                 })

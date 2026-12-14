@@ -14,7 +14,7 @@ import { z }                             from "zod"
 import { DEFAULT_SHELF }                 from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { parseSketchbookUri,
-    formatSketchbookUri }                from "./sketchbook-api-url.js"
+    formatSketchbookUri, noAttachment }  from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import { MEDIA_TYPE }                    from "./sketchbook-service-rest.js"
 import { clientUrl }                     from "./sketchbook-service-session.js"
@@ -49,9 +49,12 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
 
     /*  resolve a sketchbook URI (default: the singleton book of the shelf "temp") into its
         canonical form and its reference, where a shelf keyword is resolved relative to the
-        session and its project directory  */
-    const resolve = async (uri: string | undefined): Promise<{ uri: string, ref: SketchbookRef }> => {
+        session and its project directory, and the attachment of a page only is permitted
+        for the tools supporting it  */
+    const resolve = async (uri: string | undefined, tool: string, attachment = false): Promise<{ uri: string, ref: SketchbookRef }> => {
         const ref = parseSketchbookUri(uri ?? "", DEFAULT_SHELF)
+        if (!attachment)
+            noAttachment(ref, tool)
         return { uri: formatSketchbookUri(ref), ref: { ...ref, shelf: await sketchbook.shelf(ref.shelf, { session, project }) } }
     }
 
@@ -78,7 +81,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     }, async (args) => {
         try {
-            const { uri, ref } = await resolve(args.uri)
+            const { uri, ref } = await resolve(args.uri, "sketchbook_open")
             const book   = await sketchbook.open(ref)
             const target = { ...ref, page: undefined, alias: undefined }
             const ticket = client.ticket()
@@ -117,7 +120,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     }, async (args) => {
         try {
-            const { ref } = await resolve(args.uri)
+            const { ref } = await resolve(args.uri, "sketchbook_read")
 
             /*  read a single page as its rendering and its optional scene  */
             const page = async (target: SketchbookRef) => [
@@ -149,12 +152,13 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     server.registerTool("sketchbook_export", {
         title:       "SketchBook Export",
         description: "Export a page of a sketchbook as PNG, SVG, or PDF, or, without a page, all pages " +
-            "of the sketchbook as one PDF. With \"output\", write the export into this local file and " +
+            "of the sketchbook as one PDF, or, with \"@\" after the page, the attachment of the page " +
+            "(in its own format, PNG or SVG). With \"output\", write the export into this local file and " +
             "return the canonical sketchbook URI and the absolute path of the file, else return the export " +
             "as an embedded resource (SVG as text, PNG and PDF as Base64 blob).",
         inputSchema: {
-            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
-                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", " +
+            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>][#<page>[@]|#<alias>[@]]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>[@]\", " +
                 "where a page is required for PNG and SVG"),
             format: z.enum([ "png", "svg", "pdf" ]).optional().describe("export format (default: \"pdf\")"),
             output: z.string().optional().describe("path of the local file to write the export into, " +
@@ -164,11 +168,15 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         try {
             if (args.output !== undefined)
                 throw new Error("exporting into a local file requires the stdio bridge \"sketchbook mcp\"")
-            const { uri, ref } = await resolve(args.uri)
-            const format = args.format ?? "pdf"
+            const { uri, ref } = await resolve(args.uri, "sketchbook_export", true)
+            let format = args.format ?? "pdf"
             if (ref.page === undefined && ref.alias === undefined && format !== "pdf")
                 throw new Error(`export format "${format}" requires a page in the URI`)
-            const data     = await sketchbook.read(ref, format)
+            let data: Buffer
+            if (ref.attachment)
+                ({ data, format } = await sketchbook.readAttachment(ref))
+            else
+                data = await sketchbook.read(ref, format)
             const resource = format === "svg" ?
                 { uri, mimeType: MEDIA_TYPE[format], text: data.toString("utf8") } :
                 { uri, mimeType: MEDIA_TYPE[format], blob: data.toString("base64") }
@@ -184,12 +192,14 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
     server.registerTool("sketchbook_import", {
         title:       "SketchBook Import",
         description: "Import an SVG or PNG image into a page of a sketchbook, replacing its content " +
-            "(an SVG converted into native Excalidraw shapes), where the image is either read from " +
-            "the local file \"input\", or given as \"data\" (SVG as text, PNG as Base64) plus \"format\". " +
-            "The replacement is irreversible, so use it only on an explicit request.",
+            "(an SVG converted into native Excalidraw shapes), or, with \"@\" after the page, into the " +
+            "attachment of the page (whose preview then becomes the sole content of the page), where " +
+            "the image is either read from the local file \"input\", or given as \"data\" (SVG as text, " +
+            "PNG as Base64) plus \"format\". The replacement is irreversible, so use it only on an " +
+            "explicit request.",
         inputSchema: {
-            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>]#<page>|#<alias>\", " +
-                "or a short form \"<book>#<page>\", \"<shelf>/<book>#<page>\", or \"#<page>\", " +
+            uri: z.string().describe("sketchbook URI \"sk:[//<shelf>][/<book>]#<page>[@]|#<alias>[@]\", " +
+                "or a short form \"<book>#<page>[@]\", \"<shelf>/<book>#<page>[@]\", or \"#<page>[@]\", " +
                 "where the page is required and its content is replaced"),
             input: z.string().optional().describe("path of the local SVG or PNG file to import " +
                 "(\"*.svg\" or \"*.png\"), relative to the working directory of the agent tool"),
@@ -203,7 +213,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
                 throw new Error("importing from a local file requires the stdio bridge \"sketchbook mcp\"")
             if (args.data === undefined || args.format === undefined)
                 throw new Error("import requires either \"input\", or \"data\" plus \"format\"")
-            const { uri, ref } = await resolve(args.uri)
+            const { uri, ref } = await resolve(args.uri, "sketchbook_import", true)
             if (ref.page === undefined && ref.alias === undefined)
                 throw new Error("import requires a page in the URI")
             const data = Buffer.from(args.data, args.format === "svg" ? "utf8" : "base64")
@@ -227,7 +237,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
         }
     }, async (args) => {
         try {
-            const { uri, ref } = await resolve(args.uri)
+            const { uri, ref } = await resolve(args.uri, "sketchbook_remove")
             await sketchbook.remove(ref)
             return { content: [ { type: "text" as const, text: `removed: ${uri}` } ] }
         }

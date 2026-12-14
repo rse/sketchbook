@@ -10,7 +10,8 @@ import type { Command }                                 from "commander"
 import { SketchbookCmdService, serviceUrl,
     addrOption, portOption }                            from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
-import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
+import { parseSketchbookUri, formatSketchbookUri,
+    noAttachment }                                      from "./sketchbook-api-url.js"
 import { sessionId }                                    from "./sketchbook-service-session.js"
 import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
 import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
@@ -48,7 +49,7 @@ export class SketchbookCmdRemove {
     static async remove (uri: string, opts: RemoveOptions): Promise<string> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
-        const ref     = parseSketchbookUri(uri, project !== null ? "project" : "user")
+        const ref     = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "remove")
         const page    = ref.page !== undefined ? String(ref.page) : ref.alias
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })

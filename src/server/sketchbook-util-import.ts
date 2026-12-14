@@ -5,11 +5,12 @@
 */
 
 import * as crypto                   from "node:crypto"
-import { DOMParser }                 from "@xmldom/xmldom"
+import { DOMParser, XMLSerializer }  from "@xmldom/xmldom"
 import type { Element }              from "@xmldom/xmldom"
 import svgpath                       from "svgpath"
 import { Resvg }                     from "@resvg/resvg-js"
 
+import { ATTACHMENT_TAG }            from "../common/sketchbook-common.js"
 import { SketchBookError }           from "./sketchbook-api-store.js"
 
 /*  the formats of an import  */
@@ -354,12 +355,8 @@ const imageElement = (dataURL: string, files: Record<string, FileData>,
     return { ...element("image", x, y, width, height, opacity), fileId: id, status: "saved", scale, crop: null }
 }
 
-/*  convert an SVG into the elements and files of an Excalidraw scene, by walking its document
-    with the accumulated transformation and style, converting all shapes into polylines
-    (closed and filled ones for filled shapes, where the contours at an odd nesting depth of a
-    shape are its holes, filled with the page background) and all embedded images (data URLs)
-    into images  */
-const svgToElements = (text: string): { elements: Elem[], files: Record<string, FileData> } => {
+/*  parse an SVG into its root element (rejecting a malformed one, or one without root "svg")  */
+const svgRoot = (text: string): Element => {
     let root: Element | null
     try {
         root = new DOMParser({ onError: (level, msg) => {
@@ -372,6 +369,16 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     }
     if (root?.localName !== "svg")
         throw new SketchBookError("invalid", "invalid SVG: no root element \"svg\"")
+    return root
+}
+
+/*  convert an SVG into the elements and files of an Excalidraw scene, by walking its document
+    with the accumulated transformation and style, converting all shapes into polylines
+    (closed and filled ones for filled shapes, where the contours at an odd nesting depth of a
+    shape are its holes, filled with the page background) and all embedded images (data URLs)
+    into images  */
+const svgToElements = (text: string): { elements: Elem[], files: Record<string, FileData> } => {
+    const root = svgRoot(text)
 
     /*  index the elements by their id, for their references by "use"  */
     const ids = new Map<string, Element>()
@@ -480,9 +487,32 @@ const pngToElements = (data: Buffer): { elements: Elem[], files: Record<string, 
     return { elements: [ image ], files }
 }
 
+/*  inline an SVG image (given as Base64 data URL) as a nested SVG element of a size, as the
+    renderers of the PNG and the PDF render no text (resp. nothing) of an SVG image otherwise
+    (null for any other image, or an SVG not parseable)  */
+const inlineSvg = (dataURL: string, width: number, height: number): string | null => {
+    const m = dataURL.match(/^data:image\/svg\+xml;base64,(.*)$/s)
+    if (m === null)
+        return null
+    try {
+        const root = svgRoot(Buffer.from(m[1], "base64").toString("utf8"))
+        if (!root.hasAttribute("viewBox") && root.hasAttribute("width") && root.hasAttribute("height"))
+            root.setAttribute("viewBox", `0 0 ${num(root.getAttribute("width"), width)} ${num(root.getAttribute("height"), height)}`)
+        root.setAttribute("width",  String(width))
+        root.setAttribute("height", String(height))
+        root.setAttribute("preserveAspectRatio", "none")
+        return new XMLSerializer().serializeToString(root)
+    }
+    catch (_err: unknown) {
+        return null
+    }
+}
+
 /*  render the elements of a scene (as created here) into an SVG, on the page background with
-    the padding of the renderings of Excalidraw  */
+    the padding of the renderings of Excalidraw (skipping the frames, which Excalidraw does
+    not render into its renderings either)  */
 const renderSvg = (elements: Elem[], files: Record<string, FileData>): string => {
+    elements = elements.filter((el) => el.type !== "frame")
     const boxes = elements.map((el) => {
         if (el.type !== "line")
             return [ el.x, el.y, el.x + el.width, el.y + el.height ]
@@ -501,8 +531,12 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): string =>
             const [ sx, sy ] = el.scale as Point
             const tx = round(el.x + (sx < 0 ? el.width : 0))
             const ty = round(el.y + (sy < 0 ? el.height : 0))
+            const dataURL = files[el.fileId as string].dataURL
+            const inline  = inlineSvg(dataURL, el.width, el.height)
+            if (inline !== null)
+                return `<g transform="translate(${tx} ${ty}) scale(${sx} ${sy})"${opacity}>${inline}</g>`
             return `<image transform="translate(${tx} ${ty}) scale(${sx} ${sy})" width="${el.width}" height="${el.height}"` +
-                ` preserveAspectRatio="none" href="${files[el.fileId as string].dataURL}"${opacity}/>`
+                ` preserveAspectRatio="none" href="${dataURL}"${opacity}/>`
         }
         const points = el.points as Point[]
         const closed = points.length > 2 && points[0][0] === points[points.length - 1][0]
@@ -516,16 +550,54 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): string =>
         `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${BACKGROUND}"/>${body.join("")}</svg>\n`
 }
 
-/*  import an SVG or PNG file into a page: convert it into the scene of the page (the Excalidraw
-    JSON text) and render the scene into the renderings of the page (PNG and SVG), as only
-    the rich client can render scenes with Excalidraw itself  */
-export const importPage = (data: Buffer, format: ImportFormat): { excalidraw: string, png: Buffer, svg: string } => {
-    const { elements, files } = format === "png" ? pngToElements(data) : svgToElements(data.toString("utf8"))
+/*  convert the elements and files of a scene into the scene of a page (the Excalidraw JSON text)
+    and render the scene into the renderings of the page (PNG and SVG), as only the rich client
+    can render scenes with Excalidraw itself, where only embedded images with text need fonts  */
+const scenePage = (elements: Elem[], files: Record<string, FileData>,
+    fonts = false): { excalidraw: string, png: Buffer, svg: string } => {
     for (const [ i, el ] of elements.entries())
         el.index = indexOf(i)
     const excalidraw = `${JSON.stringify({ type: "excalidraw", version: 2, source: "https://sketchbook.tools",
         elements, appState: {}, files }, null, 4)}\n`
     const svg = renderSvg(elements, files)
-    const png = new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng()
+    const png = new Resvg(svg, { font: { loadSystemFonts: fonts } }).render().asPng()
     return { excalidraw, png, svg }
+}
+
+/*  import an SVG or PNG file into a page: convert it into the scene of the page and render it  */
+export const importPage = (data: Buffer, format: ImportFormat): { excalidraw: string, png: Buffer, svg: string } => {
+    const { elements, files } = format === "png" ? pngToElements(data) : svgToElements(data.toString("utf8"))
+    return scenePage(elements, files)
+}
+
+/*  the size of an SVG attachment without any size information  */
+const ATTACHMENT_SIZE: Point = [ 1024, 768 ]
+
+/*  make the preview of an SVG or PNG attachment the sole content of a page: the attachment as a
+    locked image element (at its natural size, so it can be drawn over) inside a frame named
+    "Attachment", both tagged as the preview, and render the scene into the renderings of the page  */
+export const attachmentPage = (data: Buffer, format: ImportFormat): { excalidraw: string, png: Buffer, svg: string } => {
+    let size = ATTACHMENT_SIZE
+    if (format === "png") {
+        if (data.length < 24 || !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
+            throw new SketchBookError("invalid", "invalid PNG")
+        size = [ data.readUInt32BE(16), data.readUInt32BE(20) ]
+    }
+    else {
+        const root = svgRoot(data.toString("utf8"))
+        const vb   = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+        const len  = (text: string | null, def: number): number =>
+            /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
+        const w    = len(root.getAttribute("width"),  vb[2] ?? 0)
+        const h    = len(root.getAttribute("height"), vb[3] ?? 0)
+        if (w > 0 && h > 0)
+            size = [ w, h ]
+    }
+    const files: Record<string, FileData> = {}
+    const dataURL = `data:${format === "png" ? "image/png" : "image/svg+xml"};base64,${data.toString("base64")}`
+    const frame: Elem = { ...element("frame", 0, 0, size[0], size[1], 1), strokeColor: "#bbbbbb", strokeWidth: 2,
+        name: "Attachment", customData: ATTACHMENT_TAG }
+    const image: Elem = { ...imageElement(dataURL, files, 0, 0, size[0], size[1], [ 1, 1 ], 1),
+        frameId: frame.id, locked: true, customData: ATTACHMENT_TAG }
+    return scenePage([ image, frame ], files, format === "svg")
 }

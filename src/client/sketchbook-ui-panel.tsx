@@ -16,7 +16,8 @@ import type { AppState, BinaryFiles,
 import type { ExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 import QRCode                                    from "qrcode"
 
-import { EMPTY_SCENE, BLANK_SVG, clientHash }    from "../common/sketchbook-common"
+import { EMPTY_SCENE, BLANK_SVG, clientHash,
+    STYLES, DEFAULT_THEME, ATTACHMENT_TAG }      from "../common/sketchbook-common"
 import type { Page, Info, Change }               from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl,
     readClip, writeClip, watchClip }             from "./sketchbook-api"
@@ -26,7 +27,7 @@ import type { Theme }                            from "./sketchbook-util-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
 import { Editor, blankPng, renderPng,
     renderSvg }                                  from "./sketchbook-ui-editor"
-import type { ExportFormat }                     from "./sketchbook-ui-editor"
+import type { ExportFormat, AiSettings }         from "./sketchbook-ui-editor"
 import { tileKey, cachedTile, cacheTile,
     samePng }                                    from "./sketchbook-util-cache"
 
@@ -146,6 +147,31 @@ const download = (blob: Blob, name: string): void => {
     window.setTimeout(() => { URL.revokeObjectURL(url) }, 60 * 1000)
 }
 
+/*  the settings of the AI generation of a book, remembered in the browser (per book)  */
+const aiKey = (route: Route): string => `sketchbook-ai:${route.shelf}/${route.book}`
+const readAiSettings = (route: Route): AiSettings => {
+    const settings: AiSettings = { style: STYLES[0].id, theme: DEFAULT_THEME, models: {}, effort: "auto", prompt: "" }
+    try {
+        const stored = JSON.parse(window.localStorage.getItem(aiKey(route)) ?? "{}") as Partial<AiSettings>
+        return { ...settings, ...stored }
+    }
+    catch {
+        return settings
+    }
+}
+const writeAiSettings = (route: Route, settings: AiSettings): void => {
+    try {
+        window.localStorage.setItem(aiKey(route), JSON.stringify(settings))
+    }
+    catch {
+        /*  ignore a browser denying the storage  */
+    }
+}
+
+/*  the tag of the elements of the preview of an attachment  */
+const isAttachment = (el: ExcalidrawElement): boolean =>
+    (el.customData as { sketchbook?: unknown } | undefined)?.sketchbook === ATTACHMENT_TAG.sketchbook
+
 /*  determine the new position of a page at "cur" after a move of the page at "from" to "to"  */
 const shiftedPage = (cur: number, from: number, to: number): number =>
     cur === from ? to : from < cur && to >= cur ? cur - 1 : from > cur && to <= cur ? cur + 1 : cur
@@ -169,6 +195,11 @@ export const Panel = (): ReactElement => {
     const [ incoming, setIncoming ] = useState<File | null>(null)
     const [ gone,     setGone     ] = useState(false)
     const [ clip,     setClip     ] = useState<BookRef | null>(readClip)
+    const [ attached, setAttached ] = useState<Blob | null>(null)
+    const [ pending,  setPending  ] = useState<File | null>(null)
+    const [ stamp,    setStamp    ] = useState(0)
+    const [ running,  setRunning  ] = useState(false)
+    const [ aiConfig, setAiConfig ] = useState<AiSettings>(() => readAiSettings(route))
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -176,8 +207,9 @@ export const Panel = (): ReactElement => {
         by this client (which it already followed itself), the queues of the change events and
         of the saves, the time of the last start and the timer of a local preview, whether
         it is rendering or, after that, has to be rendered again, whether the book is removed,
-        the renderings shown in the tiles (unless a local preview), and whether they were
-        refreshed from the service already (superseding the cached ones)  */
+        the renderings shown in the tiles (unless a local preview), whether they were
+        refreshed from the service already (superseding the cached ones), and the abort
+        of a running AI generation  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -195,6 +227,7 @@ export const Panel = (): ReactElement => {
     const removed    = useRef(false)
     const shownPngs  = useRef(new Map<number, Blob>())
     const refreshed  = useRef(false)
+    const generation = useRef<AbortController | null>(null)
 
     /*  run an action, reporting its failure  */
     const run = (action: () => Promise<void>): void => {
@@ -534,6 +567,103 @@ export const Panel = (): ReactElement => {
         download(await api.pdf(), `${route.book}.pdf`)
     }
 
+    /*  offer the attachment of the current page as a download, named after the book and the page  */
+    const downloadAttachment = (): void => {
+        const page = pagesRef.current.find((p) => p.page === currentRef.current)
+        if (attached === null || page === undefined)
+            return
+        download(attached, `${route.book}-${page.page}${page.alias !== undefined ? `-${page.alias}` : ""}@.` +
+            (attached.type.startsWith("image/svg") ? "svg" : "png"))
+    }
+
+    /*  store an SVG or PNG file as the attachment of the current page (saved first), whose
+        preview then replaces its content, and show the page with its preview  */
+    const attachPage = async (file: File): Promise<void> => {
+        setPending(null)
+        await save()
+        const page = currentRef.current
+        const type = /\.svg$/i.test(file.name) ? "image/svg+xml" : /\.png$/i.test(file.name) ? "image/png" : file.type
+        await api.attach(page, new Blob([ file ], { type }))
+        show(page, await api.scene(page))
+        setAttached(await api.attachment(page))
+    }
+
+    /*  attach a file to the current page, after its confirmation unless the page is empty  */
+    const requestAttach = (file: File): void => {
+        if ((excalidraw.current?.getSceneElements().length ?? 0) > 0)
+            setPending(file)
+        else
+            run(() => attachPage(file))
+    }
+
+    /*  remove the attachment of the current page (saved first) and its preview from the canvas
+        (as an undoable change, which the autosave then picks up), keeping all other elements,
+        also those drawn into the frame of the preview  */
+    const detachPage = async (): Promise<void> => {
+        await save()
+        await api.detach(currentRef.current)
+        setAttached(null)
+        const editor = excalidraw.current
+        if (editor === null)
+            return
+        const elements = editor.getSceneElementsIncludingDeleted()
+        const frames   = new Set(elements.filter((el) => el.type === "frame" && isAttachment(el)).map((el) => el.id))
+        editor.updateScene({
+            elements: elements.map((el) => isAttachment(el) ? newElementWith(el, { isDeleted: true }) :
+                el.frameId !== null && frames.has(el.frameId) ? newElementWith(el, { frameId: null }) : el),
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY
+        })
+    }
+
+    /*  generate a new content of the current page (saved first) by the AI agent of the service,
+        into the page itself or a new page appended to the book, and show this page, where the
+        generated content supersedes a local edit of the page made meanwhile, and a cancellation
+        is no failure  */
+    const generate = async (append: boolean): Promise<void> => {
+        await save()
+        const controller = new AbortController()
+        generation.current = controller
+        setRunning(true)
+        try {
+            const model  = aiConfig.models[info?.agent ?? ""]?.trim() ?? ""
+            const { page } = await api.generate(currentRef.current, {
+                style:  aiConfig.style,
+                theme:  aiConfig.theme,
+                prompt: aiConfig.prompt,
+                append,
+                ...(model !== "" ? { model } : {}),
+                ...(aiConfig.effort !== "auto" ? { effort: aiConfig.effort } : {})
+            }, controller.signal)
+            if (append)
+                await refreshTiles(await refreshPages())
+            else {
+                if (page === currentRef.current) {
+                    dirty.current = false
+                    if (timer.current !== null) {
+                        window.clearTimeout(timer.current)
+                        timer.current = null
+                    }
+                }
+                await refreshTiles(pagesRef.current.filter((p) => p.page === page))
+            }
+            show(page, await api.scene(page))
+        }
+        catch (err: unknown) {
+            if (!controller.signal.aborted)
+                throw err
+        }
+        finally {
+            generation.current = null
+            setRunning(false)
+        }
+    }
+
+    /*  change the settings of the AI generation, remembering them for the book  */
+    const configureAi = (settings: AiSettings): void => {
+        setAiConfig(settings)
+        writeAiSettings(route, settings)
+    }
+
     /*  switch between the light and the dark theme (of both the sidebar and the editor)  */
     const toggleTheme = (): void => {
         const next = theme === "dark" ? "light" : "dark"
@@ -556,6 +686,8 @@ export const Panel = (): ReactElement => {
             vanish()
         if (removed.current)
             return
+        if (change === null || change.op !== "update" || (change.attachment === true && change.page === currentRef.current))
+            setStamp((old) => old + 1)
         const list = await refreshPages()
         if (change?.op !== "rename")
             await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
@@ -628,6 +760,21 @@ export const Panel = (): ReactElement => {
             window.removeEventListener("hashchange", onRoute)
         }
     }, [])
+
+    /*  load the attachment of the current page, anew on every change of it or of the pages  */
+    useEffect(() => {
+        if (current === 0)
+            return
+        let valid = true
+        api.attachment(current).then((blob) => {
+            if (valid)
+                setAttached(blob)
+        }).catch(() => {
+            if (valid)
+                setAttached(null)
+        })
+        return () => { valid = false }
+    }, [ current, stamp ])
 
     /*  show the QR-Codes of the book  */
     const showQrs = async (): Promise<void> => {
@@ -706,11 +853,21 @@ export const Panel = (): ReactElement => {
                 }}
                 onToggleTheme={toggleTheme}
                 onClear={() => { setClearing(true) }}
+                attachment={attached}
+                agent={info?.agent ?? null}
+                generating={running}
+                aiSettings={aiConfig}
+                onAiSettings={configureAi}
+                onDownloadAttachment={downloadAttachment}
+                onUploadAttachment={requestAttach}
+                onRemoveAttachment={() => { run(detachPage) }}
+                onGenerate={({ append }) => { run(() => generate(append)) }}
+                onCancelGenerate={() => { generation.current?.abort() }}
             />
             {qrs !== null && <QrOverlay qrs={qrs} onClose={() => { setQrs(null) }} />}
 
             {/*  the confirmations of the removal of a page, of the clearing of the canvas,
-                and of the import into a non-empty page  */}
+                and of the import and the attachment into a non-empty page  */}
             {removal !== null && (
                 <ConfirmDialog
                     theme={theme}
@@ -742,6 +899,17 @@ export const Panel = (): ReactElement => {
                 >
                     This will replace the whole content of page {current} with
                     the image &quot;{incoming.name}&quot;. Are you sure?
+                </ConfirmDialog>
+            )}
+            {pending !== null && (
+                <ConfirmDialog
+                    theme={theme}
+                    title="Attach image"
+                    onCancel={() => { setPending(null) }}
+                    onConfirm={() => { run(() => attachPage(pending)) }}
+                >
+                    This will replace the whole content of page {current} with
+                    the preview of the attachment &quot;{pending.name}&quot;. Are you sure?
                 </ConfirmDialog>
             )}
 

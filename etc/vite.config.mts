@@ -67,7 +67,7 @@ let fontUris = 0
 
 /*  bundle the rich client with relative URLs only (so it works under any path prefix) into a
     flat directory, self-host the Excalidraw fonts in it (instead of loading them from the CDN),
-    and patch Excalidraw (see above)  */
+    copy the style examples into it, and patch Excalidraw (see above)  */
 export default defineConfig({
     root,
     base:     "./",
@@ -121,6 +121,17 @@ export default defineConfig({
                     for (const file of fs.readdirSync(path.join(fonts, family)))
                         fs.copyFileSync(path.join(fonts, family, file), path.join(outDir, file))
                 }
+            }
+        },
+        {
+            name:  "style-examples",
+            apply: "build",
+            closeBundle () {
+                /*  copy the example images of the styles of the AI generation flat next to the
+                    client, where the rich client shows them and the service passes them to the agent  */
+                for (const file of fs.readdirSync(root))
+                    if (/^sketchbook-style-[\w-]+\.svg$/.test(file))
+                        fs.copyFileSync(path.join(root, file), path.join(outDir, file))
             }
         }
     ],

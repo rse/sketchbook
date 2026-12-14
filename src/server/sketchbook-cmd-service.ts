@@ -33,6 +33,8 @@ import { ServiceAuth }                   from "./sketchbook-service-auth.js"
 import { sessionResolver }               from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
+import { AGENT_TOOLS, agentAvailable }   from "./sketchbook-util-agent.js"
+import type { AgentTool }                from "./sketchbook-util-agent.js"
 import { parseInteger, collect, tokenOption, tunnelHeaderOption,
     tunnelTokenOption, tunnelHeaders,
     writeStdout }                        from "./sketchbook-util-cli.js"
@@ -49,7 +51,8 @@ export const SERVICE_PORT = 41234
     the pipenet tunnel (enabled, server, optional requested name, and headers and token of its registration),
     the optional token required on "/mcp" and "/api", the optional TLS certificate/key files,
     the Let's Encrypt certificate (enabled and optional additional DNS names),
-    and the optional directories of the shelves "temp", "user", and "project"  */
+    the optional directories of the shelves "temp", "user", and "project",
+    and the agent tool of the AI generation  */
 export interface ServiceOptions {
     addr:               string
     port:               number
@@ -67,6 +70,7 @@ export interface ServiceOptions {
     tempDir?:           string
     userDir?:           string
     projectDir?:        string
+    agent:              AgentTool
 }
 
 /*  the options of a local service to reach or start on the fly  */
@@ -196,6 +200,8 @@ const serviceOptions = (command: Command): Command => command
     .option("--temp-dir <dir>", "base directory of the shelves \"T-<session>\", removed on stop (default: unique temporary directory)")
     .option("--user-dir <dir>", "directory of the shelf \"user\" (default: \"$HOME/.sketchbook/\")")
     .option("--project-dir <dir>", "directory of the shelf \"project\" for all sessions (default: \"<git-root>/.sketchbook/\" per session)")
+    .addOption(new Option("--agent <tool>", "agent tool of the AI generation of the rich client (enabled if found in \"$PATH\")")
+        .choices(AGENT_TOOLS).default("claude"))
 
 /*  the service command of SketchBook  */
 export class SketchbookCmdService {
@@ -274,6 +280,10 @@ export class SketchbookCmdService {
         const userDir    = path.resolve(opts.userDir ?? path.join(os.homedir(), ".sketchbook"))
         const projectDir = opts.projectDir !== undefined ? path.resolve(opts.projectDir) : projectDirOf(process.cwd())
         const sketchbook = new SketchBook({ temp: tempDir, user: userDir, project: projectDir })
+
+        /*  determine the agent tool of the AI generation, available only if found in the "$PATH"  */
+        const agent = await agentAvailable(opts.agent) ? opts.agent : null
+        log.write("info", `service: agent: ${agent !== null ? `"${agent}" available` : `"${opts.agent}" not found (AI generation disabled)`}`)
 
         /*  create the HTTP server  */
         const server = Hapi.server({ address: opts.addr, port: opts.port, tls })
@@ -370,7 +380,7 @@ export class SketchbookCmdService {
 
         /*  serve the REST endpoints "/api" and "/api/events" (where the WebSocket
             peers count as activity until they disconnect)  */
-        registerRest(server, { sketchbook, projectDir, sessionOf, directUrl, tunnelUrl,
+        registerRest(server, { sketchbook, projectDir, sessionOf, directUrl, tunnelUrl, agent,
             peer: (connected) => {
                 peers += connected ? 1 : -1
                 lastActivity = Date.now()
@@ -552,7 +562,8 @@ export class SketchbookCmdService {
             [ "--tls-key",     opts.tlsKey     ],
             [ "--temp-dir",    opts.tempDir    ],
             [ "--user-dir",    opts.userDir    ],
-            [ "--project-dir", opts.projectDir ]
+            [ "--project-dir", opts.projectDir ],
+            [ "--agent",       opts.agent      ]
         ] as const)
             if (value !== undefined)
                 args.push(option, value)

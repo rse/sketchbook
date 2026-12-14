@@ -38,9 +38,10 @@ export class SketchbookCmdImport {
     /*  register the CLI command "import"  */
     static register (command: Command): void {
         command
-            .argument("<uri>", "sketchbook URI \"sk:[//<shelf>][/<book>]#<page>|#<alias>\", " +
-                "or a short form \"<book>#<page>\", \"<shelf>/<book>#<page>\", or \"#<page>\", " +
-                "where the page is required and its content is replaced")
+            .argument("<uri>", "sketchbook URI \"sk:[//<shelf>][/<book>]#<page>[@]|#<alias>[@]\", " +
+                "or a short form \"<book>#<page>[@]\", \"<shelf>/<book>#<page>[@]\", or \"#<page>[@]\", " +
+                "where the page is required and its content is replaced, " +
+                "and \"@\" imports the attachment of the page (whose preview then becomes its content)")
             .argument("<file>", "SVG or PNG file to import (\"*.svg\" or \"*.png\")")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
@@ -53,9 +54,9 @@ export class SketchbookCmdImport {
             })
     }
 
-    /*  import an SVG or PNG file into a page, replacing its content, through the API of the
-        service (resolving the shelf keywords like the open command), returning the canonical
-        URI of the page and the format of the file  */
+    /*  import an SVG or PNG file into a page, replacing its content, or into the attachment
+        of a page, through the API of the service (resolving the shelf keywords like the open
+        command), returning the canonical URI of the page and the format of the file  */
     static async import (uri: string, file: string, opts: ImportOptions): Promise<{ canonical: string, format: ImportFormat }> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
@@ -76,7 +77,7 @@ export class SketchbookCmdImport {
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
-        const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}/${page}`, base),
+        const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}/${page}${ref.attachment ? "@" : ""}`, base),
             { method: "POST", headers, body: data, signal: AbortSignal.timeout(120 * 1000) })
         if (!response.ok) {
             const result = await response.json().catch(() => null) as { error?: string } | null

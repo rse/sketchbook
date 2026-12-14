@@ -12,7 +12,8 @@ import { SketchbookCmdService, serviceUrl,
     addrOption, portOption }                            from "./sketchbook-cmd-service.js"
 import { SketchbookCmdVersion }                         from "./sketchbook-cmd-version.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
-import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
+import { parseSketchbookUri, formatSketchbookUri,
+    noAttachment }                                      from "./sketchbook-api-url.js"
 import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
 import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
 import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
@@ -62,7 +63,7 @@ export class SketchbookCmdOpen {
         report: (uri: string, link: string, tunnel: string | null) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
-        const ref     = parseSketchbookUri(uri ?? "", project !== null ? "project" : "user")
+        const ref     = noAttachment(parseSketchbookUri(uri ?? "", project !== null ? "project" : "user"), "open")
         if (local)
             await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
         const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")

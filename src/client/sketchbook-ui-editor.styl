@@ -94,10 +94,17 @@ excalidraw-dark-theme()
     .help-icon:not(:hover)
         background-color:              var(--island-bg-color)
 
+/*  the button clearing the canvas in the footer of Excalidraw, sized and spaced like its
+    undo/redo buttons to the left of it  */
+.excalidraw .footer-center .clear-canvas
+    --button-width:                    var(--lg-button-size)
+    --button-height:                   var(--lg-button-size)
+    margin-inline-start:               0.6em
+
 /*  the hidden main menu trigger of Excalidraw (keeping its place, so the properties panel
-    stays below it), and the export menu toggle and the button clearing the canvas above it,
-    side by side like the toggles at the top right, in a container in the markup of
-    Excalidraw, undoing its full-size layout, above the UI layer of Excalidraw  */
+    stays below it), and the export menu toggle and the other buttons above it, side by side
+    like the toggles at the top right, in a container in the markup of Excalidraw, undoing its
+    full-size layout, above the UI layer of Excalidraw  */
 .excalidraw .main-menu-trigger
     visibility:                        hidden
 .excalidraw.canvas-actions
@@ -120,6 +127,291 @@ excalidraw-dark-theme()
         .dropdown-menu
             left:                      0
             width:                     max-content
+
+    /*  the attachment and AI popups below their buttons, rendered as speech bubbles (an island
+        with an arrow pointing up at its button), where the attachment button marks an existing
+        attachment and the AI button a running generation (with the spinner around it, while
+        its popup with the spinner is closed)  */
+    .popup
+        position:                      relative
+        .dropdown-menu-button.attached
+            color:                     var(--c-accent)
+        .dropdown-menu-button.generating
+            position:                  relative
+            color:                     var(--c-signal)
+        .dropdown-menu-button.generating:not(.active)::after
+            content:                   ""
+            position:                  absolute
+            inset:                     2px
+            border:                    2px solid transparent
+            border-top-color:          var(--c-accent)
+            border-radius:             50%
+            pointer-events:            none
+            animation:                 sketchbook-spin 0.8s linear infinite
+    .bubble
+        position:                      absolute
+        top:                           calc(100% + 0.75rem)
+        left:                          0
+        box-sizing:                    border-box
+        padding:                       0.75rem
+        border-radius:                 0.5rem
+        background:                    var(--island-bg-color)
+        box-shadow:                    var(--shadow-island)
+        color:                         var(--c-text)
+        font-family:                   var(--c-font)
+        font-size:                     0.875rem
+        &::before
+            content:                   ""
+            position:                  absolute
+            top:                       -0.5rem
+            left:                      0.75rem
+            border-left:               0.5rem solid transparent
+            border-right:              0.5rem solid transparent
+            border-bottom:             0.5rem solid var(--island-bg-color)
+        .title
+            margin-bottom:             0.375rem
+            color:                     var(--c-accent)
+            font-weight:               600
+        button
+            padding:                   0.375rem 0.75rem
+            border:                    1px solid var(--c-button-border)
+            border-radius:             0.375rem
+            background:                var(--island-bg-color)
+            color:                     var(--c-text)
+            font-family:               inherit
+            font-size:                 inherit
+            cursor:                    pointer
+            &:hover:not(:disabled)
+                border-color:          var(--c-accent)
+                background:            var(--c-select)
+                color:                 var(--c-select-text)
+            &:disabled
+                opacity:               0.4
+                cursor:                default
+        input, textarea
+            box-sizing:                border-box
+            width:                     100%
+            padding:                   0.375rem
+            border:                    1px solid var(--c-box-border)
+            border-radius:             0.375rem
+            background:                var(--c-island)
+            color:                     var(--c-text)
+            font-family:               monospace
+            font-size:                 0.8125rem
+            &:focus
+                border-color:          var(--c-accent)
+                outline:               1px solid var(--c-accent)
+                background:            var(--c-focus)
+                color:                 var(--c-select-text)
+        textarea
+            font-family:               inherit
+            font-size:                 inherit
+            resize:                    vertical
+        .actions
+            display:                   flex
+            justify-content:           space-between
+            align-items:               center
+            gap:                       0.5rem
+            margin-top:                0.75rem
+            button
+                display:               inline-flex
+                align-items:           center
+                gap:                   0.375rem
+                svg
+                    flex:              0 0 auto
+
+    /*  the attachment popup: the preview of the attachment (192px high, twice as large as a
+        tile of the sidebar), in the colors of the tiles, and the download and upload buttons
+        (bottom left) and the remove button (bottom right)  */
+    .bubble.attachment
+        .actions
+            justify-content:           flex-start
+            button:last-child
+                margin-left:           auto
+        .preview
+            display:                   flex
+            align-items:               center
+            justify-content:           center
+            width:                     20rem
+            height:                    192px
+            border:                    1px solid var(--c-box-border)
+            border-radius:             0.375rem
+            background:                var(--c-tile)
+            img
+                max-width:             100%
+                max-height:            100%
+                filter:                var(--c-tile-filter)
+            .none
+                color:                 var(--c-text-soft)
+
+    /*  the AI popup: the settings toggle (top), the style examples (upper left), the theme
+        (upper right), the model and the effort (middle), the latter four only when expanded,
+        the prompt (center), and the generation buttons (bottom left), with the spinner and
+        cancel button (bottom right)  */
+    .bubble.ai
+        display:                       grid
+        grid-template-columns:         15rem 20rem
+        grid-template-areas:           "settings settings" "prompt prompt" "actions actions"
+        gap:                           0.5rem 0.75rem
+        &.expanded
+            grid-template-areas:       "settings settings" "style theme" "model effort" "prompt prompt" "actions actions"
+        .title
+            margin-bottom:             0.25rem
+        .settings
+            grid-area:                 settings
+            display:                   flex
+            align-items:               center
+            gap:                       0.25rem
+            padding:                   0
+            border:                    none
+            background:                transparent
+            text-align:                left
+            .title
+                margin-bottom:         0
+            .chevron
+                display:               flex
+                color:                 var(--c-accent)
+                transition:            transform 0.15s ease
+            .summary
+                margin-left:           0.5rem
+                overflow:              hidden
+                color:                 var(--c-text-soft)
+                white-space:           nowrap
+                text-overflow:         ellipsis
+            &:hover:not(:disabled)
+                border:                none
+                background:            transparent
+                color:                 var(--c-text)
+                .title, .chevron
+                    color:             var(--c-text)
+        &.expanded .settings .chevron
+            transform:                 rotate(90deg)
+        .style
+            grid-area:                 style
+        .theme
+            grid-area:                 theme
+            select
+                box-sizing:            border-box
+                width:                 100%
+                margin-bottom:         0.25rem
+                padding:               0.375rem
+                border:                1px solid var(--c-box-border)
+                border-radius:         0.375rem
+                background:            var(--c-island)
+                color:                 var(--c-text)
+                font-family:           inherit
+                font-size:             inherit
+                cursor:                pointer
+                &:focus
+                    border-color:      var(--c-accent)
+                    outline:           1px solid var(--c-accent)
+        .model
+            grid-area:                 model
+        .effort
+            grid-area:                 effort
+            .efforts
+                display:               flex
+                gap:                   0.25rem
+                button
+                    flex:              1 1 0
+                    justify-content:   center
+                    &.active
+                        border-color:  var(--c-accent)
+                        background:    var(--c-select)
+                        color:         var(--c-select-text)
+        .prompt
+            grid-area:                 prompt
+            .field
+                position:              relative
+                textarea
+                    padding-right:     1.75rem
+            .clear
+                position:              absolute
+                top:                   0.25rem
+                right:                 0.25rem
+                display:               flex
+                padding:               0.25rem
+                border:                none
+                background:            transparent
+                color:                 var(--c-text-soft)
+                &:hover
+                    color:             var(--c-accent)
+        .actions
+            grid-area:                 actions
+            margin-top:                0
+            justify-content:           flex-start
+            button
+                gap:                   0.75rem
+            .label
+                text-align:            left
+                line-height:           1.1
+            .hint
+                display:               block
+                font-size:             0.75em
+                line-height:           1.1
+        .styles
+            display:                   flex
+            flex-direction:            column
+            gap:                       0.375rem
+            box-sizing:                border-box
+            height:                    17.25rem
+            padding:                   0.375rem
+            border:                    1px solid var(--c-box-border)
+            border-radius:             0.375rem
+            overflow-y:                auto
+        .style-item
+            display:                   flex
+            flex-direction:            column
+            align-items:               center
+            flex:                      0 0 auto
+            gap:                       0.25rem
+            padding:                   0.25rem
+            img
+                width:                 100%
+                height:                6rem
+                object-fit:            contain
+                filter:                var(--c-tile-filter)
+            &.active
+                border-color:          var(--c-accent)
+                background:            var(--c-select)
+                color:                 var(--c-select-text)
+        .ramps
+            display:                   flex
+            flex-direction:            column
+            gap:                       0.25rem
+            margin-top:                0.5rem
+        .ramp
+            display:                   flex
+            align-items:               center
+            gap:                       2px
+            .name
+                width:                 4rem
+                overflow:              hidden
+                text-overflow:         ellipsis
+                color:                 var(--c-text-soft)
+            .swatch
+                flex:                  1 1 0
+                height:                1.25rem
+                border-radius:         2px
+        .error
+            margin-top:                0.5rem
+            color:                     var(--c-error)
+        .running
+            display:                   flex
+            align-items:               center
+            gap:                       0.5rem
+            margin-left:               auto
+        .spinner
+            width:                     1rem
+            height:                    1rem
+            border:                    2px solid var(--c-box-border)
+            border-top-color:          var(--c-accent)
+            border-radius:             50%
+            animation:                 sketchbook-spin 0.8s linear infinite
+
+@keyframes sketchbook-spin
+    to
+        transform:                     rotate(360deg)
 
 /*  the hover color of the menu buttons of Excalidraw (our export menu toggle, our clear
     button, and our pressure, QR-Code, and theme toggles), which it defines on its own, too  */

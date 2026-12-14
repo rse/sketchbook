@@ -6,14 +6,16 @@
 
 import type { Page, PageFormat,
     BookEntry }                            from "../common/sketchbook-common.js"
-import { SketchBookStore }               from "./sketchbook-api-store.js"
+import { SketchBookStore, SketchBookError } from "./sketchbook-api-store.js"
 import type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
 import type { SketchbookRef }              from "./sketchbook-api-url.js"
 import { Version }                         from "./sketchbook-util-version.js"
 import { pagesToPdf }                      from "./sketchbook-util-pdf.js"
-import { importPage }                      from "./sketchbook-util-import.js"
+import { importPage, attachmentPage }      from "./sketchbook-util-import.js"
 import type { ImportFormat }               from "./sketchbook-util-import.js"
+import type { AgentTool }                  from "./sketchbook-util-agent.js"
+import { generateSvg }                     from "./sketchbook-util-generate.js"
 
 export type { Page, PageFormat,
     BookEntry }                            from "../common/sketchbook-common.js"
@@ -23,6 +25,7 @@ export type { SketchbookRef }              from "./sketchbook-api-url.js"
 export type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
 export type { ImportFormat }               from "./sketchbook-util-import.js"
+export type { AgentTool }                  from "./sketchbook-util-agent.js"
 
 /*  our own version, taken from the package manifest  */
 export const version = Version.current()
@@ -77,12 +80,20 @@ export class SketchBook {
 
     /*  read the scene, a rendering, or the PDF export of a page (or, without a page or alias,
         the PDF export of all pages of the book), where the latter is generated from the SVG
-        renderings (or, for a page without it, from its PNG rendering)  */
+        renderings (or, for a page without it, from its PNG rendering), or the attachment of a
+        page (in its own format, regardless of the requested one)  */
     async read (ref: SketchbookRef, format: PageFormat): Promise<Buffer> {
         const store = this.use()
+        if (ref.attachment)
+            return (await store.readAttachment(ref)).data
         if (format !== "pdf")
             return store.readPage(ref, format)
         return pagesToPdf(await store.readRenderings(ref))
+    }
+
+    /*  read the attachment of a page, with its format  */
+    readAttachment (ref: SketchbookRef): Promise<{ data: Buffer, format: ImportFormat }> {
+        return this.use().readAttachment(ref)
     }
 
     /*  read the index of a book (as JSON text "index.json")  */
@@ -96,16 +107,49 @@ export class SketchBook {
     }
 
     /*  import an SVG or PNG file into a page (created like by a write), replacing its scene
-        (converted from the file) and its renderings (rendered from the converted scene)  */
+        (converted from the file) and its renderings (rendered from the converted scene), or
+        store it as the attachment of a page, whose preview then becomes the sole content of it  */
     async import (ref: SketchbookRef, data: Buffer, format: ImportFormat): Promise<Page> {
+        if (ref.attachment) {
+            const { excalidraw, png, svg } = attachmentPage(data, format)
+            return this.use().writeAttachment(ref, data, format, excalidraw, png, svg)
+        }
         const { excalidraw, png, svg } = importPage(data, format)
         return this.use().writePage(ref, excalidraw, png, svg)
     }
 
+    /*  generate a new content of a page by an agent tool (with a model and an effort, else its
+        defaults), from its attachment (the source, if any), the example image of a style, a
+        theme, its PNG rendering (the delta), and a prompt, stored as the attachment (and hence
+        the sole content) of the page itself or of a new page appended to the book  */
+    async generate (ref: SketchbookRef, opts: { agent: AgentTool, model?: string, effort?: string,
+        style: string, theme: string, prompt: string, append: boolean, signal?: AbortSignal }): Promise<Page> {
+        const store  = this.use()
+        const source = await store.readAttachment(ref).catch((err: unknown) => {
+            if (err instanceof SketchBookError && err.kind === "missing")
+                return null
+            throw err
+        })
+        const delta  = await store.readPage(ref, "png")
+        const svg    = Buffer.from(await generateSvg({ tool: opts.agent, model: opts.model, effort: opts.effort },
+            { source, style: opts.style, theme: opts.theme, delta, prompt: opts.prompt }, opts.signal))
+        let page: ReturnType<typeof attachmentPage>
+        try {
+            page = attachmentPage(svg, "svg")
+        }
+        catch (_err: unknown) {
+            throw new SketchBookError("failed", "agent produced no valid SVG")
+        }
+        const target = opts.append ? { shelf: ref.shelf, book: ref.book, page: (await store.listPages(ref)).length + 1 } : ref
+        return store.writeAttachment(target, svg, "svg", page.excalidraw, page.png, page.svg)
+    }
+
     /*  delete a page (except the only one of a book) or, without a page or alias,
-        the entire book with all its pages  */
+        the entire book with all its pages, or the attachment of a page  */
     remove (ref: SketchbookRef): Promise<void> {
         const store = this.use()
+        if (ref.attachment)
+            return store.deleteAttachment(ref)
         if (ref.page === undefined && ref.alias === undefined)
             return store.deleteBook(ref)
         return store.deletePage(ref)

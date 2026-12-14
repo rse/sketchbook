@@ -26,10 +26,13 @@ session), `project` (persistent, shared by all sessions of this project),
 `user` (persistent, shared by all projects), or an explicit shelf id `T-<id>`
 or `P-<id>` (as in the rich client URLs), an omitted book is the singleton book
 `default`, and an all-digit fragment is a page number, otherwise a page alias.
-Its canonical form is `sk://<shelf>/<book>[#<page>|#<alias>]`.
+Its canonical form is `sk://<shelf>/<book>[#<page>|#<alias>]`. An `@` after the
+page (like `sk://user/foo#3@`) addresses the optional *attachment* of the page
+(a PNG or SVG image, whose preview is then the sole content of the page).
 
 The *index* `index.json` of a book lists all its pages in the form `{ "index":
-[ { "page": <N>, "alias": <alias>|null, "hash": <sha1>|null }, ... ] }`, where
+[ { "page": <N>, "alias": <alias>|null, "hash": <sha1>|null, "attachment":
+"png"|"svg"|null }, ... ] }`, where
 the page PNG file is `<N>.png` (or `<N>-<alias>.png` with an alias) in the book
 directory (the directory of `index.json`), and `hash` is the SHA-1 hash of this
 file. It is rewritten on every change of a page, so it always reflects the
@@ -52,11 +55,13 @@ The skill takes a sub-command as the first word of its arguments:
     This is also the default, if the first word is a URI instead.
 
 -   `export <uri> [<file>]`: export a page as its SVG or PNG rendering of the
-    rich client, or a page or (without a page) a book as PDF, into a file, whose
-    extension selects the format (see *Procedure: Export*).
+    rich client, or a page or (without a page) a book as PDF, or the attachment
+    of a page (`#<page>@`), into a file, whose extension selects the format (see
+    *Procedure: Export*).
 
 -   `import <uri> <file>`: import an SVG or PNG file, whose extension selects
-    the format, into a page, replacing its content (see *Procedure: Import*).
+    the format, into a page, replacing its content, or into the attachment of a
+    page (`#<page>@`) (see *Procedure: Import*).
 
 -   `convert [--loop] <uri> [<file>]`: convert the sketch of a page into a fresh,
     high-fidelity SVG file, drawn by you from scratch, and with `--loop` again on
@@ -81,7 +86,8 @@ In the procedure `convert`, first remove the word `--loop` from <args/> and set
 In the procedures `export`, `import`, and `convert`, set <arg/> and <file/> to
 the first and second word of <args/>, and set <uri/> to the canonical form
 `sk://<shelf/>/<book/>#<page/>` of <arg/>, where <shelf/> defaults to `temp`,
-<book/> to `default`, and <page/> (a page number or alias) to `1`. If <arg/> is
+<book/> to `default`, and <page/> (a page number or alias, keeping a trailing
+`@` of an attachment in the procedures `export` and `import`) to `1`. If <arg/> is
 empty, ask the user for the URI. Pass <file/> to the MCP tools as an absolute
 path, resolved against your working directory.
 
@@ -188,6 +194,9 @@ Procedure: Export
     the lower-cased extension of <file/>, which has to be `svg`, `png`, or `pdf`,
     else report the unsupported file to the user and stop. For `pdf` and an
     <arg/> without a page, drop the page from <uri/>, to export the whole book.
+    For an attachment (<page/> ending with `@`), which is exported in its own
+    format regardless of <format/>, take the extension of an empty <file/> from
+    the `attachment` field of the page in `index.json` instead.
 
 2.  Call the MCP tool `sketchbook_export(uri: "<uri/>", format: "<format/>",
     output: "<file/>")`, which writes the export into the local file <file/>. If
@@ -215,7 +224,9 @@ Procedure: Import
 
 2.  Call the MCP tool `sketchbook_import(uri: "<uri/>", input: "<file/>")`, which
     reads the local file <file/> and replaces the content of the page by it (an
-    SVG converted into native Excalidraw shapes). If it fails, report its error
+    SVG converted into native Excalidraw shapes), or, for an attachment (<page/>
+    ending with `@`), stores it as the attachment of the page, whose preview then
+    replaces the content of the page. If it fails, report its error
     to the user and stop.
 
     Only if it fails as it requires the stdio bridge `sketchbook mcp` (e.g., for

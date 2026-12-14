@@ -7,17 +7,29 @@
 import { useCallback, useEffect, useMemo,
     useRef, useState, useSyncExternalStore }     from "react"
 import type { ReactElement }                     from "react"
-import { Excalidraw, MainMenu, exportToBlob,
-    exportToSvg }                                from "@excalidraw/excalidraw"
+import { Excalidraw, Footer, MainMenu,
+    exportToBlob, exportToSvg }                  from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     ExcalidrawImperativeAPI,
     ExcalidrawInitialDataState, UIOptions }      from "@excalidraw/excalidraw/types"
 import type { ExcalidrawElement,
     NonDeletedExcalidrawElement }                from "@excalidraw/excalidraw/element/types"
 
-import { BLANK_SVG }                             from "../common/sketchbook-common"
-import type { PageFormat }                       from "../common/sketchbook-common"
+import { AGENT_EFFORTS, AGENT_MODELS,
+    BLANK_SVG, STYLES, THEMES, themeRamps }      from "../common/sketchbook-common"
+import type { AgentEffort, PageFormat }          from "../common/sketchbook-common"
 import type { Theme }                            from "./sketchbook-util-theme"
+
+/*  the settings of the AI generation: the style, the theme, the model per agent tool (empty
+    for the default model of the tool), the effort ("auto" for the default effort of the tool),
+    and the prompt  */
+export interface AiSettings {
+    style:  string
+    theme:  string
+    models: Record<string, string>
+    effort: AgentEffort | "auto"
+    prompt: string
+}
 
 /*  the formats of the exports, and the entries of the export menu, with their labels:
     the formats of the current page, and the PDF of all pages of the book  */
@@ -148,6 +160,85 @@ const TRASH_ICON = (
     </svg>
 )
 
+/*  the icon of the attachment button (a paper clip, in the stroke style of the trash can)  */
+const ATTACHMENT_ICON = (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14.167 6.667 7.917 12.917a1.667 1.667 0 0 0 2.357 2.357l6.31-6.31a3.333 3.333 0 0 0-4.714-4.714l-6.31 6.31a5 5 0 0 0 7.071 7.071l5.536-5.536" />
+    </svg>
+)
+
+/*  the icon of the AI button (the letters "AI" in an open rounded frame, with a large and a
+    small sparkle at its top right corner), enlarged by 8% through a narrower view box centered
+    on the frame, with the sparkles overflowing it  */
+const AI_ICON = (
+    <svg width="20" height="20" viewBox="-1.4 2.45 18.5 18.5" overflow="visible" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7.8 4.9H2.9A2 2 0 0 0 0.9 6.9V16.5A2 2 0 0 0 2.9 18.5H12.8A2 2 0 0 0 14.8 16.5V11.9" strokeWidth="1.2" />
+        <path fill="currentColor" fillRule="evenodd" stroke="none" d="M3.77 15.3 5.6 8.66H6.9L8.73 15.3H7.45L7.05 13.75H5.45L5.05 15.3ZM6.25 10.95 6.69 12.55H5.81ZM9.85 8.66H11V15.3H9.85ZM13.63 1.12Q14.59 4.74 17.98 5.76Q14.59 6.78 13.63 10.4Q12.67 6.78 9.28 5.76Q12.67 4.74 13.63 1.12ZM17.69 7.79Q18.07 9.15 19.43 9.53Q18.07 9.91 17.69 11.27Q17.31 9.91 15.95 9.53Q17.31 9.15 17.69 7.79Z" />
+    </svg>
+)
+
+/*  the icons of the download, upload, and remove buttons of the attachment popup, and of the
+    prompt clear, re-generate, and generate buttons of the AI popup  */
+const CLEAR_ICON = (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+)
+const DOWNLOAD_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+    </svg>
+)
+const UPLOAD_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+    </svg>
+)
+const REMOVE_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" />
+    </svg>
+)
+const REGENERATE_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />
+    </svg>
+)
+const GENERATE_ICON = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15h6" />
+    </svg>
+)
+const CHEVRON_ICON = (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m9 18 6-6-6-6" />
+    </svg>
+)
+
+/*  close an open popup by a click outside of its container or by the Escape key  */
+const useDismiss = (open: boolean, container: { current: HTMLElement | null }, close: () => void): void => {
+    useEffect(() => {
+        if (!open)
+            return
+        const onPointer = (ev: PointerEvent): void => {
+            if (!(ev.target instanceof Node && container.current?.contains(ev.target)))
+                close()
+        }
+        const onKey = (ev: KeyboardEvent): void => {
+            if (ev.key === "Escape") {
+                ev.stopImmediatePropagation()
+                close()
+            }
+        }
+        window.addEventListener("pointerdown", onPointer, true)
+        window.addEventListener("keydown", onKey, true)
+        return () => {
+            window.removeEventListener("pointerdown", onPointer, true)
+            window.removeEventListener("keydown", onKey, true)
+        }
+    }, [ open ])
+}
+
 /*  the export of a scene into a PNG (typed here, as its declaration does not resolve)  */
 const exportPng = exportToBlob as (opts: {
     elements:          readonly NonDeletedExcalidrawElement[]
@@ -248,55 +339,279 @@ const PressureField = (): ReactElement => {
     )
 }
 
-/*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
-    pressure, QR-Code, and theme toggles at its top right and the export menu toggle, the
-    import button, and the clear button at its top left  */
-export const Editor = (props: {
-    scene:         { key: number, data: ExcalidrawInitialDataState } | null
-    theme:         Theme
-    qrAvailable:   boolean
-    qrActive:      boolean
-    onApi:         (editor: ExcalidrawImperativeAPI) => void
-    onChange:      (elements: readonly ExcalidrawElement[], appState: AppState) => void
-    onExport:      (format: ExportFormat) => void
-    onExportBook:  () => void
-    onImport:      (file: File) => void
-    onToggleQrs:   () => void
-    onToggleTheme: () => void
-    onClear:       () => void
+/*  the popup of the attachment of the current page: its preview (twice as large as a tile of the
+    sidebar) and the buttons downloading, uploading (through a hidden file picker), and removing it  */
+const AttachmentPopup = (props: {
+    attachment: Blob | null
+    onDownload: () => void
+    onUpload:   (file: File) => void
+    onRemove:   () => void
 }): ReactElement => {
-    /*  the Excalidraw API, the open export menu with its toggle, and the file picker of the import  */
+    const picker = useRef<HTMLInputElement | null>(null)
+    const url    = useMemo(() => props.attachment !== null ? URL.createObjectURL(props.attachment) : null, [ props.attachment ])
+    useEffect(() => () => {
+        if (url !== null)
+            URL.revokeObjectURL(url)
+    }, [ url ])
+    return (
+        <div className="bubble attachment">
+            <div className="preview">
+                {url !== null ? <img src={url} alt="attachment" /> : <div className="none">no attachment</div>}
+            </div>
+            <div className="actions">
+                <button type="button" disabled={props.attachment === null} onClick={props.onDownload}>{DOWNLOAD_ICON}Download</button>
+                <button type="button" onClick={() => { picker.current?.click() }}>{UPLOAD_ICON}Upload</button>
+                <button type="button" disabled={props.attachment === null} onClick={props.onRemove}>{REMOVE_ICON}Remove</button>
+            </div>
+            <input
+                ref={picker}
+                type="file"
+                accept=".svg,.png,image/svg+xml,image/png"
+                style={{ display: "none" }}
+                onChange={(ev) => {
+                    const file = ev.target.files?.[0]
+                    ev.target.value = ""
+                    if (file !== undefined)
+                        props.onUpload(file)
+                }}
+            />
+        </div>
+    )
+}
+
+/*  the popup of the AI generation: the collapsible settings (collapsed by default, summarized
+    in their toggle) of the style examples, the theme (pre-defined one picked from a pulldown
+    menu, and refined in its input field) with its color ramps, the model of the agent
+    tool with its suggestions, and the effort, the prompt with its clear button (center), and the
+    buttons re-generating the current page and generating a new page (bottom left), plus the
+    cancellation of a running generation (bottom right), where generating requires content on
+    the canvas or a prompt  */
+const AiPopup = (props: {
+    agent:      string
+    settings:   AiSettings
+    content:    boolean
+    generating: boolean
+    onSettings: (settings: AiSettings) => void
+    onGenerate: (append: boolean) => void
+    onCancel:   () => void
+}): ReactElement => {
+    const { settings } = props
+    const prompt = useRef<HTMLTextAreaElement | null>(null)
+    const styles = useRef<HTMLDivElement | null>(null)
+    const [ expanded, setExpanded ] = useState(false)
+
+    /*  on expanding the settings, scroll the list of styles to center the selected one
+        (without scrolling any ancestors, as scrollIntoView() would do)  */
+    useEffect(() => {
+        const list = styles.current
+        const item = list?.querySelector<HTMLElement>(".style-item.active")
+        if (!list || !item)
+            return
+        const top = item.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+        list.scrollTop = top - (list.clientHeight - item.offsetHeight) / 2
+    }, [ expanded ])
+    const theme = useMemo(() => {
+        try {
+            return { ramps: themeRamps(settings.theme), error: "" }
+        }
+        catch (err: unknown) {
+            return { ramps: [], error: err instanceof Error ? err.message : String(err) }
+        }
+    }, [ settings.theme ])
+    const disabled = props.generating || theme.error !== "" || (!props.content && settings.prompt.trim() === "")
+    return (
+        <div className={`bubble ai${expanded ? " expanded" : ""}`}>
+            <button
+                type="button"
+                className="settings"
+                title={expanded ? "collapse the settings" : "expand the settings"}
+                onClick={() => { setExpanded(!expanded) }}
+            >
+                <span className="chevron">{CHEVRON_ICON}</span>
+                <span className="title">Settings</span>
+                {!expanded && (
+                    <span className="summary">
+                        {STYLES.find((s) => s.id === settings.style)?.label ?? settings.style}
+                        {" · "}{THEMES.find((t) => t.spec === settings.theme.trim())?.label ?? "custom"}
+                        {" · "}{(settings.models[props.agent] ?? "") !== "" ? settings.models[props.agent] : "auto"}
+                        {" · "}{settings.effort}
+                    </span>
+                )}
+            </button>
+            {expanded && (
+                <>
+                    <div className="area style">
+                        <div className="title">Style</div>
+                        <div className="styles" ref={styles}>
+                            {STYLES.map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    className={`style-item${settings.style === s.id ? " active" : ""}`}
+                                    onClick={() => { props.onSettings({ ...settings, style: s.id }) }}
+                                >
+                                    <img src={`./sketchbook-style-${s.id}.svg`} alt={s.label} />
+                                    <span>{s.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="area theme">
+                        <div className="title">Theme</div>
+                        <select
+                            value={THEMES.find((t) => t.spec === settings.theme.trim())?.spec ?? ""}
+                            onChange={(ev) => { if (ev.target.value !== "") props.onSettings({ ...settings, theme: ev.target.value }) }}
+                        >
+                            <option value="" disabled>custom</option>
+                            {THEMES.map((t) => <option key={t.label} value={t.spec}>{t.label}</option>)}
+                        </select>
+                        <input
+                            type="text"
+                            value={settings.theme}
+                            spellCheck={false}
+                            onChange={(ev) => { props.onSettings({ ...settings, theme: ev.target.value }) }}
+                        />
+                        {theme.error !== "" ? <div className="error">{theme.error}</div> : (
+                            <div className="ramps">
+                                {theme.ramps.map((ramp) => (
+                                    <div className="ramp" key={ramp.name}>
+                                        <span className="name">{ramp.name}</span>
+                                        {ramp.colors.map((color, i) => <span key={i} className="swatch" style={{ background: color }} title={color} />)}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    <div className="area model">
+                        <div className="title">Model</div>
+                        <input
+                            type="text"
+                            value={settings.models[props.agent] ?? ""}
+                            list="sketchbook-ai-models"
+                            placeholder="auto"
+                            spellCheck={false}
+                            onChange={(ev) => { props.onSettings({ ...settings, models: { ...settings.models, [props.agent]: ev.target.value } }) }}
+                        />
+                        <datalist id="sketchbook-ai-models">
+                            {(AGENT_MODELS[props.agent] ?? []).map((model) => <option key={model} value={model} />)}
+                        </datalist>
+                    </div>
+                    <div className="area effort">
+                        <div className="title">Effort</div>
+                        <div className="efforts">
+                            {([ "auto", ...AGENT_EFFORTS ] as const).map((effort) => (
+                                <button
+                                    key={effort}
+                                    type="button"
+                                    className={settings.effort === effort ? "active" : ""}
+                                    onClick={() => { props.onSettings({ ...settings, effort }) }}
+                                >
+                                    {effort}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </>
+            )}
+            <div className="area prompt">
+                <div className="title">Prompt</div>
+                <div className="field">
+                    <textarea
+                        ref={prompt}
+                        value={settings.prompt}
+                        rows={4}
+                        placeholder="what to generate, or how to refine it (draw refinements in red)"
+                        onChange={(ev) => { props.onSettings({ ...settings, prompt: ev.target.value }) }}
+                    />
+                    {settings.prompt !== "" && (
+                        <button
+                            type="button"
+                            className="clear"
+                            title="clear the prompt"
+                            onClick={() => {
+                                props.onSettings({ ...settings, prompt: "" })
+                                prompt.current?.focus()
+                            }}
+                        >
+                            {CLEAR_ICON}
+                        </button>
+                    )}
+                </div>
+            </div>
+            <div className="actions">
+                <button type="button" disabled={disabled} title="re-generate the current page" onClick={() => { props.onGenerate(false) }}>
+                    {REGENERATE_ICON}
+                    <span className="label">Re-Generate<span className="hint">(on same page)</span></span>
+                </button>
+                <button type="button" disabled={disabled} title="generate a new page" onClick={() => { props.onGenerate(true) }}>
+                    {GENERATE_ICON}
+                    <span className="label">Generate<span className="hint">(to new page)</span></span>
+                </button>
+                {props.generating && (
+                    <div className="running">
+                        <span className="spinner" />
+                        <button type="button" title="cancel the generation" onClick={props.onCancel}>Cancel</button>
+                    </div>
+                )}
+            </div>
+        </div>
+    )
+}
+
+/*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
+    pressure, QR-Code, and theme toggles at its top right, the export menu toggle, the import
+    button, the attachment button, and the AI button (if an agent is available) at its top
+    left, and the clear button right of the undo/redo buttons at its bottom left  */
+export const Editor = (props: {
+    scene:                { key: number, data: ExcalidrawInitialDataState } | null
+    theme:                Theme
+    qrAvailable:          boolean
+    qrActive:             boolean
+    onApi:                (editor: ExcalidrawImperativeAPI) => void
+    onChange:             (elements: readonly ExcalidrawElement[], appState: AppState) => void
+    onExport:             (format: ExportFormat) => void
+    onExportBook:         () => void
+    onImport:             (file: File) => void
+    onToggleQrs:          () => void
+    onToggleTheme:        () => void
+    onClear:              () => void
+    attachment:           Blob | null
+    agent:                string | null
+    generating:           boolean
+    aiSettings:           AiSettings
+    onAiSettings:         (settings: AiSettings) => void
+    onDownloadAttachment: () => void
+    onUploadAttachment:   (file: File) => void
+    onRemoveAttachment:   () => void
+    onGenerate:           (opts: { append: boolean }) => void
+    onCancelGenerate:     () => void
+}): ReactElement => {
+    /*  the Excalidraw API, the open export menu, attachment popup, and AI popup with their
+        toggles, and the file picker of the import  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const exportMenu = useRef<HTMLDivElement | null>(null)
+    const attachMenu = useRef<HTMLDivElement | null>(null)
+    const aiMenu     = useRef<HTMLDivElement | null>(null)
     const importFile = useRef<HTMLInputElement | null>(null)
     const [ exporting, setExporting ] = useState(false)
+    const [ attaching, setAttaching ] = useState(false)
+    const [ prompting, setPrompting ] = useState(false)
+
+    /*  whether the canvas has any (non-deleted) element, initially from the scene of the page  */
+    const [ content, setContent ] = useState(false)
+    useEffect(() => {
+        setContent(props.scene?.data.elements?.some((el) => !el.isDeleted) ?? false)
+    }, [ props.scene ])
 
     /*  the latest props, for the callbacks passed to Excalidraw, which hence stay stable,
         so Excalidraw is not re-rendered on each re-rendering of the editor (e.g., by a preview)  */
     const latest = useRef(props)
     latest.current = props
 
-    /*  close the open export menu by a click outside of it or by the Escape key  */
-    useEffect(() => {
-        if (!exporting)
-            return
-        const onPointer = (ev: PointerEvent): void => {
-            if (!(ev.target instanceof Node && exportMenu.current?.contains(ev.target)))
-                setExporting(false)
-        }
-        const onKey = (ev: KeyboardEvent): void => {
-            if (ev.key === "Escape") {
-                ev.stopImmediatePropagation()
-                setExporting(false)
-            }
-        }
-        window.addEventListener("pointerdown", onPointer, true)
-        window.addEventListener("keydown", onKey, true)
-        return () => {
-            window.removeEventListener("pointerdown", onPointer, true)
-            window.removeEventListener("keydown", onKey, true)
-        }
-    }, [ exporting ])
+    /*  close the open export menu and popups by a click outside of them or by the Escape key  */
+    useDismiss(exporting, exportMenu, () => { setExporting(false) })
+    useDismiss(attaching, attachMenu, () => { setAttaching(false) })
+    useDismiss(prompting, aiMenu,     () => { setPrompting(false) })
 
     /*  keep the disabled library (which Excalidraw opens through its sidebar) and the disabled
         Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed,
@@ -306,6 +621,7 @@ export const Editor = (props: {
             excalidraw.current?.updateScene({ appState: { openSidebar: null } })
         if (appState.openDialog?.name === "ttd")
             excalidraw.current?.updateScene({ appState: { openDialog: null } })
+        setContent(elements.some((el) => !el.isDeleted))
         latest.current.onChange(elements, appState)
     }, [])
 
@@ -356,9 +672,23 @@ export const Editor = (props: {
     ), [ pressure, qrAvailable, qrActive, theme ])
 
     /*  an empty main menu (instead of the default one), whose trigger is hidden, but keeps its
-        place for the export menu toggle and the clear button below (memoized, as a new child
-        element would re-render Excalidraw)  */
+        place for the export menu toggle below (memoized, as a new child element would
+        re-render Excalidraw)  */
     const mainMenu = useMemo(() => <MainMenu />, [])
+
+    /*  the button clearing the canvas, in the footer of Excalidraw, right of its undo/redo
+        buttons (memoized, like the main menu)  */
+    const footer = useMemo(() => (
+        <Footer>
+            <button
+                className="dropdown-menu-button clear-canvas"
+                title="clear canvas"
+                onClick={() => { latest.current.onClear() }}
+            >
+                {TRASH_ICON}
+            </button>
+        </Footer>
+    ), [])
 
     /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
         no option to disable this tool), before it reaches Excalidraw  */
@@ -376,7 +706,7 @@ export const Editor = (props: {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [])
 
-    /*  render the canvas with its toggles, and the export menu toggle and the button clearing it  */
+    /*  render the canvas with its toggles and the button clearing it, and the export menu toggle  */
     return (
         <div className="editor">
             {props.scene !== null && (
@@ -391,11 +721,12 @@ export const Editor = (props: {
                     renderTopRightUI={renderTopRightUI}
                 >
                     {mainMenu}
+                    {footer}
                 </Excalidraw>
             )}
 
             {/*  the export menu toggle, the import button (with its hidden file picker), and the
-                button clearing the canvas, at the place of the main menu trigger of Excalidraw
+                attachment and AI buttons, at the place of the main menu trigger of Excalidraw
                 (in its markup, so they are styled like its other buttons, and the export menu
                 like its dropdown menus)  */}
             {props.scene !== null && (
@@ -449,13 +780,51 @@ export const Editor = (props: {
                                 props.onImport(file)
                         }}
                     />
-                    <button
-                        className="dropdown-menu-button"
-                        title="clear canvas"
-                        onClick={props.onClear}
-                    >
-                        {TRASH_ICON}
-                    </button>
+                    <div className="popup" ref={attachMenu}>
+                        <button
+                            className={`dropdown-menu-button${attaching ? " active" : ""}${props.attachment !== null ? " attached" : ""}`}
+                            title="attachment of page"
+                            onClick={() => { setAttaching(!attaching) }}
+                        >
+                            {ATTACHMENT_ICON}
+                        </button>
+                        {attaching && (
+                            <AttachmentPopup
+                                attachment={props.attachment}
+                                onDownload={props.onDownloadAttachment}
+                                onUpload={(file) => {
+                                    setAttaching(false)
+                                    props.onUploadAttachment(file)
+                                }}
+                                onRemove={() => {
+                                    setAttaching(false)
+                                    props.onRemoveAttachment()
+                                }}
+                            />
+                        )}
+                    </div>
+                    {props.agent !== null && (
+                        <div className="popup" ref={aiMenu}>
+                            <button
+                                className={`dropdown-menu-button${prompting ? " active" : ""}${props.generating ? " generating" : ""}`}
+                                title="AI generation of page"
+                                onClick={() => { setPrompting(!prompting) }}
+                            >
+                                {AI_ICON}
+                            </button>
+                            {prompting && (
+                                <AiPopup
+                                    agent={props.agent}
+                                    settings={props.aiSettings}
+                                    content={content}
+                                    generating={props.generating}
+                                    onSettings={props.onAiSettings}
+                                    onGenerate={(append) => { props.onGenerate({ append }) }}
+                                    onCancel={props.onCancelGenerate}
+                                />
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
         </div>

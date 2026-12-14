@@ -65,6 +65,12 @@ optional, and the unambiguous short forms `<book>`, `<shelf>/<book>`, `//<shelf>
 are accepted, too: e.g., `foo` is `sk://temp/foo`, `user/foo` is `sk://user/foo`, `//user` is
 `sk://user/default`, and `#1` is `sk://temp/default#1`.
 
+Every page can carry an optional *attachment*: a PNG or SVG image, addressed by appending `@` to
+the page, as in `sk://user/foo#3@` or `sk://user/foo#cover@`. Setting an attachment makes its
+*preview* the sole content of the page: the image (locked, so it can be drawn over) inside an
+Excalidraw frame named `Attachment`, both tagged as the preview. The attachment follows its page
+on renumbering, aliasing, moving, cloning, and deletion.
+
 ### Shelf Identifiers
 
 A book lives on exactly one *shelf*, as the directory `<shelf-dir>/books/<book>/`:
@@ -85,9 +91,10 @@ into the explicit shelf ids of the user interface URLs.
 ### Book Storage Format
 
 A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its renderings `<n>.png`
-and `<n>.svg` (or `<n>-<alias>.{excalidraw,png,svg}` when an alias was set for the page), and the
-book directory holds the index `index.json` of all pages, in the form `{ "index": [ { "page": <n>,
-"alias": <alias>|null, "hash": <sha1>|null }, ... ] }`, whose SHA-1 hashes of the renderings let
+and `<n>.svg` and its optional attachment `<n>@.png` or `<n>@.svg` (or `<n>-<alias>.*` when an
+alias was set for the page), and the book directory holds the index `index.json` of all pages, in
+the form `{ "index": [ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null, "attachment":
+"png"|"svg"|null }, ... ] }`, whose SHA-1 hashes of the renderings let
 agents detect added, removed, and changed pages. Its identical copy `index.watch.json` is rewritten
 together with it, as an agent like *Claude Code* reports external changes only for files it has
 written itself before.
@@ -131,6 +138,8 @@ The `export` command exports the page `#<page>` of `<sketchbook-uri>` as PNG, SV
 (default), or, for a URI without a page, all pages of the book as one multi-page PDF. It
 reaches the service like the `open` command and writes the export into `<file>` (default:
 `<book>[-<page>].<format>`, or stdout for `-`), printing the canonical sketchbook URI.
+For `#<page>@`, it exports the attachment of the page in its own format, ignoring `--format`
+(default file: `<book>-<page>@.<png|svg>`).
 
 ```bash
 $ sketchbook import [-s|--service local|<url>] [-k|--token <token>]
@@ -144,6 +153,9 @@ A PNG becomes an image element. An SVG is converted into native Excalidraw shape
 become filled polylines (holes filled with the page background), strokes become polylines, and
 embedded images become image elements. It reaches the service like the `open` command and prints
 the canonical sketchbook URI.
+
+For `#<page>@`, it instead stores `<file>` as the attachment of the page, whose preview then
+becomes the sole content of the page. The commands `open`, `remove`, and `await` reject such a URI.
 
 ```bash
 $ sketchbook remove [-s|--service local|<url>] [-k|--token <token>]
@@ -205,6 +217,7 @@ $ sketchbook service start [-f|--[no-]foreground]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
+    [--agent claude|codex|copilot]
 ```
 
 The `service start` command starts the backing service detached (logging into
@@ -226,6 +239,23 @@ temporary shelves (default: a unique temporary directory, removed when the servi
 the user shelf (default: `~/.sketchbook/`), and of the shelf `project`. Without
 `--project-dir`, each local session binds its own `<git-root>/.sketchbook/`, otherwise the
 given directory serves all sessions (e.g. `--project-dir docs/sketch`).
+
+With `--agent` (default: `claude`), the service takes the AI agent tool of the *AI mode* of the
+rich client, which is enabled only if this tool is found in the `$PATH` on its start. The AI
+button (a magic wand) of the editor then opens a popup with a *Style* (example images), a
+*Theme* (an `@rse/mrcs` color ramp specification, picked from the pre-defined themes
+"RSE blue/brown" (the default `grey:#808080/8,blue:#336699+5-5/8,brown:#336699^+5-5/8`),
+"msg red/petrol", and "NVIDIA green", and refinable), a *Model* (per agent tool, with
+suggestions, empty for `auto`), an *Effort* (`auto`, `low`, `medium`, or `high`), and a *Prompt*,
+remembered per book, where `auto` takes the default of the agent tool.
+*Re-Generate* (current page) and *Generate* (new page appended) run the agent headless
+(`claude -p`, `codex exec`, or `copilot -p`, limited to reading and writing the files of a
+temporary directory, never reading any `.env` file, and without the customizations of the user)
+on the attachment of the page (the source, if any), the style example, the theme, and the PNG
+rendering of the current page (the delta, where everything drawn in red `#ff0000` is a refinement
+instruction), and store the
+resulting SVG as the attachment and sole content of the page. This way, a concept is refined
+step by step: sketch, generate, draw red refinements onto the result, generate again.
 
 With `--tunnel`, the service additionally exposes itself to external
 clients through a [pipenet](https://github.com/punkpeye/pipenet) tunnel
@@ -279,6 +309,7 @@ $ sketchbook service restart
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
+    [--agent claude|codex|copilot]
 ```
 
 The `service restart` command stops a running service and starts it detached again, with the
@@ -412,7 +443,16 @@ project directory bound to it by the header `Sketchbook-Project`:
     update a page (a number one beyond the last page or an unknown alias appends a page).
 -   `DELETE /api/{shelf}/{book}/{page}`: delete a page (except the last one).
 -   `PATCH /api/{shelf}/{book}/{page}` with `{ alias?, page? }`: rename and/or move a page.
--   `GET /api/info`: determine `{ projectDir, publicUrl, loopback }`.
+-   `GET /api/{shelf}/{book}/{page}@`: read the attachment of a page (of its own media type).
+-   `POST /api/{shelf}/{book}/{page}@` with a raw `image/svg+xml` or `image/png` body: store the
+    attachment of a page, whose preview becomes the sole content of the page.
+-   `DELETE /api/{shelf}/{book}/{page}@`: delete the attachment of a page (keeping the page).
+-   `POST /api/generate` with `{ shelf, book, page, style, theme, prompt, append, model?, effort? }`:
+    generate a new content of a page by the AI agent (`409` without one), with a model and an effort
+    (`low`, `medium`, or `high`, else the defaults of the agent), stored as the attachment of the
+    page itself or (with `append`) of a new page appended to the book, reporting this page as
+    `{ page, alias? }`, where a disconnect of the client cancels the generation.
+-   `GET /api/info`: determine `{ version, projectDir, directUrl, tunnelUrl, agent }`.
 -   `POST /api/ticket`: mint a ticket for the rich client URLs as `{ ticket }` (`null` without
     a token).
 -   `POST /api/login` with `{ ticket? }`: redeem a ticket (or the token) for a session cookie,
@@ -422,8 +462,9 @@ project directory bound to it by the header `Sketchbook-Project`:
     `page` `0` for the removal of the entire book, plus its new name `to` for its renaming,
     and with `op` `create` and `page` `0` for the creation of an entire book as a clone).
 
-Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf), and
-`409` (shelf `project` unavailable, alias already used, book already existing, or last page).
+Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf),
+`409` (shelf `project` unavailable, alias already used, book already existing, or last page), and
+`502` (failed AI generation).
 
 ### MCP
 
@@ -442,11 +483,13 @@ Tools:
 
 -   `sketchbook_export(uri, format?, output?)`:
     Export a page as PNG, SVG, or PDF (default), or, without a page, the whole book as PDF,
+    or, for `#<page>@`, the attachment of a page in its own format,
     like `sketchbook export`, into the local file `output` (written by the stdio bridge
     `sketchbook mcp`), or else return it as an embedded resource.
 
 -   `sketchbook_import(uri, input? | data?, format?)`:
-    Irreversibly replace the content of a page by an SVG or PNG image, like `sketchbook import`,
+    Irreversibly replace the content of a page by an SVG or PNG image (or, for `#<page>@`, by the
+    preview of it as the attachment of the page), like `sketchbook import`,
     read from the local file `input` (by the stdio bridge `sketchbook mcp`), or else given as
     `data` (SVG as text, PNG as Base64) plus `format`.
 

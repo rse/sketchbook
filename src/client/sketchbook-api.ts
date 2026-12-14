@@ -7,7 +7,7 @@
 import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
 import type { Page, PageFormat, Info,
-    Change, BookEntry }                from "../common/sketchbook-common"
+    Change, BookEntry, AgentEffort }   from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
@@ -128,13 +128,14 @@ export class Api {
             this.ready = this.request("POST", "login", {}).then(() => {}, () => {})
     }
 
-    /*  request the API, with a JSON body or a raw one (a blob, of its media type)  */
-    private async request (method: string, path: string, body?: unknown): Promise<Response> {
+    /*  request the API, with a JSON body or a raw one (a blob, of its media type),
+        optionally cancelled by an abort signal  */
+    private async request (method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
         const headers: Record<string, string> = {}
         if (body !== undefined)
             headers["Content-Type"] = body instanceof Blob ? body.type : "application/json"
         const response = await fetch(new URL(`api/${path}`, window.location.href), {
-            method, headers, cache: "no-store",
+            method, headers, cache: "no-store", signal,
             body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined })
         if (!response.ok) {
             if (response.status === 401)
@@ -152,9 +153,9 @@ export class Api {
     }
 
     /*  call the API, once the ticket is redeemed  */
-    private async call (method: string, path: string, body?: unknown): Promise<Response> {
+    private async call (method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
         await this.ready
-        return this.request(method, path, body)
+        return this.request(method, path, body, signal)
     }
 
     /*  access the API for another book (after the same ticket redemption or session renewal)  */
@@ -215,6 +216,41 @@ export class Api {
     /*  delete a page  */
     async remove (page: number): Promise<void> {
         await this.call("DELETE", `${this.book}/${page}`)
+    }
+
+    /*  read the attachment of a page (null if it has none)  */
+    async attachment (page: number): Promise<Blob | null> {
+        await this.ready
+        const response = await fetch(new URL(`api/${this.book}/${page}@`, window.location.href), { cache: "no-store" })
+        if (response.status === 404)
+            return null
+        if (!response.ok)
+            throw new Error(`failed to read attachment: HTTP ${response.status}`)
+        return response.blob()
+    }
+
+    /*  store an SVG or PNG file (of its media type) as the attachment of a page,
+        whose preview then becomes the sole content of the page  */
+    async attach (page: number, file: Blob): Promise<void> {
+        await this.call("POST", `${this.book}/${page}@`, file)
+    }
+
+    /*  delete the attachment of a page  */
+    async detach (page: number): Promise<void> {
+        await this.call("DELETE", `${this.book}/${page}@`)
+    }
+
+    /*  generate a new content of a page by the agent tool of the service, stored as the
+        attachment of the page itself or of a new page appended to the book, reporting the
+        target page or failure, streamed after heartbeat spaces (where an abort of the signal
+        cancels the generation, and a missing model or effort means the default of the tool)  */
+    async generate (page: number, opts: { style: string, theme: string, prompt: string, append: boolean,
+        model?: string, effort?: AgentEffort }, signal: AbortSignal): Promise<Page> {
+        const result = await (await this.call("POST", "generate",
+            { shelf: this.route.shelf, book: this.route.book, page, ...opts }, signal)).json() as Page | { error: string }
+        if ("error" in result)
+            throw new Error(result.error)
+        return result
     }
 
     /*  delete the entire book with all its pages  */

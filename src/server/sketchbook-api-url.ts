@@ -7,13 +7,14 @@
 import { SHELF_KEYWORDS, SHELF_ID,
     DEFAULT_BOOK }                 from "../common/sketchbook-common.js"
 
-/*  the reference to a book or one of its pages on a shelf (an explicit shelf id,
-    or, before its resolution relative to the caller, a shelf keyword)  */
+/*  the reference to a book, one of its pages, or the attachment of a page on a shelf (an
+    explicit shelf id, or, before its resolution relative to the caller, a shelf keyword)  */
 export interface SketchbookRef {
-    shelf:  string
-    book:   string
-    page?:  number
-    alias?: string
+    shelf:       string
+    book:        string
+    page?:       number
+    alias?:      string
+    attachment?: boolean
 }
 
 /*  the syntax of book names and page aliases  */
@@ -23,20 +24,32 @@ export const NAME = /^[a-z][a-z0-9_-]{0,63}$/
 export const isShelf = (shelf: unknown): shelf is string =>
     typeof shelf === "string" && (SHELF_KEYWORDS.includes(shelf) || SHELF_ID.test(shelf))
 
-/*  parse a page designation: an all-digit one is a page number, otherwise an alias  */
-export const parsePage = (text: string): Pick<SketchbookRef, "page" | "alias"> => {
-    if (/^\d+$/.test(text)) {
-        const page = Number(text)
+/*  parse a page designation: an all-digit one is a page number, otherwise an alias,
+    each optionally followed by "@" for the attachment of the page  */
+export const parsePage = (text: string): Pick<SketchbookRef, "page" | "alias" | "attachment"> => {
+    if (text === "@")
+        throw new Error("invalid page \"@\"")
+    const name       = text.replace(/@$/, "")
+    const attachment = name !== text ? { attachment: true } : {}
+    if (/^\d+$/.test(name)) {
+        const page = Number(name)
         if (page < 1 || !Number.isSafeInteger(page))
-            throw new Error(`invalid page number "${text}"`)
-        return { page }
+            throw new Error(`invalid page number "${name}"`)
+        return { page, ...attachment }
     }
-    if (!NAME.test(text))
-        throw new Error(`invalid page alias "${text}"`)
-    return { alias: text }
+    if (!NAME.test(name))
+        throw new Error(`invalid page alias "${name}"`)
+    return { alias: name, ...attachment }
 }
 
-/*  parse a sketchbook URI "sk:[//<shelf>][/<book>][#<page>|#<alias>]", also in its
+/*  reject the reference of an attachment for an operation not supporting it  */
+export const noAttachment = (ref: SketchbookRef, operation: string): SketchbookRef => {
+    if (ref.attachment)
+        throw new Error(`attachment URI not supported by ${operation}`)
+    return ref
+}
+
+/*  parse a sketchbook URI "sk:[//<shelf>][/<book>][#<page>[@]|#<alias>[@]]", also in its
     unambiguous short forms (with an optional "sk:" prefix): "//<shelf>[/<book>]", "/<book>",
     "<shelf>/<book>", and "<book>" (or an explicit shelf id), each with an optional fragment,
     where the shelf is left unresolved, and the page is only set if given (as the caller falls
@@ -57,8 +70,9 @@ export const parseSketchbookUri = (url: string, defaultShelf: string): Sketchboo
     return { shelf, book, ...(m[7] ? parsePage(m[7]) : {}) }
 }
 
-/*  format the canonical sketchbook URI "sk://<shelf>/<book>[#<page>|#<alias>]" of a reference  */
+/*  format the canonical sketchbook URI "sk://<shelf>/<book>[#<page>[@]|#<alias>[@]]" of a reference  */
 export const formatSketchbookUri = (ref: SketchbookRef): string =>
     `sk://${ref.shelf}/${ref.book}` +
-    (ref.page !== undefined ? `#${ref.page}` : ref.alias !== undefined ? `#${ref.alias}` : "")
+    (ref.page !== undefined ? `#${ref.page}` : ref.alias !== undefined ? `#${ref.alias}` : "") +
+    (ref.attachment && (ref.page !== undefined || ref.alias !== undefined) ? "@" : "")
 

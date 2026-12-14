@@ -45,9 +45,10 @@ export class SketchbookCmdExport {
     /*  register the CLI command "export"  */
     static register (command: Command): void {
         command
-            .argument("<uri>", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
-                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", " +
-                "where a page is required for PNG and SVG, and its absence exports all pages into one PDF")
+            .argument("<uri>", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>[@]|#<alias>[@]]\", " +
+                "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>[@]\", " +
+                "where a page is required for PNG and SVG, its absence exports all pages into one PDF, " +
+                "and \"@\" exports the attachment of the page (in its own format)")
             .option("-f, --format <format>", "export format: \"png\", \"svg\", or \"pdf\"", parseFormat, "pdf")
             .option("-o, --output <file>", "output file, or \"-\" for stdout " +
                 "(default: \"<book>[-<page>].<format>\" in the working directory)")
@@ -56,17 +57,18 @@ export class SketchbookCmdExport {
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
             .action(async (uri: string, opts: ExportOptions) => {
-                const { canonical, output } = await SketchbookCmdExport.export(uri, opts)
+                const { canonical, output, format } = await SketchbookCmdExport.export(uri, opts)
                 if (output !== "-")
                     await writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (reference)")}\n` +
-                        `SketchBook: ${opts.format.toUpperCase()} ▶ ${chalk.blue(output)}${chalk.dim(" (export)")}\n`)
+                        `SketchBook: ${format.toUpperCase()} ▶ ${chalk.blue(output)}${chalk.dim(" (export)")}\n`)
             })
     }
 
     /*  export a page as PNG, SVG, or PDF, or (without a page) all pages of a book as one PDF,
-        through the API of the service (resolving the shelf keywords like the open command),
-        into a file or onto stdout, returning the canonical URI and the output file  */
-    static async export (uri: string, opts: ExportOptions): Promise<{ canonical: string, output: string }> {
+        or the attachment of a page (in its own format, as PNG or SVG), through the API of the
+        service (resolving the shelf keywords like the open command), into a file or onto stdout,
+        returning the canonical URI, the output file, and the format  */
+    static async export (uri: string, opts: ExportOptions): Promise<{ canonical: string, output: string, format: ExportFormat }> {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
         const ref     = parseSketchbookUri(uri, project !== null ? "project" : "user")
@@ -81,20 +83,21 @@ export class SketchbookCmdExport {
             headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
-        const path     = page !== undefined ?
-            `api/${ref.shelf}/${ref.book}/${page}.${opts.format}` :
-            `api/${ref.shelf}/${ref.book}.pdf`
+        const path     = page === undefined ? `api/${ref.shelf}/${ref.book}.pdf` :
+            ref.attachment ? `api/${ref.shelf}/${ref.book}/${page}@` :
+                `api/${ref.shelf}/${ref.book}/${page}.${opts.format}`
         const response = await fetch(new URL(path, base), { headers, signal: AbortSignal.timeout(120 * 1000) })
         if (!response.ok) {
             const data = await response.json().catch(() => null) as { error?: string } | null
             throw new Error(`failed to export book "${ref.book}": ${data?.error ?? `HTTP ${response.status}`}`)
         }
         const data   = Buffer.from(await response.arrayBuffer())
-        const output = opts.output ?? `${ref.book}${page !== undefined ? `-${page}` : ""}.${opts.format}`
+        const format = ref.attachment ? (response.headers.get("Content-Type")?.startsWith("image/svg") ? "svg" : "png") : opts.format
+        const output = opts.output ?? `${ref.book}${page !== undefined ? `-${page}` : ""}${ref.attachment ? "@" : ""}.${format}`
         if (output === "-")
             await writeStdout(data)
         else
             await fs.promises.writeFile(output, data)
-        return { canonical: formatSketchbookUri(ref), output }
+        return { canonical: formatSketchbookUri(ref), output, format }
     }
 }

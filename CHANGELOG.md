@@ -5,6 +5,14 @@ ChangeLog
 0.9.4 (2026-12-13)
 ------------------
 
+-   FEATURE [code, othr, docs]: Page Attachments
+    Every page carries an optional PNG or SVG attachment `#<page>@`, exchanged via CLI, REST, MCP,
+    and an editor popup, whose preview (in a frame `Attachment`) becomes the page content.
+
+-   FEATURE [code, docs]: AI Mode of Rich Client
+    Generates a page as SVG attachment by the `--agent` tool (Claude, Codex, or Copilot, confined to
+    its directory, never reading `.env`) from attachment, style, theme, red-marked page, and prompt.
+
 -   FEATURE [code, docs]: CLI Command `sketchbook await`
     Waits for a change of a page or book (relative to a known state hash), followed by a delay
     without further changes, through the change events of the service.
@@ -12,6 +20,14 @@ ChangeLog
 -   FEATURE [othr, docs]: Looping Conversion of Skill `/sketchbook convert --loop`
     Awaits every change of the page via `sketchbook await` and re-converts the page into its SVG
     file, until stopped by the user or the removal of the page.
+
+-   IMPROVEMENT [code, docs]: Model and Effort Selection of AI Mode
+    The AI popup selects the model (per agent tool, with suggestions) and the effort (`auto`, `low`,
+    `medium`, `high`), remembered per book, trading quality for speed and tokens of the generation.
+
+-   IMPROVEMENT [code, docs]: Single-Turn Generation of AI Mode
+    The agent gets the images attached and replies with the SVG, without any file round-trips (and
+    for Claude without tools and default system prompt), cutting a generation from 41s to 24s.
 
 -   BUGFIX [othr]: Conversion of Skill `/sketchbook convert` Without Scene
     Comprehends the sketch from its rendering alone, as the scene of a large sketch exceeds the
