@@ -425,7 +425,9 @@ and kept current live. A tile opens its book in the editor, and is renamed, clon
 shelf, as `<book>-copy`), copied, or removed by its actions, while the add tab creates and opens
 a new book, or pastes a copied book onto the shelf of the tab (under the entered name, if any).
 Likewise, the page tiles of the sidebar clone a page (directly after it) or copy it, and its
-paste tab pastes a copied page after the last page. The sidebar logo leads back to it.
+paste tab pastes a copied page after the last page. The sidebar logo leads back to it, while a
+click on the shelf/book box of the sidebar shows the creation and last modification times and the
+numbers of pages and attachments of the book in a popup.
 Like the editor, it offers at its top right the toggles of the QR-Codes (here of the dashboard)
 and of the theme.
 
@@ -448,6 +450,8 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   `DELETE /api/{shelf}/{book}`: delete a book with all its pages.
 -   `PATCH /api/{shelf}/{book}` with `{ book }`: rename a book within its shelf.
 -   `GET /api/{shelf}/{book}/index.json`: read the index `index.json` of a book.
+-   `GET /api/{shelf}/{book}/info`: determine `{ created, modified, pages, attachments }` of a
+    book (its creation and last modification times, and its numbers of pages and attachments).
 -   `GET /api/{shelf}/{book}.pdf`: read all pages of a book as one multi-page PDF.
 -   `GET /api/{shelf}/{book}/{page}.{excalidraw,png,svg,pdf}`: read a page, where the vector
     PDF is generated from the SVG rendering (or, for a page without it, from the PNG rendering).

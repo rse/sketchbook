@@ -269,6 +269,14 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             h.response(await sketchbook.index(await refOf(request))).type("application/json"))
     })
 
+    /*  determine the information about a book (its creation and modification times, and its numbers
+        of pages and of attachments), taking precedence over the page route below, too  */
+    server.route({
+        method:  "GET",
+        path:    "/api/{shelf}/{book}/info",
+        handler: api(async (request) => sketchbook.bookInfo(await refOf(request)))
+    })
+
     /*  read the PDF export of all pages of a book (unambiguous, as a book name has no dot)  */
     server.route({
         method:  "GET",

@@ -4,14 +4,14 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { useRef, useState }                      from "react"
+import { useEffect, useRef, useState }           from "react"
 import { flushSync }                             from "react-dom"
 import type { DragEvent, ReactElement }          from "react"
 
-import type { Page }                             from "../common/sketchbook-common"
+import type { Page, BookInfo }                   from "../common/sketchbook-common"
 import { shelfKind }                             from "./sketchbook-api"
 import { CLONE_ICON, COPY_ICON, PASTE_ICON,
-    ADD_ICON, EXIT_ICON }                        from "./sketchbook-ui-editor"
+    ADD_ICON, EXIT_ICON, useDismiss }            from "./sketchbook-ui-editor"
 import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
 import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
 import type { Theme }                            from "./sketchbook-util-theme"
@@ -19,8 +19,15 @@ import type { Theme }                            from "./sketchbook-util-theme"
 /*  the custom type of a dragged page tile  */
 const DRAG_TYPE = "application/x-sketchbook-page"
 
-/*  the sidebar next to the editor: the logo, the info about the book,
-    the page tiles (selected by a click, renamed in place, cloned, copied, removed, and moved by
+/*  format a time (in milliseconds since the epoch) in local time as "YYYY-MM-DD HH:MM"  */
+const timestamp = (time: number): string => {
+    const d   = new Date(time)
+    const pad = (n: number): string => String(n).padStart(2, "0")
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/*  the sidebar next to the editor: the logo, the info about the book (with the popup of its
+    creation and modification times and its numbers of pages and attachments), the page tiles (selected by a click, renamed in place, cloned, copied, removed, and moved by
     drag and drop), the add tab (plus the paste tab of a copied page), and the footer  */
 export const Sidebar = (props: {
     shelf:        string
@@ -33,6 +40,7 @@ export const Sidebar = (props: {
     current:      number
     pastable:     boolean
     run:          (action: () => Promise<void>) => void
+    onInfo:       () => Promise<BookInfo>
     onSelect:     (page: number) => Promise<void>
     onAdd:        () => Promise<void>
     onMove:       (page: number, to: number) => Promise<void>
@@ -49,6 +57,34 @@ export const Sidebar = (props: {
 
     /*  the input field of the alias of a page during its in-place editing  */
     const aliasInput = useRef<HTMLInputElement | null>(null)
+
+    /*  the position of the open popup of the book information (vertically centered right of the
+        book box, fixed, as the sidebar clips its content), its container, and its information  */
+    const [ about,   setAbout   ] = useState<{ top: number, left: number } | null>(null)
+    const [ details, setDetails ] = useState<BookInfo | null>(null)
+    const aboutBox = useRef<HTMLDivElement | null>(null)
+    useDismiss(about !== null, aboutBox, () => { setAbout(null) })
+    const toggleAbout = (ev: { currentTarget: HTMLElement }): void => {
+        const box = ev.currentTarget.getBoundingClientRect()
+        setAbout(about !== null ? null : { top: box.top + box.height / 2, left: box.right + 12 })
+    }
+
+    /*  load the book information while its popup is open, anew on every change of the book
+        (as each one refreshes the pages)  */
+    const open = about !== null
+    useEffect(() => {
+        if (!open)
+            return
+        let valid = true
+        props.onInfo().then((info) => {
+            if (valid)
+                setDetails(info)
+        }).catch(() => {
+            if (valid)
+                setDetails(null)
+        })
+        return () => { valid = false }
+    }, [ open, props.pages ])
 
     /*  start the in-place editing of the alias of a page, rendering and focusing its input field
         synchronously within the tap or click, as touch devices (especially iOS) show their
@@ -111,9 +147,24 @@ export const Sidebar = (props: {
                 <button className="add exit" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
                     {EXIT_ICON} Exit Book
                 </button>
-                <div className="book">
-                    <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
-                    <span className="prefix">Book:</span> {props.book}
+                <div className="about" ref={aboutBox}>
+                    <div className={`book${open ? " active" : ""}`} title="information about book" onClick={toggleAbout}>
+                        <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
+                        <span className="prefix">Book:</span> {props.book}
+                    </div>
+                    {about !== null && (
+                        <div className="bubble" style={{ top: about.top, left: about.left }}>
+                            <div className="title">Book Information</div>
+                            <table>
+                                <tbody>
+                                    <tr><td>Created:</td><td>{details !== null ? timestamp(details.created) : "-"}</td></tr>
+                                    <tr><td>Modified:</td><td>{details !== null ? timestamp(details.modified) : "-"}</td></tr>
+                                    <tr><td>Pages:</td><td>{details?.pages ?? "-"}</td></tr>
+                                    <tr><td>Attachments:</td><td>{details?.attachments ?? "-"}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </div>
                 {props.error !== "" && <div className="error">ERROR: {props.error}</div>}
             </div>

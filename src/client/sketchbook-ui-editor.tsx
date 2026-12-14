@@ -231,7 +231,7 @@ const CHEVRON_ICON = (
 )
 
 /*  close an open popup by a click outside of its container or by the Escape key  */
-const useDismiss = (open: boolean, container: { current: HTMLElement | null }, close: () => void): void => {
+export const useDismiss = (open: boolean, container: { current: HTMLElement | null }, close: () => void): void => {
     useEffect(() => {
         if (!open)
             return
@@ -1000,7 +1000,10 @@ export const Editor = (props: {
                                     content={content}
                                     generating={props.generating}
                                     onSettings={props.onAiSettings}
-                                    onGenerate={(append) => { props.onGenerate({ append }) }}
+                                    onGenerate={(append) => {
+                                        setPrompting(false)
+                                        props.onGenerate({ append })
+                                    }}
                                     onCancel={props.onCancelGenerate}
                                 />
                             )}

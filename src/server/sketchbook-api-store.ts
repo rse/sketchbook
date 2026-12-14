@@ -13,7 +13,7 @@ import { EventEmitter }               from "node:events"
 import { SHELF_ID, REMOTE_SESSION,
     EMPTY_SCENE, BLANK_SVG }          from "../common/sketchbook-common.js"
 import type { Page, Change,
-    BookEntry }                       from "../common/sketchbook-common.js"
+    BookEntry, BookInfo }             from "../common/sketchbook-common.js"
 import { NAME }                       from "./sketchbook-api-url.js"
 import type { SketchbookRef }         from "./sketchbook-api-url.js"
 
@@ -389,6 +389,24 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             if (!fs.existsSync(path.join(dir, "index.json")))
                 await this.index(dir)
             return fs.promises.readFile(path.join(dir, "index.json"))
+        })
+    }
+
+    /*  determine the information about a book, where its creation time is the birth time of its
+        directory (kept by a renaming, or else its change time without file system support for it),
+        and its modification time the one of its index (like in the catalog)  */
+    async bookInfo (ref: SketchbookRef): Promise<BookInfo> {
+        const dir = this.bookDir(ref)
+        return this.locked(dir, async () => {
+            const pages = await this.scanExisting(ref, dir)
+            const stat  = await fs.promises.stat(dir)
+            const index = await ifExists(fs.promises.stat(path.join(dir, "index.json"))) ?? stat
+            return {
+                created:     Math.floor(stat.birthtimeMs > 0 ? stat.birthtimeMs : stat.ctimeMs),
+                modified:    Math.floor(index.mtimeMs),
+                pages:       pages.length,
+                attachments: pages.filter((p) => this.attached(dir, p) !== null).length
+            }
         })
     }
 

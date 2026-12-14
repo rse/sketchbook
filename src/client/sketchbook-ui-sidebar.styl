@@ -177,10 +177,51 @@ actions()
         font-weight:    bold
         line-height:    1.1
         color:          var(--c-title-text)
+        cursor:         pointer
         .shelf
             font-size:      14.4px
         .prefix
             font-weight:    normal
+
+        /*  the book box with its open popup (and any time on hover, like the tiles)  */
+        &.active
+            background:     var(--c-select)
+        :root[data-hover] &:hover
+            background:     var(--c-select)
+
+    /*  the popup of the book information right of the book box, as a speech bubble (an island
+        with an arrow pointing left at the book box), positioned fixed by its vertical center  */
+    .bubble
+        position:       fixed
+        z-index:        10
+        transform:      translateY(-50%)
+        padding:        0.75rem
+        border-radius:  0.5rem
+        background:     var(--c-island)
+        box-shadow:     var(--c-shadow)
+        text-align:     left
+        white-space:    nowrap
+        font-size:      0.875rem
+        color:          var(--c-text)
+        &::before
+            content:        ""
+            position:       absolute
+            top:            calc(50% - 0.5rem)
+            left:           -0.5rem
+            border-top:     0.5rem solid transparent
+            border-bottom:  0.5rem solid transparent
+            border-right:   0.5rem solid var(--c-island)
+        .title
+            margin-bottom:  0.375rem
+            color:          var(--c-accent)
+            font-weight:    600
+        table
+            border-collapse: collapse
+        td
+            padding:        1px 0
+        td:first-child
+            padding-right:  0.75rem
+            color:          var(--c-text-soft)
 
     /*  the error message, as a box like the book name, in error color  */
     .error

@@ -7,8 +7,8 @@
 import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
 import type { Page, PageFormat, Info,
-    Change, BookEntry, AgentEffort,
-    StyleImage }                       from "../common/sketchbook-common"
+    Change, BookEntry, BookInfo,
+    AgentEffort, StyleImage }          from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
@@ -200,6 +200,11 @@ export class Api {
     /*  list the pages of the book  */
     async pages (): Promise<Page[]> {
         return (await this.call("GET", this.book)).json() as Promise<Page[]>
+    }
+
+    /*  determine the information about the book  */
+    async bookInfo (): Promise<BookInfo> {
+        return (await this.call("GET", `${this.book}/info`)).json() as Promise<BookInfo>
     }
 
     /*  determine the information about the service  */

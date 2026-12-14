@@ -5,7 +5,7 @@
 */
 
 import type { Page, PageFormat,
-    BookEntry }                            from "../common/sketchbook-common.js"
+    BookEntry, BookInfo }                  from "../common/sketchbook-common.js"
 import { SketchBookStore, SketchBookError } from "./sketchbook-api-store.js"
 import type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
@@ -18,7 +18,7 @@ import type { AgentTool }                  from "./sketchbook-util-agent.js"
 import { generateSvg }                     from "./sketchbook-util-generate.js"
 
 export type { Page, PageFormat,
-    BookEntry }                            from "../common/sketchbook-common.js"
+    BookEntry, BookInfo }                  from "../common/sketchbook-common.js"
 export { parseSketchbookUri,
     formatSketchbookUri }                  from "./sketchbook-api-url.js"
 export type { SketchbookRef }              from "./sketchbook-api-url.js"
@@ -99,6 +99,12 @@ export class SketchBook {
     /*  read the index of a book (as JSON text "index.json")  */
     index (ref: SketchbookRef): Promise<Buffer> {
         return this.use().readIndex(ref)
+    }
+
+    /*  determine the information about a book (its creation and modification times,
+        and its numbers of pages and of attachments)  */
+    bookInfo (ref: SketchbookRef): Promise<BookInfo> {
+        return this.use().bookInfo(ref)
     }
 
     /*  create or update a page, with its scene and its renderings (PNG and optional SVG)  */

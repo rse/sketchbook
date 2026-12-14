@@ -84,6 +84,15 @@ export interface BookEntry {
     modified: number
 }
 
+/*  the information about a book: the times of its creation and of its last modification
+    (in milliseconds since the epoch), and its numbers of pages and of attachments  */
+export interface BookInfo {
+    created:     number
+    modified:    number
+    pages:       number
+    attachments: number
+}
+
 /*  the information about the service for the rich client and the CLI, with its base URLs for other
     devices: directly (unless through a loopback address) and through the tunnel (while established),
     and the agent tool of the AI generation (null if unavailable)  */

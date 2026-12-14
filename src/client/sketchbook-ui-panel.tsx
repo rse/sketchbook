@@ -949,6 +949,7 @@ export const Panel = (): ReactElement => {
                 current={current}
                 pastable={clip?.page !== undefined}
                 run={run}
+                onInfo={() => api.bookInfo()}
                 onSelect={select}
                 onAdd={add}
                 onMove={move}

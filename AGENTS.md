@@ -59,15 +59,17 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
         `open()`, `books()`, `catalog()`, `pages()`, `read()`, `readAttachment()`, `index()`,
-        `write()`, `import()`, `generate()`, `remove()`, `clone()`, `rename()`, `renameBook()`,
-        `move()`, `watch()`) and the `version`
+        `bookInfo()`, `write()`, `import()`, `generate()`, `remove()`, `clone()`, `rename()`,
+        `renameBook()`, `move()`, `watch()`) and the `version`
         constant, taken from `Version.current()`, where `read()` also generates the PDF export of a
         page (or, without a page, of the whole book), `import()` replaces a page by an SVG or PNG
         image (or stores it as the attachment of a page), `generate()` generates the content of a
         page by the agent tool, `remove()` deletes a page (or, without a page, the whole book, or
         the attachment of a page), `clone()` duplicates
         a page (also into another book) or, without a page, a book (also onto another shelf),
-        `catalog()` lists all books of all shelves, and `watch()` without a book watches all books
+        `catalog()` lists all books of all shelves, `bookInfo()` determines the creation time (birth
+        time of its directory) and modification time (of its `index.json`) and the numbers of pages
+        and attachments of a book, and `watch()` without a book watches all books
 
     -   `src/server/sketchbook-api-store.ts`: the book store `SketchBookStore` behind the API facade
         (shelf resolution, registry of the project shelves, per-book mutex, atomic writes,
@@ -133,7 +135,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
         pages, thin wrapper over the API, including the raw SVG or PNG import into a page via
         `POST /api/{shelf}/{book}/{page}`, the attachment of a page via
-        `{GET,POST,DELETE} /api/{shelf}/{book}/{page}@`, the AI generation via
+        `{GET,POST,DELETE} /api/{shelf}/{book}/{page}@`, the book information via
+        `GET /api/{shelf}/{book}/info`, the AI generation via
         `POST /api/generate` (its JSON result streamed after heartbeat spaces against idle
         timeouts, and cancelled by a client disconnect), and the cloning of a page or book
         via `POST /api/clone`) and the WebSocket `/api/events` (change events of a book
@@ -253,7 +256,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         client (offering its re-creation)
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and exit button
-        leading to the dashboard, info, tiles with drag and drop, in-place alias editing, cloning,
+        leading to the dashboard, info with the popup of the book information on a click on the
+        shelf/book box, tiles with drag and drop, in-place alias editing, cloning,
         and copying, add tab, paste tab of a copied page, footer)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
