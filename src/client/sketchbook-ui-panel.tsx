@@ -720,7 +720,8 @@ export const Panel = (): ReactElement => {
     }
 
     /*  generate a new content of the current page (saved first) by the AI agent of the service,
-        into the page itself or a new page appended to the book, and show this page with the
+        into the page itself or a new page appended to the book (whose creation is caused by this
+        client, so it never shifts the shown page), and show this page with the
         preview of the generated attachment assembled from its pieces (saved soon), where the
         generated content supersedes a local edit of the page made meanwhile, and a cancellation
         is no failure  */
@@ -730,15 +731,19 @@ export const Panel = (): ReactElement => {
         generation.current = controller
         setRunning(true)
         try {
-            const model  = aiConfig.models[info?.agent ?? ""]?.trim() ?? ""
-            const { page } = await api.generate(currentRef.current, {
-                style:  aiConfig.style,
-                theme:  aiConfig.theme,
-                prompt: aiConfig.prompt,
-                append,
-                ...(model !== "" ? { model } : {}),
-                effort: aiConfig.effort
-            }, controller.signal)
+            const model   = aiConfig.models[info?.agent ?? ""]?.trim() ?? ""
+            let page      = currentRef.current
+            const request = async (): Promise<void> => {
+                ({ page } = await api.generate(currentRef.current, {
+                    style:  aiConfig.style,
+                    theme:  aiConfig.theme,
+                    prompt: aiConfig.prompt,
+                    append,
+                    ...(model !== "" ? { model } : {}),
+                    effort: aiConfig.effort
+                }, controller.signal))
+            }
+            await (append ? perform(request) : request())
             if (append)
                 await refreshTiles(await refreshPages())
             else {

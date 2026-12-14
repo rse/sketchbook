@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+0.9.5 (2026-12-14)
+------------------
+
+-   BUGFIX [code]: Lost Attachment of Page Appended by AI Generation
+    Counts the page creation as local, so its change event no longer shifts the shown page,
+    whose autosave then wrote the assembled pieces into a further page without the attachment.
+
 0.9.4 (2026-12-14)
 ------------------
 
