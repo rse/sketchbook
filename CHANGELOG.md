@@ -5,6 +5,10 @@ ChangeLog
 0.9.4 (2026-12-13)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Layout Changes of Pieces in AI Mode
+    Passes moved, resized, duplicated, and removed pieces of an SVG preview to the agent as exact
+    layout changes of the elements of the SVG, which the prompt requires to apply.
+
 -   IMPROVEMENT [code, docs]: Low Effort as Default of AI Mode
     Generates with effort `low` unless chosen otherwise, in both the API and the rich client,
     where the effort `auto` still selects the default of the agent tool.

@@ -131,8 +131,9 @@ export class SketchBook {
             throw err
         })
         const delta  = await store.readPage(ref, "png")
+        const scene  = (await store.readPage(ref, "excalidraw")).toString("utf8")
         const svg    = Buffer.from(await generateSvg({ tool: opts.agent, model: opts.model, effort: opts.effort },
-            { source, style: opts.style, theme: opts.theme, delta, prompt: opts.prompt }, opts.signal))
+            { source, style: opts.style, theme: opts.theme, delta, scene, prompt: opts.prompt }, opts.signal))
         let page: ReturnType<typeof attachmentPage>
         try {
             page = attachmentPage(svg, "svg")

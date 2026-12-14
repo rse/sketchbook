@@ -42,6 +42,23 @@ export type PageFormat = "excalidraw" | "png" | "svg" | "pdf"
 /*  the tag ("customData") of the elements of the preview of an attachment of a page  */
 export const ATTACHMENT_TAG = { sketchbook: "attachment" } as const
 
+/*  the tag of a piece of the cut preview of an SVG attachment (a background stays locked), with
+    the number of its element among the drawn children of the root of the SVG (or of its sole
+    drawn group, recursively), its original box (in the rendering of the SVG at the size of the
+    preview), and the original position of the preview on the page  */
+export type PieceTag = {
+    sketchbook: typeof ATTACHMENT_TAG.sketchbook
+    piece:      "background" | "content"
+    index:      number
+    box:        [ number, number, number, number ]
+    origin:     [ number, number ]
+}
+
+/*  the SVG elements which draw nothing on their own (and hence are no pieces of an SVG)  */
+export const SVG_UNDRAWN: readonly string[] = [ "defs", "style", "title", "desc", "metadata", "script",
+    "symbol", "clipPath", "mask", "marker", "linearGradient", "radialGradient", "pattern", "filter",
+    "font", "font-face" ]
+
 /*  a change of a book, as pushed to the clients (with the former position of a moved page),
     where "remove" is the removal of the entire book (with page 0), also by its renaming into "to",
     "create" with page 0 is the creation of the entire book as a clone, and "attachment" marks a

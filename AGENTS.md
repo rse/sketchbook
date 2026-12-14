@@ -205,8 +205,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         into the scene of a page: a PNG as an image element, an SVG (parsed via `@xmldom/xmldom`,
         flattened via `svgpath`) as polylines (filled outlines closed and filled, their holes with
         the page background) and image elements, the scene `attachmentPage()` of the preview of an
-        attachment (a locked image in a frame `Attachment`, both tagged by `customData`), plus the
-        PNG and SVG renderings of the scene (rendered by itself, with SVG images inlined,
+        attachment (a locked image in a frame `Attachment`, both tagged by `customData`, at the
+        size `attachmentSize()`), the pieces `svgPieces()` of an SVG (as cut by the rich client),
+        plus the PNG and SVG renderings of the scene (rendered by itself, with SVG images inlined,
         rasterized via `@resvg/resvg-js`)
 
     -   `src/server/sketchbook-util-agent.ts`: the abstraction of the agent tools `claude`,
@@ -219,8 +220,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-util-generate.ts`: the AI generation `generateSvg()` of the content
         of a page by an agent tool, from the source attachment, the style example, the theme
-        (as text), the page PNG (delta), and the prompt (embedded into the processing `PROMPT`,
-        with all textual inputs inlined), as the SVG document of the reply of the agent
+        (as text), the page PNG (delta), the moved, resized, duplicated, or removed pieces of an
+        SVG source on the page (`layoutChanges()`, from the scene of the page), and the prompt
+        (embedded into the processing `PROMPT`, with all textual inputs inlined), as the SVG
+        document of the reply of the agent
 
     -   `src/server/sketchbook-util-version.ts`: the class `Version` with `current()` (from
         `package.json`) and `latest()` (NPM registry, via `update-notifier`, cached or direct)
@@ -288,11 +291,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
 -   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
     and ids, session ids, the rich client URL hash, page, change, and info types, the empty
-    scene, and the styles `STYLES`, pre-defined themes `THEMES`, default theme `DEFAULT_THEME`,
-    theme expansion
-    `themeRamps()`, suggested models per agent tool `AGENT_MODELS`, model syntax
-    `AGENT_MODEL_SYNTAX`, and effort levels `AGENT_EFFORTS` with default `DEFAULT_EFFORT` of the
-    AI generation)
+    scene, the tags of the preview of an attachment `ATTACHMENT_TAG` and of its pieces
+    `PieceTag`, the undrawn SVG elements `SVG_UNDRAWN`, and the styles `STYLES`, pre-defined
+    themes `THEMES`, default theme `DEFAULT_THEME`, theme expansion `themeRamps()`, suggested
+    models per agent tool `AGENT_MODELS`, model syntax `AGENT_MODEL_SYNTAX`, and effort levels
+    `AGENT_EFFORTS` with default `DEFAULT_EFFORT` of the AI generation)
 
 -   `etc/`: the build configuration
 

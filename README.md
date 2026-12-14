@@ -262,6 +262,8 @@ instruction), and store the
 resulting SVG as the attachment and sole content of the page. Its preview is already cut into
 its pieces, reassembled as a group inside its frame: a drag moves the whole group, and a piece
 moves alone after a double-click into the group (or after *Explode*, which ungroups them).
+The next generation takes moved, resized, duplicated, and removed pieces into account,
+passed to the agent as exact layout changes of the elements of the SVG.
 This way, a concept is refined step by step: sketch, generate, move pieces around
 or draw red refinements onto the result, generate again.
 

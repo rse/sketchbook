@@ -4,9 +4,12 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-/*  a piece of an exploded SVG: its box (relative to the rendering of the whole SVG) and
-    its own SVG (as a Base64 data URL)  */
+import { SVG_UNDRAWN } from "../common/sketchbook-common"
+
+/*  a piece of an exploded SVG: the number of its element among the drawn children, its box
+    (relative to the rendering of the whole SVG), and its own SVG (as a Base64 data URL)  */
 export interface Piece {
+    index:   number
     x:       number
     y:       number
     width:   number
@@ -14,12 +17,9 @@ export interface Piece {
     dataURL: string
 }
 
-/*  the SVG namespace, the elements drawing nothing on their own, the attribute marking the
-    pieces, and the padding of the box of a piece (covering its strokes and markers, which
-    the measured geometry excludes)  */
+/*  the SVG namespace, the attribute marking the pieces, and the padding of the box of a piece
+    (covering its strokes and markers, which the measured geometry excludes)  */
 const SVG_NS  = "http://www.w3.org/2000/svg"
-const HIDDEN  = new Set([ "defs", "style", "title", "desc", "metadata", "script", "symbol", "clipPath",
-    "mask", "marker", "linearGradient", "radialGradient", "pattern", "filter", "font", "font-face" ])
 const MARK    = "data-sketchbook-piece"
 const PADDING = 8
 
@@ -49,7 +49,7 @@ export const explodeSvg = async (text: string, width: number, height: number): P
 
     /*  determine and mark the pieces  */
     const drawn = (el: Element): Element[] =>
-        Array.from(el.children).filter((child) => child.namespaceURI === SVG_NS && !HIDDEN.has(child.localName))
+        Array.from(el.children).filter((child) => child.namespaceURI === SVG_NS && !SVG_UNDRAWN.includes(child.localName))
     let pieces = drawn(root)
     while (pieces.length === 1 && (pieces[0].localName === "g" || pieces[0].localName === "a"))
         pieces = drawn(pieces[0])
@@ -101,7 +101,7 @@ export const explodeSvg = async (text: string, width: number, height: number): P
         const [ w, h ] = [ round(x1 - x0), round(y1 - y0) ]
         const svg = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
             `${serializer.serializeToString(clone)}</svg>`
-        return [ { x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
+        return [ { index: i, x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
     })
 }
 

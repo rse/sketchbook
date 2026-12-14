@@ -10,7 +10,8 @@ import type { Element }              from "@xmldom/xmldom"
 import svgpath                       from "svgpath"
 import { Resvg }                     from "@resvg/resvg-js"
 
-import { ATTACHMENT_TAG }            from "../common/sketchbook-common.js"
+import { ATTACHMENT_TAG,
+    SVG_UNDRAWN }                    from "../common/sketchbook-common.js"
 import { SketchBookError }           from "./sketchbook-api-store.js"
 
 /*  the formats of an import  */
@@ -53,8 +54,9 @@ const MAX_ELEMENTS = 50000
 const PADDING      = 10
 const BACKGROUND   = "#ffffff"
 
-/*  the PNG signature, the XLink namespace, and the named colors (the most common ones)  */
+/*  the PNG signature, the SVG and XLink namespaces, and the named colors (the most common ones)  */
 const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
+const SVG_NS        = "http://www.w3.org/2000/svg"
 const XLINK         = "http://www.w3.org/1999/xlink"
 const NAMED: Record<string, string> = {
     black:  "#000000", white:  "#ffffff", red:    "#ff0000", green:  "#008000",
@@ -356,7 +358,7 @@ const imageElement = (dataURL: string, files: Record<string, FileData>,
 }
 
 /*  parse an SVG into its root element (rejecting a malformed one, or one without root "svg")  */
-const svgRoot = (text: string): Element => {
+export const svgRoot = (text: string): Element => {
     let root: Element | null
     try {
         root = new DOMParser({ onError: (level, msg) => {
@@ -573,26 +575,46 @@ export const importPage = (data: Buffer, format: ImportFormat): { excalidraw: st
 /*  the size of an SVG attachment without any size information  */
 const ATTACHMENT_SIZE: Point = [ 1024, 768 ]
 
+/*  determine the size of the preview of an SVG or PNG attachment (its natural size)  */
+export const attachmentSize = (data: Buffer, format: ImportFormat): Point => {
+    if (format === "png") {
+        if (data.length < 24 || !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
+            throw new SketchBookError("invalid", "invalid PNG")
+        return [ data.readUInt32BE(16), data.readUInt32BE(20) ]
+    }
+    const root = svgRoot(data.toString("utf8"))
+    const vb   = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+    const len  = (text: string | null, def: number): number =>
+        /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
+    const w    = len(root.getAttribute("width"),  vb[2] ?? 0)
+    const h    = len(root.getAttribute("height"), vb[3] ?? 0)
+    return w > 0 && h > 0 ? [ w, h ] : ATTACHMENT_SIZE
+}
+
+/*  determine the pieces of an SVG, as cut by the rich client: the drawn children of its root
+    (or of its sole drawn group, recursively)  */
+export const svgPieces = (root: Element): Element[] => {
+    const drawn = (el: Element): Element[] => {
+        const result: Element[] = []
+        for (let i = 0; i < el.childNodes.length; i++) {
+            const child = el.childNodes.item(i)
+            if (child !== null && child.nodeType === child.ELEMENT_NODE && (child as Element).namespaceURI === SVG_NS
+                && !SVG_UNDRAWN.includes((child as Element).localName ?? ""))
+                result.push(child as Element)
+        }
+        return result
+    }
+    let pieces = drawn(root)
+    while (pieces.length === 1 && (pieces[0].localName === "g" || pieces[0].localName === "a"))
+        pieces = drawn(pieces[0])
+    return pieces
+}
+
 /*  make the preview of an SVG or PNG attachment the sole content of a page: the attachment as a
     locked image element (at its natural size, so it can be drawn over) inside a frame named
     "Attachment", both tagged as the preview, and render the scene into the renderings of the page  */
 export const attachmentPage = (data: Buffer, format: ImportFormat): { excalidraw: string, png: Buffer, svg: string } => {
-    let size = ATTACHMENT_SIZE
-    if (format === "png") {
-        if (data.length < 24 || !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
-            throw new SketchBookError("invalid", "invalid PNG")
-        size = [ data.readUInt32BE(16), data.readUInt32BE(20) ]
-    }
-    else {
-        const root = svgRoot(data.toString("utf8"))
-        const vb   = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
-        const len  = (text: string | null, def: number): number =>
-            /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
-        const w    = len(root.getAttribute("width"),  vb[2] ?? 0)
-        const h    = len(root.getAttribute("height"), vb[3] ?? 0)
-        if (w > 0 && h > 0)
-            size = [ w, h ]
-    }
+    const size = attachmentSize(data, format)
     const files: Record<string, FileData> = {}
     const dataURL = `data:${format === "png" ? "image/png" : "image/svg+xml"};base64,${data.toString("base64")}`
     const frame: Elem = { ...element("frame", 0, 0, size[0], size[1], 1), strokeColor: "#bbbbbb", strokeWidth: 2,

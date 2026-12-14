@@ -9,14 +9,20 @@ import * as os                  from "node:os"
 import * as path                from "node:path"
 import { fileURLToPath }        from "node:url"
 
+import type { Element as XmlElement } from "@xmldom/xmldom"
+
 import { STYLES, themeRamps,
     AGENT_EFFORTS, DEFAULT_EFFORT,
-    AGENT_MODEL_SYNTAX }        from "../common/sketchbook-common.js"
-import type { AgentEffort }     from "../common/sketchbook-common.js"
+    AGENT_MODEL_SYNTAX,
+    ATTACHMENT_TAG }            from "../common/sketchbook-common.js"
+import type { AgentEffort,
+    PieceTag }                  from "../common/sketchbook-common.js"
 import { SketchBookError }      from "./sketchbook-api-store.js"
 import { runAgent }             from "./sketchbook-util-agent.js"
 import type { AgentTool,
     AgentImage }                from "./sketchbook-util-agent.js"
+import { svgRoot, svgPieces,
+    attachmentSize }            from "./sketchbook-util-import.js"
 import type { ImportFormat }    from "./sketchbook-util-import.js"
 
 /*  the maximum duration of a generation by the agent (in milliseconds)  */
@@ -28,7 +34,7 @@ const TIMEOUT = 15 * 60 * 1000
     larger), all textual inputs are inlined, and the result is the reply (sparing the agent all
     round-trips of reading and writing files)  */
 const PROMPT = (source: { file: string } | { svg: string } | null,
-    style: { label: string, svg: string }, theme: string, prompt: string): string => [
+    style: { label: string, svg: string }, theme: string, prompt: string, layout: string | null): string => [
     "You generate the new content of a page of a sketchbook as one standalone SVG image,",
     "step by step refining it from the hand-drawn input of the user.",
     "",
@@ -38,7 +44,14 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
         ": the SOURCE image, the result of the previous generation step, to be refined.",
         "- \"delta.png\" (attached image): the current page, the DELTA specification:",
         "  the SOURCE image as previewed on the page, plus everything the user changed or drew",
-        "  onto or around it."
+        "  onto or around it. The preview may consist of individual pieces of the SOURCE image",
+        "  (its drawn top-level elements), which the user may have moved, resized, duplicated,",
+        "  or removed.",
+        ...(layout !== null ? [
+            "- <layout-changes> (below): the exact changes of these pieces, numbered in document order",
+            "  of the drawn children of the root element of the SOURCE image (or of its sole group),",
+            "  with their boxes in the user coordinates of its root element."
+        ] : [])
     ] : [
         "- \"delta.png\" (attached image): the current page, a hand-drawn sketch of the",
         "  user, which is the specification of the image to generate (there is no SOURCE image yet)."
@@ -54,7 +67,12 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
     "  apply these instructions, and leave the overlay itself out of the result.",
     ...(source !== null ? [
         "- Everything else in \"delta.png\" which differs from the SOURCE image is an intended change",
-        "  of the content: take it over into the result."
+        "  of the content, including moved, resized, duplicated, or removed parts: take it over into",
+        "  the result, and adjust everything depending on it (like connectors, alignment, and spacing)."
+    ] : []),
+    ...(layout !== null ? [
+        "- Apply all <layout-changes> exactly: place each moved piece at its new box (keeping its",
+        "  content), repeat a duplicated piece at each of its boxes, and leave out a removed piece."
     ] : []),
     "- Produce a clean, high-fidelity SVG with \"viewBox\", \"width\", and \"height\", without any",
     "  scripts and without any external references (embed everything).",
@@ -66,6 +84,7 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
     `<theme>\n${theme}</theme>`,
     "",
     ...(source !== null && "svg" in source ? [ `<source-image>\n${source.svg.trim()}\n</source-image>`, "" ] : []),
+    ...(layout !== null ? [ `<layout-changes>\n${layout}\n</layout-changes>`, "" ] : []),
     `<instruction>\n${prompt !== "" ? prompt : "(none: follow \"delta.png\" alone)"}\n</instruction>`,
     ""
 ].join("\n")
@@ -75,16 +94,84 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
 const themeText = (theme: string): string =>
     themeRamps(theme).map((ramp) => `- ${ramp.name}: ${ramp.colors.join(", ")}\n`).join("")
 
+/*  describe the layout changes of the pieces of the cut preview of an SVG source image on a page
+    (moved or resized, duplicated, or removed), relative to their original boxes and to the
+    background piece (as the preview as a whole may have been moved), in the user coordinates
+    of the root of the SVG, one change per line (or null without any pieces or changes)  */
+const layoutChanges = (svg: string, scene: string): string | null => {
+    type Elem = { isDeleted?: boolean, x: number, y: number, width: number, height: number, customData?: Partial<PieceTag> }
+    let elements: Elem[]
+    let root: XmlElement
+    try {
+        elements = (JSON.parse(scene) as { elements?: Elem[] }).elements ?? []
+        root     = svgRoot(svg)
+    }
+    catch (_err: unknown) {
+        return null
+    }
+    const pieces = elements.flatMap((el) => {
+        const tag = el.customData
+        return !el.isDeleted && tag?.sketchbook === ATTACHMENT_TAG.sketchbook && typeof tag.index === "number"
+            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag } ] : []
+    })
+    if (pieces.length === 0)
+        return null
+
+    /*  the box of a piece on the page, relative to the original position of the preview,
+        shifted back by the movement of the background piece (if any)  */
+    type Piece = typeof pieces[number]
+    const at = (p: Piece): number[] => [ p.el.x - p.tag.origin[0], p.el.y - p.tag.origin[1], p.el.width, p.el.height ]
+    const background = pieces.find((p) => p.tag.piece === "background")
+    const shift      = background !== undefined ? at(background).slice(0, 2).map((v, k) => v - background.tag.box[k]) : [ 0, 0 ]
+    const box = (p: Piece): number[] => at(p).map((v, k) => k < 2 ? v - shift[k] : v)
+
+    /*  map a box from the rendering at the size of the preview into the user coordinates of
+        the root (by its view box, uniformly scaled and centered)  */
+    const [ w, h ] = attachmentSize(Buffer.from(svg), "svg")
+    const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+    let [ s, tx, ty ] = [ 1, 0, 0 ]
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+        s  = Math.min(w / vb[2], h / vb[3])
+        tx = (w - vb[2] * s) / 2 - vb[0] * s
+        ty = (h - vb[3] * s) / 2 - vb[1] * s
+    }
+    const r   = (n: number): number => Math.round(n * 10) / 10
+    const fmt = (b: number[]): string =>
+        `(x ${r((b[0] - tx) / s)}, y ${r((b[1] - ty) / s)}, width ${r(b[2] / s)}, height ${r(b[3] / s)})`
+
+    /*  compare the pieces with their original boxes, identifying each by its element  */
+    const lines: string[] = []
+    svgPieces(root).forEach((el, i) => {
+        const id   = el.getAttribute("id")
+        const text = (el.textContent ?? "").replace(/\s+/g, " ").trim()
+        const name = `piece ${i + 1}, <${el.localName ?? ""}${id ? ` id="${id}"` : ""}>` +
+            (text !== "" ? ` with text "${text.length > 40 ? `${text.slice(0, 40)}...` : text}"` : "")
+        const own  = pieces.filter((p) => p.tag.index === i)
+        if (own.length === 0)
+            lines.push(`- ${name}: removed`)
+        else {
+            const from  = own[0].tag.box
+            const boxes = own.map(box)
+            if (boxes.length > 1 || boxes[0].some((v, k) => Math.abs(v - from[k]) > 1))
+                lines.push(`- ${name}: ${boxes.length > 1 ? "duplicated and " : ""}moved from ${fmt(from)} ` +
+                    `to ${boxes.map(fmt).join(" and ")}`)
+        }
+    })
+    return lines.length > 0 ? lines.join("\n") : null
+}
+
 /*  generate a new page content as an SVG by an agent tool (with a model, else its default, and
     an effort, else the default effort, where "auto" is the default of the tool), from the
     source image (null for the first generation), the example image of a style, a theme, the
-    current page (as the delta specification, in its PNG rendering), and the prompt of the
-    user, inside a temporary directory  */
+    current page (as the delta specification, in its PNG rendering, plus the layout changes of
+    the pieces of an SVG source image from its scene), and the prompt of the user, inside a
+    temporary directory  */
 export const generateSvg = async (agent: { tool: AgentTool, model?: string, effort?: string }, inputs: {
     source: { data: Buffer, format: ImportFormat } | null
     style:  string
     theme:  string
     delta:  Buffer
+    scene:  string
     prompt: string
 }, signal?: AbortSignal): Promise<string> => {
     /*  determine the inputs, rejecting an invalid model or effort, an unknown style, or an invalid theme  */
@@ -119,7 +206,8 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
             source = { svg: inputs.source.data.toString("utf8") }
         for (const image of images)
             await fs.promises.writeFile(path.join(dir, image.file), image.data)
-        const prompt = PROMPT(source, { label: style.label, svg: example }, theme, inputs.prompt.trim())
+        const layout = source !== null && "svg" in source ? layoutChanges(source.svg, inputs.scene) : null
+        const prompt = PROMPT(source, { label: style.label, svg: example }, theme, inputs.prompt.trim(), layout)
         const reply = await runAgent({ ...agent, effort: effort !== "auto" ? effort as AgentEffort : undefined },
             prompt, dir, images, TIMEOUT, signal).catch((err: unknown) => {
             throw new SketchBookError("failed", err instanceof Error ? err.message : String(err))

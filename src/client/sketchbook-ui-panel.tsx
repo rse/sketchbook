@@ -21,7 +21,7 @@ import QRCode                                    from "qrcode"
 import { EMPTY_SCENE, BLANK_SVG, clientHash,
     STYLES, DEFAULT_THEME, DEFAULT_EFFORT,
     ATTACHMENT_TAG }                             from "../common/sketchbook-common"
-import type { Page, Info, Change }               from "../common/sketchbook-common"
+import type { Page, Info, Change, PieceTag }     from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl,
     readClip, writeClip, watchClip }             from "./sketchbook-api"
 import type { Route, BookRef }                   from "./sketchbook-api"
@@ -178,9 +178,9 @@ const isAttachment = (el: ExcalidrawElement): boolean =>
 
 /*  the kind of a piece of the cut preview of an attachment (also tagged as the preview), where
     a background stays locked on the explosion of the pieces  */
-type PieceKind = "background" | "content"
+type PieceKind = PieceTag["piece"]
 const pieceOf = (el: ExcalidrawElement): PieceKind | undefined =>
-    isAttachment(el) ? (el.customData as { piece?: PieceKind }).piece : undefined
+    isAttachment(el) ? (el.customData as Partial<PieceTag>).piece : undefined
 
 /*  the minimum share of the width and height of the preview of an attachment covered by a
     piece of it which makes it a background  */
@@ -227,7 +227,8 @@ const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Bl
             index:         null,
             groupIds:      assembled && kind === "content" ? [ groupId ] : [],
             boundElements: null,
-            customData:    { ...ATTACHMENT_TAG, piece: kind },
+            customData:    { ...ATTACHMENT_TAG, piece: kind, index: p.index, box: [ p.x, p.y, p.width, p.height ],
+                origin: [ image.x, image.y ] } satisfies PieceTag,
             seed:          Math.floor(Math.random() * 2 ** 31),
             version:       1,
             versionNonce:  Math.floor(Math.random() * 2 ** 31),
