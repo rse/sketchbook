@@ -2,20 +2,8 @@
 ChangeLog
 =========
 
-0.9.4 (2026-12-13)
+0.9.4 (2026-12-14)
 ------------------
-
--   IMPROVEMENT [code, docs]: Layout Changes of Pieces in AI Mode
-    Passes moved, resized, duplicated, and removed pieces of an SVG preview to the agent as exact
-    layout changes of the elements of the SVG, which the prompt requires to apply.
-
--   IMPROVEMENT [code, docs]: Low Effort as Default of AI Mode
-    Generates with effort `low` unless chosen otherwise, in both the API and the rich client,
-    where the effort `auto` still selects the default of the agent tool.
-
--   BUGFIX [code]: Hover Effect of Tiles and Tabs with Pen on Touch Devices
-    Gates the hover effects by the current pointer (mouse or pen) instead of the primary one,
-    so a hovering Apple Pencil highlights tiles and tabs, while a finger touch never sticks.
 
 -   FEATURE [code, docs]: Zoom-to-Fit Button in Rich Client
     Adds a button right of the pencil pressure toggle at the top right of the canvas, which zooms
@@ -41,13 +29,21 @@ ChangeLog
     Awaits every change of the page via `sketchbook await` and re-converts the page into its SVG
     file, until stopped by the user or the removal of the page.
 
+-   IMPROVEMENT [code, docs]: Layout Changes of Pieces in AI Mode
+    Passes moved, resized, duplicated, and removed pieces of an SVG preview to the agent as exact
+    layout changes of the elements of the SVG, which the prompt requires to apply.
+
 -   IMPROVEMENT [code, docs]: Model and Effort Selection of AI Mode
     The AI popup selects the model (per agent tool, with suggestions) and the effort (`auto`, `low`,
-    `medium`, `high`), remembered per book, trading quality for speed and tokens of the generation.
+    `medium`, `high`), remembered per book. Defaults to `low`, where `auto` uses the tool default.
 
 -   IMPROVEMENT [code, docs]: Single-Turn Generation of AI Mode
     The agent gets the images attached and replies with the SVG, without any file round-trips (and
     for Claude without tools and default system prompt), cutting a generation from 41s to 24s.
+
+-   BUGFIX [code]: Hover Effect of Tiles and Tabs with Pen on Touch Devices
+    Gates the hover effects by the current pointer (mouse or pen) instead of the primary one,
+    so a hovering Apple Pencil highlights tiles and tabs, while a finger touch never sticks.
 
 -   BUGFIX [othr]: Conversion of Skill `/sketchbook convert` Without Scene
     Comprehends the sketch from its rendering alone, as the scene of a large sketch exceeds the
