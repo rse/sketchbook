@@ -1,7 +1,7 @@
 {
     "private":                                    true,
     "name":                                       "sketchbook-web",
-    "version":                                    "0.9.4",
+    "version":                                    "0.9.5",
     "description":                                "SketchBook - Easy Concept Sketching",
     "author":                                     "Dr. Ralf S. Engelschall <rse@engelschall.com>",
     "license":                                    "Apache-2.0",
