@@ -496,10 +496,20 @@ export const Panel = (): ReactElement => {
         timer.current = window.setTimeout(() => { run(save) }, AUTOSAVE_DELAY)
     }
 
+    /*  the location hash of a page of the book  */
+    const pageHash = (page: number): string => clientHash(route.shelf, route.book, String(page))
+
+    /*  show a page navigated to by the user, recording it in the history of the browser  */
+    const visit = async (page: number): Promise<void> => {
+        show(page, await api.scene(page))
+        if (parseRoute(window.location.hash).page !== page)
+            window.history.pushState(null, "", pageHash(page))
+    }
+
     /*  select a page, saving the current one first  */
     const select = async (page: number): Promise<void> => {
         await save()
-        show(page, await api.scene(page))
+        await visit(page)
     }
 
     /*  perform a creation, deletion, or move of a page, counting it as caused by this client
@@ -522,7 +532,7 @@ export const Panel = (): ReactElement => {
         const png  = await blankPng()
         await perform(() => api.save(page, EMPTY_SCENE, png, BLANK_SVG))
         await refreshTiles(await refreshPages())
-        show(page, await api.scene(page))
+        await visit(page)
     }
 
     /*  clear the canvas (after its confirmation) like Excalidraw does it, by marking all
@@ -574,7 +584,7 @@ export const Panel = (): ReactElement => {
         await save()
         const cloned = (await perform(() => api.clone(page))).page ?? page
         await refreshTiles(await refreshPages())
-        show(cloned, await api.scene(cloned))
+        await visit(cloned)
     }
 
     /*  copy a page into the clipboard  */
@@ -593,7 +603,7 @@ export const Panel = (): ReactElement => {
         await save()
         const pasted = (await perform(() => source.clone(page, { shelf: route.shelf, book: route.book }))).page ?? 0
         await refreshTiles(await refreshPages())
-        show(pasted, await api.scene(pasted))
+        await visit(pasted)
     }
 
     /*  move a page to another position, keeping the current page selected  */
@@ -885,12 +895,29 @@ export const Panel = (): ReactElement => {
                 enqueue(null)
         })
 
-        /*  save a pending edit once the client is hidden, and (after saving it) reload on a changed route  */
+        /*  save a pending edit once the client is hidden, and (after saving it) show the page of a
+            changed route within the book (like on the back and forward buttons), else reload  */
         const onHide = (): void => {
             if (document.visibilityState === "hidden")
                 run(save)
         }
-        const onRoute = (): void => { run(() => save().finally(() => { window.location.reload() })) }
+        const onRoute = (): void => {
+            const hash = window.location.hash
+            const next = parseRoute(hash)
+            if (next.dashboard || next.shelf !== route.shelf || next.book !== route.book || next.ticket !== undefined) {
+                run(() => save().finally(() => { window.location.reload() }))
+                return
+            }
+            run(async () => {
+                await save()
+                const target = next.page ?? pagesRef.current.find((p) => p.alias === next.alias)?.page ?? 1
+                const page   = pagesRef.current.some((p) => p.page === target) ? target : 1
+                if (page !== currentRef.current)
+                    show(page, await api.scene(page))
+                if (window.location.hash === hash && next.page !== page)
+                    window.history.replaceState(null, "", pageHash(page))
+            })
+        }
         document.addEventListener("visibilitychange", onHide)
         window.addEventListener("hashchange", onRoute)
         const unwatch = watchClip(setClip)
@@ -901,6 +928,13 @@ export const Panel = (): ReactElement => {
             window.removeEventListener("hashchange", onRoute)
         }
     }, [])
+
+    /*  keep the page number of the location in step with the current page (also on its
+        renumbering), without a history entry of its own  */
+    useEffect(() => {
+        if (current > 0 && parseRoute(window.location.hash).page !== current)
+            window.history.replaceState(null, "", pageHash(current))
+    }, [ current ])
 
     /*  load the attachment of the current page, anew on every change of it or of the pages  */
     useEffect(() => {

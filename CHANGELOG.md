@@ -5,6 +5,10 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   IMPROVEMENT [code]: Page Number in URL and Browser History
+    Keeps the page number of the rich client URL in step with the current page, and lets the
+    browser back and forward buttons switch between the visited pages without a reload.
+
 -   BUGFIX [code]: Project Shelf of Sessions outside Git
     Lets a client outside a Git working copy explicitly bind its session to no project, so its
     shelf "project" is unavailable instead of the one of the client which started the service.
