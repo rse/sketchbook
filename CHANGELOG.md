@@ -9,6 +9,11 @@ ChangeLog
     Drops the definitions (gradients, patterns, markers, clip paths, masks, filters, and symbols)
     a piece no longer references, so it no longer carries the ones of all other pieces.
 
+-   BUGFIX [code]: Stalled Clients After Changes Through a Tunnel
+    Times out the reads of the rich client after 60 seconds, and replaces its event stream once
+    the new heartbeat of the service stays silent for 50 seconds, so a stalled transfer or a dead
+    connection (e.g. through a tunnel) no longer stops it from showing later changes.
+
 0.9.6 (2026-12-14)
 ------------------
 

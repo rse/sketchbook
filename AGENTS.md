@@ -140,7 +140,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `POST /api/generate` (its JSON result streamed after heartbeat spaces against idle
         timeouts, and cancelled by a client disconnect), and the cloning of a page or book
         via `POST /api/clone`) and the WebSocket `/api/events` (change events of a book
-        or of all books), registered by `registerRest()`
+        or of all books, plus heartbeat messages), registered by `registerRest()`
 
     -   `src/server/sketchbook-service-mcp.ts`: the MCP endpoint `/mcp` (stateless Streamable HTTP),
         registered by `registerMcp()`, with the tools `sketchbook_open`, `sketchbook_read` (the

@@ -480,7 +480,8 @@ project directory bound to it by the header `Sketchbook-Project`:
 -   WebSocket `/api/events`: after a message `{ shelf, book }` (or `{ all: true }`), receive every
     change of the book (or of all books) as `{ shelf, book, page, op }` (with `op` `remove` and
     `page` `0` for the removal of the entire book, plus its new name `to` for its renaming,
-    and with `op` `create` and `page` `0` for the creation of an entire book as a clone).
+    and with `op` `create` and `page` `0` for the creation of an entire book as a clone), and
+    a heartbeat message `{}` every 20 seconds (so a client can detect a dead connection).
 
 Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf),
 `409` (shelf `project` unavailable, alias already used, book already existing, or last page), and

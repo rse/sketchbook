@@ -376,7 +376,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
 
     /*  push the changes of a book to the WebSocket peers which subscribed
         to it (by a message "{ shelf, book }") or to all books (by a message "{ all: true }"),
-        pinging them within the idle timeout of 30 seconds of a tunnel  */
+        pinging them within the idle timeout of 30 seconds of a tunnel, and sending them a heartbeat
+        message "{}" as often, as a browser cannot observe the pings to detect a dead connection  */
     server.route({
         method:  "POST",
         path:    "/api/events",
@@ -389,6 +390,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                     connect:    () => { ctx.peer(true) },
                     disconnect: ({ ctx: wsCtx }) => {
                         ctx.peer(false)
+                        clearInterval(wsCtx.beat as ReturnType<typeof setInterval> | undefined)
                         const unwatch = wsCtx.unwatch as (() => void) | undefined
                         unwatch?.()
                     }
@@ -397,7 +399,12 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         },
         handler: api(async (request, h) => {
             const { initially, ws, ctx: wsCtx } = request.websocket()
-            if (!initially) {
+            if (initially)
+                wsCtx.beat = setInterval(() => {
+                    if (ws.readyState === ws.OPEN)
+                        ws.send("{}")
+                }, 20 * 1000)
+            else {
                 const sub = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, all?: unknown }
                 if (sub.all !== true && (!isShelf(sub.shelf) || typeof sub.book !== "string"))
                     throw new SketchBookError("invalid", "expected { shelf, book } or { all: true }")

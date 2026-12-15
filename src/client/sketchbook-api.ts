@@ -121,6 +121,12 @@ export const writeStyles = (styles: OwnStyle[]): void => {
     }
 }
 
+/*  the longest a read of the API may take, so a stalled transfer (e.g. through a tunnel) fails
+    instead of blocking the processing of all later changes, and the longest the event stream
+    may stay silent, as the service sends a heartbeat on it every 20 seconds  */
+const READ_TIMEOUT = 60 * 1000
+const SILENCE_MAX  = 50 * 1000
+
 /*  convert a blob into Base64  */
 export const base64 = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -153,13 +159,14 @@ export class Api {
     }
 
     /*  request the API, with a JSON body or a raw one (a blob, of its media type),
-        optionally cancelled by an abort signal  */
+        optionally cancelled by an abort signal (else a read times out)  */
     private async request (method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
         const headers: Record<string, string> = {}
         if (body !== undefined)
             headers["Content-Type"] = body instanceof Blob ? body.type : "application/json"
         const response = await fetch(new URL(`api/${path}`, window.location.href), {
-            method, headers, cache: "no-store", signal,
+            method, headers, cache: "no-store",
+            signal: signal ?? (method === "GET" ? AbortSignal.timeout(READ_TIMEOUT) : undefined),
             body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined })
         if (!response.ok) {
             if (response.status === 401)
@@ -250,7 +257,8 @@ export class Api {
     /*  read the attachment of a page (null if it has none)  */
     async attachment (page: number): Promise<Blob | null> {
         await this.ready
-        const response = await fetch(new URL(`api/${this.book}/${page}@`, window.location.href), { cache: "no-store" })
+        const response = await fetch(new URL(`api/${this.book}/${page}@`, window.location.href),
+            { cache: "no-store", signal: AbortSignal.timeout(READ_TIMEOUT) })
         if (response.status === 404)
             return null
         if (!response.ok)
@@ -313,11 +321,13 @@ export class Api {
     }
 
     /*  subscribe to the changes of the book (or, on the dashboard, of all books), once the ticket
-        is redeemed, re-connecting on connection loss, but not on a rejection by the access guard
+        is redeemed, re-connecting on connection loss (also on a silently dead connection, detected
+        by the missing heartbeat of the service), but not on a rejection by the access guard
         (where the session cookie authenticates the WebSocket, as it carries no headers)  */
     events (onChange: (change: Change) => void, onConnect: () => void): () => void {
         let ws     = null as WebSocket | null
         let closed = false
+        let seen   = 0
         const connect = (): void => {
             if (closed)
                 return
@@ -325,11 +335,13 @@ export class Api {
             url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
             const socket = new WebSocket(url)
             socket.onopen = () => {
+                seen = Date.now()
                 socket.send(JSON.stringify(this.route.dashboard ? { all: true } :
                     { shelf: this.route.shelf, book: this.route.book }))
                 onConnect()
             }
             socket.onmessage = (ev: MessageEvent<string>) => {
+                seen = Date.now()
                 const change = JSON.parse(ev.data) as Partial<Change>
                 if (typeof change.op === "string" && typeof change.page === "number")
                     onChange(change as Change)
@@ -341,8 +353,21 @@ export class Api {
             ws = socket
         }
         this.ready.then(connect, () => { /*  failed redemption already reported by the API calls  */ })
+
+        /*  replace a connection without any message (not even the heartbeat) for too long,
+            e.g. one silently dropped by a tunnel or by the sleep of the device  */
+        const watchdog = setInterval(() => {
+            if (ws === null || ws.readyState !== WebSocket.OPEN || Date.now() - seen <= SILENCE_MAX)
+                return
+            const dead = ws
+            dead.onclose   = null
+            dead.onmessage = null
+            dead.close()
+            connect()
+        }, 10 * 1000)
         return () => {
             closed = true
+            clearInterval(watchdog)
             ws?.close()
         }
     }
