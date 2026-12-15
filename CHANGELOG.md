@@ -9,6 +9,10 @@ ChangeLog
     Drops the definitions (gradients, patterns, markers, clip paths, masks, filters, and symbols)
     a piece no longer references, so it no longer carries the ones of all other pieces.
 
+-   BUGFIX [code]: Bounded PNG Rendering of Imported and Generated Pages
+    Limits the PNG rendering of a page to 8192 pixels per side, so an imported or generated SVG or
+    PNG declaring a huge size can no longer exhaust the memory of the service.
+
 -   BUGFIX [code]: Stalled Clients After Changes Through a Tunnel
     Times out the reads of the rich client after 60 seconds, and replaces its event stream once
     the new heartbeat of the service stays silent for 50 seconds, so a stalled transfer or a dead

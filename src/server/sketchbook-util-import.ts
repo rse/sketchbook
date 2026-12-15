@@ -12,7 +12,8 @@ import { Resvg }                     from "@resvg/resvg-js"
 
 import { ATTACHMENT_TAG,
     SVG_UNDRAWN }                    from "../common/sketchbook-common.js"
-import { SketchBookError }           from "./sketchbook-api-store.js"
+import { SketchBookError,
+    PNG_SIGNATURE }                  from "./sketchbook-api-store.js"
 
 /*  the formats of an import  */
 export type ImportFormat = "png" | "svg"
@@ -49,15 +50,16 @@ interface FileData {
 }
 
 /*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
-    referenced, content), the padding of the renderings, and the background color of the page  */
-const MAX_ELEMENTS = 50000
-const PADDING      = 10
-const BACKGROUND   = "#ffffff"
+    referenced, content), the maximum side of the PNG rendering (guarding against excessive
+    memory), the padding of the renderings, and the background color of the page  */
+const MAX_ELEMENTS  = 50000
+const MAX_RENDERING = 8192
+const PADDING       = 10
+const BACKGROUND    = "#ffffff"
 
-/*  the PNG signature, the SVG and XLink namespaces, and the named colors (the most common ones)  */
-const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
-const SVG_NS        = "http://www.w3.org/2000/svg"
-const XLINK         = "http://www.w3.org/1999/xlink"
+/*  the SVG and XLink namespaces, and the named colors (the most common ones)  */
+const SVG_NS = "http://www.w3.org/2000/svg"
+const XLINK  = "http://www.w3.org/1999/xlink"
 const NAMED: Record<string, string> = {
     black:  "#000000", white:  "#ffffff", red:    "#ff0000", green:  "#008000",
     blue:   "#0000ff", yellow: "#ffff00", orange: "#ffa500", purple: "#800080",
@@ -565,8 +567,10 @@ const scenePage = (elements: Elem[], files: Record<string, FileData>,
         el.index = indexOf(i)
     const excalidraw = `${JSON.stringify({ type: "excalidraw", version: 2, source: "https://sketchbook.tools",
         elements, appState: {}, files }, null, 4)}\n`
-    const svg = renderSvg(elements, files)
-    const png = new Resvg(svg, { font: { loadSystemFonts: fonts } }).render().asPng()
+    const svg  = renderSvg(elements, files)
+    const size = new Resvg(svg, { font: { loadSystemFonts: false } })
+    const zoom = Math.min(1, MAX_RENDERING / Math.max(size.width, size.height))
+    const png  = new Resvg(svg, { font: { loadSystemFonts: fonts }, fitTo: { mode: "zoom", value: zoom } }).render().asPng()
     return { excalidraw, png, svg }
 }
 

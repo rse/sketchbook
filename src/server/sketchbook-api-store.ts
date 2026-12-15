@@ -22,8 +22,8 @@ const BLANK_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC", "base64")
 
 /*  the signature of a PNG file, and the start of an SVG file (after an optional XML declaration)  */
-const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
-const SVG_START     = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/
+export const PNG_SIGNATURE = Buffer.from([ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ])
+const SVG_START            = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg[\s>]/
 
 /*  the error of a store (or generation) operation, classified for its callers  */
 export class SketchBookError extends Error {
