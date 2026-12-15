@@ -343,6 +343,10 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 throw new SketchBookError("invalid", "expected { alias?: <string> | null, page?: <number> }")
             let ref                 = await refOf(request, request.params.page as string)
             let result: Page | null = null
+
+            /*  check the position before a renaming, so a combined request does not fail half-done  */
+            if (body.alias !== undefined && body.page !== undefined && body.page > (await sketchbook.pages(ref)).length)
+                throw new SketchBookError("invalid", `invalid target position "${body.page}"`)
             if (body.alias !== undefined) {
                 result = await sketchbook.rename(ref, body.alias)
                 ref    = { ...ref, page: result.page, alias: undefined }
