@@ -195,8 +195,9 @@ export class SketchbookCmdMcp {
         }
 
         /*  prepare a tool call: track a call of "sketchbook_open" for mirroring, take the local
-            output file (relative to the working directory) off a call of "sketchbook_export", and
-            pass on the content of the local input file of a call of "sketchbook_import" instead  */
+            output file (relative to the working directory) off a call of "sketchbook_export" (by
+            default exporting in the format of its extension), and pass on the content of the
+            local input file of a call of "sketchbook_import" instead  */
         const prepare = async (msg: JSONRPCRequest): Promise<JSONRPCRequest> => {
             const name = msg.params?.name
             const args = msg.params?.arguments as Record<string, unknown> | undefined
@@ -205,7 +206,9 @@ export class SketchbookCmdMcp {
             else if (name === "sketchbook_export" && typeof args?.output === "string") {
                 const { output, ...rest } = args
                 outputs.set(msg.id, path.resolve(output))
-                return { ...msg, params: { ...msg.params, arguments: rest } }
+                const m      = output.match(/\.(png|svg|pdf)$/i)
+                const format = rest.format ?? m?.[1].toLowerCase()
+                return { ...msg, params: { ...msg.params, arguments: format !== undefined ? { ...rest, format } : rest } }
             }
             else if (name === "sketchbook_import" && typeof args?.input === "string") {
                 const { input, ...rest } = args

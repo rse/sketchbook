@@ -70,6 +70,10 @@ ChangeLog
     Ignores non-numeric transforms, points, and view boxes, skips the hole detection of shapes with
     over 1000 contours, and rounds the corners of rects without `ry` like the SVG renderers.
 
+-   BUGFIX [code]: Export Format by File Extension in MCP Bridge
+    Lets `sketchbook_export` of `sketchbook mcp` default to the format of the extension of its
+    local `output` file, instead of silently writing a PDF into e.g. a `*.svg` file.
+
 -   REFACTOR [code]: Shared Service Access of CLI Commands
     Lets the commands `open`, `export`, `import`, `remove`, and `await` reach the service and build
     their request headers through one shared `serviceAccess()` instead of five copies.

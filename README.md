@@ -506,7 +506,8 @@ Tools:
     Export a page as PNG, SVG, or PDF (default), or, without a page, the whole book as PDF,
     or, for `#<page>@`, the attachment of a page in its own format,
     like `sketchbook export`, into the local file `output` (written by the stdio bridge
-    `sketchbook mcp`), or else return it as an embedded resource.
+    `sketchbook mcp`, by default in the format of its extension), or else return it as an
+    embedded resource.
 
 -   `sketchbook_import(uri, input? | data?, format?)`:
     Irreversibly replace the content of a page by an SVG or PNG image (or, for `#<page>@`, by the
