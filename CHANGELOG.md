@@ -13,6 +13,10 @@ ChangeLog
     Opens no book while its renaming is in flight, keeps the error of a failed user action across
     background listings, and fetches the service information also after a failed first listing.
 
+-   BUGFIX [code]: Autosave into Shifted Pages in Rich Client
+    Follows the shift of the current page by a removal, insertion, or move at once, so an autosave
+    meanwhile no longer overwrites another page, and keeps the canvas of an unaffected page.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 

@@ -309,8 +309,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the dashboard and the sidebar show them at once, while refreshing them in the background
 
 -   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
-    and ids, session ids, the rich client URL hash, page, change, and info types, the empty
-    scene, the tags of the preview of an attachment `ATTACHMENT_TAG` and of its pieces
+    and ids, session ids, the rich client URL hash, page, change, and info types, the shift of a
+    page by a move `shiftedPage()`, the empty scene, the tags of the preview of an attachment `ATTACHMENT_TAG` and of its pieces
     `PieceTag`, the undrawn SVG elements `SVG_UNDRAWN`, and the styles `STYLES`, own style
     image type `StyleImage`, pre-defined
     themes `THEMES`, default theme `DEFAULT_THEME`, theme expansion `themeRamps()`, suggested

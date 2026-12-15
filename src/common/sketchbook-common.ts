@@ -82,6 +82,10 @@ export interface Change {
     attachment?: boolean
 }
 
+/*  determine the new position of a page at "cur" after a move of the page at "from" to "to"  */
+export const shiftedPage = (cur: number, from: number, to: number): number =>
+    cur === from ? to : from < cur && to >= cur ? cur - 1 : from > cur && to <= cur ? cur + 1 : cur
+
 /*  a book in the catalog of all books of all shelves: the kind and explicit id of its shelf,
     the label of its shelf (session id or project name, empty for the user shelf), its name,
     and the time of its last modification (in milliseconds since the epoch)  */

@@ -20,7 +20,7 @@ import QRCode                                    from "qrcode"
 
 import { EMPTY_SCENE, BLANK_SVG, clientHash,
     STYLES, DEFAULT_THEME, DEFAULT_EFFORT,
-    ATTACHMENT_TAG }                             from "../common/sketchbook-common"
+    ATTACHMENT_TAG, shiftedPage }                from "../common/sketchbook-common"
 import type { Page, Info, Change, PieceTag }     from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl,
     readClip, writeClip, watchClip,
@@ -255,10 +255,6 @@ const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Bl
     }
 }
 
-/*  determine the new position of a page at "cur" after a move of the page at "from" to "to"  */
-const shiftedPage = (cur: number, from: number, to: number): number =>
-    cur === from ? to : from < cur && to >= cur ? cur - 1 : from > cur && to <= cur ? cur + 1 : cur
-
 /*  the rich client: a panel with the sidebar (info, page tiles, and add tab) next to the
     editor (the Excalidraw canvas of the current page, which is saved automatically)  */
 export const Panel = (): ReactElement => {
@@ -407,10 +403,13 @@ export const Panel = (): ReactElement => {
             return
         dirty.current = false
         try {
-            const page = currentRef.current
             const json = serializeAsJSON(editor.getSceneElements(), editor.getAppState(), editor.getFiles(), "local")
             const png  = await renderPng(editor)
             const svg  = await renderSvg(editor)
+
+            /*  determine the page only after the renderings, as a change by another client
+                may have shifted it meanwhile  */
+            const page = currentRef.current
             lastJson.current = json
             await api.save(page, json, png, svg)
         }
@@ -548,15 +547,24 @@ export const Panel = (): ReactElement => {
         })
     }
 
-    /*  remove a page (after its confirmation) and select its successor (or else its predecessor)  */
+    /*  remove a page (after its confirmation), following the shift of the current page at once
+        (so no autosave meanwhile writes into another page), and, if the current page itself was
+        removed, select its successor (or else its predecessor)  */
     const remove = async (page: number): Promise<void> => {
         setRemoval(null)
         await save()
         await perform(() => api.remove(page))
+        if (currentRef.current > page) {
+            currentRef.current--
+            setCurrent(currentRef.current)
+        }
         const list = await refreshPages()
         await refreshTiles(list)
-        const next = currentRef.current > page || currentRef.current > list.length ? currentRef.current - 1 : currentRef.current
-        show(next, await api.scene(next))
+        if (currentRef.current === page) {
+            dirty.current = false
+            const next = Math.min(page, list.length)
+            show(next, await api.scene(next))
+        }
     }
 
     /*  mark the book as removed (by another client), dropping a pending local edit  */
@@ -579,10 +587,20 @@ export const Panel = (): ReactElement => {
         await refreshPages()
     }
 
+    /*  follow the insertion of a page by this client before (or at) the current page at once
+        (so no autosave meanwhile writes into another page)  */
+    const inserted = (page: number): void => {
+        if (page > 0 && page <= currentRef.current) {
+            currentRef.current++
+            setCurrent(currentRef.current)
+        }
+    }
+
     /*  clone a page (directly after it) and select the copy  */
     const clone = async (page: number): Promise<void> => {
         await save()
         const cloned = (await perform(() => api.clone(page))).page ?? page
+        inserted(cloned)
         await refreshTiles(await refreshPages())
         await visit(cloned)
     }
@@ -602,17 +620,19 @@ export const Panel = (): ReactElement => {
         const page   = from.page
         await save()
         const pasted = (await perform(() => source.clone(page, { shelf: route.shelf, book: route.book }))).page ?? 0
+        inserted(pasted)
         await refreshTiles(await refreshPages())
         await visit(pasted)
     }
 
-    /*  move a page to another position, keeping the current page selected  */
+    /*  move a page to another position, keeping the current page selected (following its shift
+        at once, so no autosave meanwhile writes into another page)  */
     const move = async (page: number, to: number): Promise<void> => {
         await save()
         await perform(() => api.patch(page, { page: to }))
-        await refreshTiles(await refreshPages())
         currentRef.current = shiftedPage(currentRef.current, page, to)
         setCurrent(currentRef.current)
+        await refreshTiles(await refreshPages())
     }
 
     /*  export the current page (saved first) as a download, named after the book and the page,
@@ -834,14 +854,13 @@ export const Panel = (): ReactElement => {
             return
         if (change === null || change.op !== "update" || (change.attachment === true && change.page === currentRef.current))
             setStamp((old) => old + 1)
-        const list = await refreshPages()
-        if (change?.op !== "rename")
-            await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
-        if (change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0) {
+
+        /*  follow a shift of the current page at once, before any refreshing, as the service
+            has renumbered the pages already (so no autosave meanwhile writes into another page)  */
+        const own = change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0
+        if (own)
             local.current--
-            return
-        }
-        if (change?.op === "delete" && change.page < currentRef.current) {
+        else if (change?.op === "delete" && change.page < currentRef.current) {
             currentRef.current--
             setCurrent(currentRef.current)
         }
@@ -855,6 +874,11 @@ export const Panel = (): ReactElement => {
             currentRef.current++
             setCurrent(currentRef.current)
         }
+        const list = await refreshPages()
+        if (change?.op !== "rename")
+            await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
+        if (own)
+            return
 
         /*  await a save in progress, as a reload during it would show a scene the save then overwrites  */
         await saving.current.catch(() => { /*  failure already reported by the caller of the save  */ })
