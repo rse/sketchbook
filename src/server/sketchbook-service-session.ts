@@ -49,9 +49,10 @@ export const sessionId = (): string => {
 }
 
 /*  build the rich client URL "#/<shelf>/<book>/<page-or-alias>[/<ticket>]" of a book
-    (page) on a resolved shelf below the base URL of the service (default: page 1)  */
+    (page) on a resolved shelf below the base URL of the service (default: its last selected
+    page, as remembered by the rich client)  */
 export const clientUrl = (base: string, ref: SketchbookRef, ticket?: string): string => {
-    const page = ref.page !== undefined ? String(ref.page) : ref.alias ?? "1"
+    const page = ref.page !== undefined ? String(ref.page) : ref.alias ?? ""
     return base.replace(/\/*$/, "/") + clientHash(ref.shelf, ref.book, page, ticket)
 }
 

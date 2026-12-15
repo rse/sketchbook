@@ -429,7 +429,9 @@ All commands first load the variables `SKETCHBOOK_*` (and only them) from the en
 
 The rich client is served at `http[s]://<server>:<port>/` with the hash route
 `#/<shelf>/<book>/<page-or-alias>/<ticket>`, where omitted or empty segments default to shelf
-`temp`, book `default`, page `1`, and no ticket (where the token is accepted as ticket, too).
+`temp`, book `default`, the last selected page of the book (else `1`), and no ticket (where the
+token is accepted as ticket, too). The last selected page of each book and the canvas position
+and zoom level of each page are remembered per browser.
 It uses relative URLs only, so it also works
 inside an iframe behind an HTTP proxy.
 

@@ -718,6 +718,7 @@ export const Editor = (props: {
     qrActive:             boolean
     onApi:                (editor: ExcalidrawImperativeAPI) => void
     onChange:             (elements: readonly ExcalidrawElement[], appState: AppState) => void
+    onScroll:             (x: number, y: number, zoom: number) => void
     onExport:             (format: ExportFormat) => void
     onExportBook:         () => void
     onImport:             (file: File) => void
@@ -774,6 +775,11 @@ export const Editor = (props: {
             excalidraw.current?.updateScene({ appState: { openDialog: null } })
         setContent(elements.some((el) => !el.isDeleted))
         latest.current.onChange(elements, appState)
+    }, [])
+
+    /*  pass the changes of the viewport (scroll position and zoom level) of the canvas on  */
+    const onScrollChange = useCallback((x: number, y: number, zoom: AppState["zoom"]): void => {
+        latest.current.onScroll(x, y, zoom.value)
     }, [])
 
     /*  take over the Excalidraw API  */
@@ -901,6 +907,7 @@ export const Editor = (props: {
                     aiEnabled={false}
                     UIOptions={UI_OPTIONS}
                     onChange={onChange}
+                    onScrollChange={onScrollChange}
                     excalidrawAPI={onApi}
                     renderTopRightUI={renderTopRightUI}
                 >

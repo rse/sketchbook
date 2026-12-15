@@ -11,8 +11,9 @@ import type { Page, PageFormat, Info,
     AgentEffort, StyleImage }          from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
-    where omitted or empty segments default to shelf "temp", book "default", page 1, and no ticket,
-    an all-digit page designation is a page number, otherwise a page alias, and a route without
+    where omitted or empty segments default to shelf "temp", book "default", no page (the last
+    selected one), and no ticket, an all-digit page designation is a page number, otherwise a
+    page alias, and a route without
     shelf, book, and page (but optionally with a ticket, also as the short form "#/X-<id>")
     is the one of the dashboard  */
 export interface Route {
@@ -39,20 +40,20 @@ export const parseRoute = (hash: string): Route => {
     const segments = hash.replace(/^#\/?/, "").split("/").map((segment) => decodeSegment(segment))
     if (segments.length === 1 && segments[0].startsWith("X-"))
         return { shelf: DEFAULT_SHELF, book: DEFAULT_BOOK, page: 1, ticket: segments[0], dashboard: true }
-    const page = segments[2] || "1"
+    const page = segments[2] || ""
     return {
         shelf: segments[0] || DEFAULT_SHELF,
         book:  segments[1] || DEFAULT_BOOK,
-        ...(/^\d+$/.test(page) ? { page: Number(page) } : { alias: page }),
+        ...(/^\d+$/.test(page) ? { page: Number(page) } : page !== "" ? { alias: page } : {}),
         ticket:    segments[3] || undefined,
         dashboard: segments.slice(0, 3).every((segment) => segment === "")
     }
 }
 
-/*  build the client URL of the book of the route (at its first page), or of the dashboard,
-    below a base URL, carrying an optional ticket of the service  */
+/*  build the client URL of the book of the route (at its last selected page), or of the
+    dashboard, below a base URL, carrying an optional ticket of the service  */
 export const routeUrl = (base: string, route: Route, ticket?: string): string =>
-    base + (!route.dashboard ? clientHash(route.shelf, route.book, "1", ticket) :
+    base + (!route.dashboard ? clientHash(route.shelf, route.book, "", ticket) :
         ticket !== undefined ? clientHash("", "", "", ticket) : "")
 
 /*  determine the kind of a shelf ("temp", "project", or "user") from its explicit id or keyword  */

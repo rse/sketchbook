@@ -173,6 +173,39 @@ const writeAiSettings = (route: Route, settings: AiSettings): void => {
     }
 }
 
+/*  the view of a book, remembered in the browser (per book): its last selected page and the
+    viewport (scroll position and zoom level) of each of its pages  */
+interface Viewport { x: number, y: number, zoom: number }
+interface BookView { page?: number, viewports: Record<number, Viewport> }
+const viewKey = (route: Route): string => `sketchbook-view:${route.shelf}/${route.book}`
+const readView = (route: Route): BookView => {
+    try {
+        const stored = JSON.parse(window.localStorage.getItem(viewKey(route)) ?? "{}") as Partial<BookView>
+        return { viewports: {}, ...stored }
+    }
+    catch {
+        return { viewports: {} }
+    }
+}
+const updateView = (route: Route, update: (view: BookView) => BookView): void => {
+    try {
+        window.localStorage.setItem(viewKey(route), JSON.stringify(update(readView(route))))
+    }
+    catch {
+        /*  ignore a browser denying the storage  */
+    }
+}
+
+/*  follow a renumbering of the pages by this client in the remembered viewports of the book,
+    by mapping each page to its new number (or to 0 for a removed page)  */
+const renumberView = (route: Route, renumber: (page: number) => number): void => {
+    updateView(route, (view) => ({ ...view, viewports: Object.fromEntries(Object.entries(view.viewports)
+        .flatMap(([ page, viewport ]) => {
+            const to = renumber(Number(page))
+            return to > 0 ? [ [ to, viewport ] as const ] : []
+        })) }))
+}
+
 /*  determine whether an element is part of the preview of an attachment (by its tag)  */
 const isAttachment = (el: ExcalidrawElement): boolean =>
     (el.customData as { sketchbook?: unknown } | undefined)?.sketchbook === ATTACHMENT_TAG.sketchbook
@@ -375,20 +408,31 @@ export const Panel = (): ReactElement => {
         return list
     }
 
-    /*  show a page in the canvas, from its scene JSON (re-mounting the canvas), with the thinnest
-        stroke width for all tools (instead of the "bold" one of Excalidraw), as long as not chosen
-        otherwise (as the scene does not store it)  */
-    const show = (page: number, json: string): void => {
-        const data = JSON.parse(json) as { elements?: ExcalidrawElement[], appState?: Partial<AppState>, files?: BinaryFiles }
+    /*  show a page in the canvas, from its scene JSON (re-mounting the canvas), at its remembered
+        viewport (else, or on request, fitted to its content), with the thinnest stroke width for
+        all tools (instead of the "bold" one of Excalidraw), as long as not chosen otherwise (as
+        the scene does not store it)  */
+    const show = (page: number, json: string, fit = false): void => {
+        const data     = JSON.parse(json) as { elements?: ExcalidrawElement[], appState?: Partial<AppState>, files?: BinaryFiles }
+        const viewport = !fit ? readView(route).viewports[page] : undefined
+        const restored = viewport !== undefined ? { scrollX: viewport.x, scrollY: viewport.y,
+            zoom: { value: viewport.zoom } as AppState["zoom"] } : {}
         version.current    = hashElementsVersion(data.elements ?? [])
         lastJson.current   = json
         currentRef.current = page
         setCurrent(page)
         setScene((old) => ({
             key:  (old?.key ?? 0) + 1,
-            data: { elements: data.elements ?? [], appState: { currentItemStrokeWidth: 1, ...data.appState },
-                files: data.files ?? {}, scrollToContent: true }
+            data: { elements: data.elements ?? [], appState: { currentItemStrokeWidth: 1, ...data.appState, ...restored },
+                files: data.files ?? {}, scrollToContent: viewport === undefined }
         }))
+    }
+
+    /*  remember the viewport of the current page, as changed by the user or on showing the page  */
+    const onScroll = (x: number, y: number, zoom: number): void => {
+        const page = currentRef.current
+        if (page > 0)
+            updateView(route, (view) => ({ ...view, viewports: { ...view.viewports, [page]: { x, y, zoom } } }))
     }
 
     /*  save the current page (scene and rendering), if a local edit is pending
@@ -554,6 +598,7 @@ export const Panel = (): ReactElement => {
         setRemoval(null)
         await save()
         await perform(() => api.remove(page))
+        renumberView(route, (p) => p === page ? 0 : p > page ? p - 1 : p)
         if (currentRef.current > page) {
             currentRef.current--
             setCurrent(currentRef.current)
@@ -587,9 +632,11 @@ export const Panel = (): ReactElement => {
         await refreshPages()
     }
 
-    /*  follow the insertion of a page by this client before (or at) the current page at once
-        (so no autosave meanwhile writes into another page)  */
+    /*  follow the insertion of a page by this client in the remembered viewports and, before
+        (or at) the current page, at once (so no autosave meanwhile writes into another page)  */
     const inserted = (page: number): void => {
+        if (page > 0)
+            renumberView(route, (p) => p >= page ? p + 1 : p)
         if (page > 0 && page <= currentRef.current) {
             currentRef.current++
             setCurrent(currentRef.current)
@@ -630,6 +677,7 @@ export const Panel = (): ReactElement => {
     const move = async (page: number, to: number): Promise<void> => {
         await save()
         await perform(() => api.patch(page, { page: to }))
+        renumberView(route, (p) => shiftedPage(p, page, to))
         currentRef.current = shiftedPage(currentRef.current, page, to)
         setCurrent(currentRef.current)
         await refreshTiles(await refreshPages())
@@ -661,7 +709,7 @@ export const Panel = (): ReactElement => {
         const page = currentRef.current
         const type = /\.svg$/i.test(file.name) ? "image/svg+xml" : /\.png$/i.test(file.name) ? "image/png" : file.type
         await api.import(page, new Blob([ file ], { type }))
-        show(page, await api.scene(page))
+        show(page, await api.scene(page), true)
     }
 
     /*  import a file into the current page, after its confirmation unless the page is empty  */
@@ -695,7 +743,7 @@ export const Panel = (): ReactElement => {
         const page = currentRef.current
         const type = /\.svg$/i.test(file.name) ? "image/svg+xml" : /\.png$/i.test(file.name) ? "image/png" : file.type
         await api.attach(page, new Blob([ file ], { type }))
-        show(page, await api.scene(page))
+        show(page, await api.scene(page), true)
         setAttached(await api.attachment(page))
     }
 
@@ -805,7 +853,7 @@ export const Panel = (): ReactElement => {
                 await save()
             const json      = await api.scene(page)
             const assembled = await assemble(page, json)
-            show(page, assembled ?? json)
+            show(page, assembled ?? json, true)
             if (assembled !== null) {
                 dirty.current = true
                 if (timer.current !== null)
@@ -900,7 +948,8 @@ export const Panel = (): ReactElement => {
             pagesRef.current = list
             setPages(list)
             run(() => cachedTiles(list))
-            const start = route.page ?? list.find((p) => p.alias === route.alias)?.page ?? 1
+            const start = route.page ?? (route.alias !== undefined ?
+                list.find((p) => p.alias === route.alias)?.page : readView(route).page) ?? 1
             const page  = list.some((p) => p.page === start) ? start : 1
             show(page, await api.scene(page))
             await refreshTiles(list)
@@ -934,7 +983,8 @@ export const Panel = (): ReactElement => {
             }
             run(async () => {
                 await save()
-                const target = next.page ?? pagesRef.current.find((p) => p.alias === next.alias)?.page ?? 1
+                const target = next.page ?? (next.alias !== undefined ?
+                    pagesRef.current.find((p) => p.alias === next.alias)?.page : readView(route).page) ?? 1
                 const page   = pagesRef.current.some((p) => p.page === target) ? target : 1
                 if (page !== currentRef.current)
                     show(page, await api.scene(page))
@@ -954,10 +1004,13 @@ export const Panel = (): ReactElement => {
     }, [])
 
     /*  keep the page number of the location in step with the current page (also on its
-        renumbering), without a history entry of its own  */
+        renumbering), without a history entry of its own, and remember it as the last selected
+        page of the book  */
     useEffect(() => {
         if (current > 0 && parseRoute(window.location.hash).page !== current)
             window.history.replaceState(null, "", pageHash(current))
+        if (current > 0)
+            updateView(route, (view) => ({ ...view, page: current }))
     }, [ current ])
 
     /*  load the attachment of the current page, anew on every change of it or of the pages  */
@@ -1042,6 +1095,7 @@ export const Panel = (): ReactElement => {
                 qrActive={qrs !== null}
                 onApi={(editor) => { excalidraw.current = editor }}
                 onChange={onChange}
+                onScroll={onScroll}
                 onExport={(format) => { run(() => exportPage(format)) }}
                 onExportBook={() => { run(exportBook) }}
                 onImport={requestImport}

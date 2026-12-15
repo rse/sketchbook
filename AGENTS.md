@@ -256,7 +256,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
         holding the sidebar and the editor (the book state, autosave, live preview in the tile,
-        change events, the page number in the URL and the browser history, theme, page and book export as download, image import into the page, the
+        change events, the page number in the URL and the browser history, the last selected
+        page per book and the viewport per page in the browser storage, theme, page and book export as download, image import into the page, the
         attachment of the page with its download, upload, explosion, and removal, and the AI
         generation with its settings per book in the browser storage, its cancellation, and its
         result cut into pieces, nested into groups like the SVG, reassembled as a group inside its

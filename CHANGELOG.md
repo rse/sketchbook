@@ -5,6 +5,10 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   FEATURE [code, docs]: Remembered Page and Viewport in Rich Client
+    Opens a book without an explicit page at its last selected page, and shows each page at its last
+    canvas position and zoom level, both remembered per browser in its local storage.
+
 -   BUGFIX [code]: Session Cookie of Rich Client through Tunnel
     Accepts the session cookie of a rich client opened through the tunnel also for its change events
     and its changes, as the tunnel replaces the "Host" header, and marks it secure there again.

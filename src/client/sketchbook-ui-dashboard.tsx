@@ -70,9 +70,9 @@ const initialBooks = (): BookEntry[] => {
 const previewKey = (entry: BookEntry): string =>
     tileKey(entry.shelf, entry.book, 1)
 
-/*  open the editor of a book at its first page (through a reload on the changed route)  */
+/*  open the editor of a book at its last selected page (through a reload on the changed route)  */
 const openBook = (shelf: string, book: string): void => {
-    window.location.hash = clientHash(shelf, book, "1")
+    window.location.hash = clientHash(shelf, book, "")
 }
 
 /*  the dashboard of the rich client: the tabs of the shelf kinds, each with the tiles of the books
