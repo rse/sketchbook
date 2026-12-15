@@ -37,6 +37,50 @@ const dataUrl = (svg: string): string => {
     return `data:image/svg+xml;base64,${btoa(binary)}`
 }
 
+/*  the elements defining referenced content, and the references to them by id (in attributes,
+    as "url(#id)" or as "href" of "#id", and in style sheets, as "url(#id)")  */
+const DEFS = [ "symbol", "clipPath", "mask", "marker", "linearGradient", "radialGradient", "pattern", "filter" ]
+const REF  = /url\(\s*['"]?#([^'")\s]+)/g
+const refsOf = (el: Element): string[] => {
+    const ids: string[] = []
+    for (const attr of Array.from(el.attributes)) {
+        for (const m of attr.value.matchAll(REF))
+            ids.push(m[1])
+        if (attr.localName === "href" && attr.value.startsWith("#"))
+            ids.push(attr.value.slice(1))
+    }
+    if (el.localName === "style")
+        for (const m of (el.textContent ?? "").matchAll(REF))
+            ids.push(m[1])
+    return ids
+}
+
+/*  drop the definitions of an SVG no longer referenced (also indirectly) by its drawn content,
+    so a piece does not carry the definitions of all other pieces  */
+const pruneDefs = (svg: Element): void => {
+    const all   = [ svg, ...Array.from(svg.querySelectorAll("*")) ]
+    const isDef = (el: Element): boolean => DEFS.includes(el.localName)
+    const inDef = (el: Element): boolean => {
+        let node: Element | null = el
+        while (node !== null && !isDef(node))
+            node = node.parentElement
+        return node !== null
+    }
+    const defs  = new Map(all.filter((el) => isDef(el) && el.id !== "").map((el) => [ el.id, el ]))
+    const queue = all.filter((el) => !inDef(el)).flatMap((el) => refsOf(el))
+    const used  = new Set<string>()
+    for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+        const def = defs.get(id)
+        if (used.has(id) || def === undefined)
+            continue
+        used.add(id)
+        queue.push(...[ def, ...Array.from(def.querySelectorAll("*")) ].flatMap((el) => refsOf(el)))
+    }
+    for (const [ id, def ] of defs)
+        if (!used.has(id))
+            def.remove()
+}
+
 /*  determine the leaves of an SVG: its drawn elements other than groups ("g" and "a"), found by
     descending into all groups, each with its path (the positions of its element and of the groups
     it is nested in among their drawn siblings, where a sole drawn group is skipped) and with the
@@ -62,9 +106,9 @@ const svgLeaves = (root: Element): { el: Element, path: number[], groups: string
 }
 
 /*  explode an SVG, rendered at a size, into its pieces: its leaves (see "svgLeaves"), each as the
-    whole SVG without the other pieces (keeping all definitions, styles, and transformations, also
-    of its groups) cropped to its box, as measured in a hidden rendering of the SVG in a sandboxed
-    frame (isolating its styles, and never running its scripts)  */
+    whole SVG without the other pieces (keeping its referenced definitions, all styles, and the
+    transformations, also of its groups) cropped to its box, as measured in a hidden rendering
+    of the SVG in a sandboxed frame (isolating its styles, and never running its scripts)  */
 export const explodeSvg = async (text: string, width: number, height: number): Promise<Piece[]> => {
     const doc  = new DOMParser().parseFromString(text, "image/svg+xml")
     const root = doc.documentElement
@@ -121,6 +165,7 @@ export const explodeSvg = async (text: string, width: number, height: number): P
             else
                 other.removeAttribute(MARK)
         }
+        pruneDefs(clone)
         const [ w, h ] = [ round(x1 - x0), round(y1 - y0) ]
         const svg = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
             `${serializer.serializeToString(clone)}</svg>`

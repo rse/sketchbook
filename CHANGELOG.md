@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+0.9.7 (2026-12-15)
+------------------
+
+-   IMPROVEMENT [code]: Smaller Pieces of Exploded SVG Attachments
+    Drops the definitions (gradients, patterns, markers, clip paths, masks, filters, and symbols)
+    a piece no longer references, so it no longer carries the ones of all other pieces.
+
 0.9.6 (2026-12-14)
 ------------------
 
