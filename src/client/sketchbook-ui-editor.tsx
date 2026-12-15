@@ -710,7 +710,7 @@ const AiPopup = (props: {
     pressure toggle, zoom-to-fit button, and QR-Code and theme toggles at its top right, the export
     menu toggle, the import button, the attachment button, and the AI button (if an agent is
     available) at its top left, and the clear button right of the undo/redo buttons at its bottom
-    left  */
+    left, all hidden in the view and Zen modes of Excalidraw  */
 export const Editor = (props: {
     scene:                { key: number, data: ExcalidrawInitialDataState } | null
     theme:                Theme
@@ -755,6 +755,19 @@ export const Editor = (props: {
         setContent(props.scene?.data.elements?.some((el) => !el.isDeleted) ?? false)
     }, [ props.scene ])
 
+    /*  whether the view mode (Alt+R) or Zen mode (Alt+Z) of Excalidraw is enabled, which hides
+        our buttons, too (in Zen mode, those at the top right and bottom slide out with its own
+        ones), and closes our open export menu and popups  */
+    const [ viewMode, setViewMode ] = useState(false)
+    const [ zenMode,  setZenMode  ] = useState(false)
+    useEffect(() => {
+        if (!viewMode && !zenMode)
+            return
+        setExporting(false)
+        setAttaching(false)
+        setPrompting(false)
+    }, [ viewMode, zenMode ])
+
     /*  the latest props, for the callbacks passed to Excalidraw, which hence stay stable,
         so Excalidraw is not re-rendered on each re-rendering of the editor (e.g., by a preview)  */
     const latest = useRef(props)
@@ -767,12 +780,14 @@ export const Editor = (props: {
 
     /*  keep the disabled library (which Excalidraw opens through its sidebar) and the disabled
         Mermaid-to-Excalidraw tool (which it opens through its text-to-diagram dialog) closed,
-        and pass the changes of the canvas on  */
+        follow its view and Zen modes, and pass the changes of the canvas on  */
     const onChange = useCallback((elements: readonly ExcalidrawElement[], appState: AppState): void => {
         if (appState.openSidebar?.name === "default" && appState.openSidebar.tab !== "search")
             excalidraw.current?.updateScene({ appState: { openSidebar: null } })
         if (appState.openDialog?.name === "ttd")
             excalidraw.current?.updateScene({ appState: { openDialog: null } })
+        setViewMode(appState.viewModeEnabled)
+        setZenMode(appState.zenModeEnabled)
         setContent(elements.some((el) => !el.isDeleted))
         latest.current.onChange(elements, appState)
     }, [])
@@ -821,9 +836,9 @@ export const Editor = (props: {
     }, [])
 
     /*  the pressure toggle, the zoom-to-fit button (disabled on an empty canvas), and the
-        QR-Code and theme toggles at the top right of the canvas  */
+        QR-Code and theme toggles at the top right of the canvas (hidden in view mode)  */
     const { qrAvailable, qrActive, theme } = props
-    const renderTopRightUI = useCallback(() => (
+    const renderTopRightUI = useCallback(() => viewMode ? null : (
         <div className="toggles">
             <button
                 className={`dropdown-menu-button${pressure ? " active" : ""}`}
@@ -857,7 +872,7 @@ export const Editor = (props: {
                 {theme === "dark" ? SUN_ICON : MOON_ICON}
             </button>
         </div>
-    ), [ content, pressure, qrAvailable, qrActive, theme ])
+    ), [ viewMode, content, pressure, qrAvailable, qrActive, theme ])
 
     /*  an empty main menu (instead of the default one), whose trigger is hidden, but keeps its
         place for the export menu toggle below (memoized, as a new child element would
@@ -865,22 +880,30 @@ export const Editor = (props: {
     const mainMenu = useMemo(() => <MainMenu />, [])
 
     /*  the button clearing the canvas, in the footer of Excalidraw, right of its undo/redo
-        buttons (memoized, like the main menu)  */
+        buttons (memoized, like the main menu, and hidden in view mode, like them)  */
     const footer = useMemo(() => (
         <Footer>
-            <button
-                className="dropdown-menu-button clear-canvas"
-                title="clear canvas"
-                onClick={() => { latest.current.onClear() }}
-            >
-                {TRASH_ICON}
-            </button>
+            {!viewMode && (
+                <button
+                    className="dropdown-menu-button clear-canvas"
+                    title="clear canvas"
+                    onClick={() => { latest.current.onClear() }}
+                >
+                    {TRASH_ICON}
+                </button>
+            )}
         </Footer>
-    ), [])
+    ), [ viewMode ])
 
     /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
-        no option to disable this tool), before it reaches Excalidraw  */
+        no option to disable this tool), and let the Zen mode of Excalidraw follow the key labeled
+        "Z" of the keyboard layout (as Excalidraw takes the physical key of "Alt+Z", e.g., the
+        "Y" of a German layout), before it reaches Excalidraw  */
     useEffect(() => {
+        let layout: ReadonlyMap<string, string> | null = null
+        const keyboard = (navigator as Navigator & {
+            keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard
+        keyboard?.getLayoutMap?.().then((map) => { layout = map }).catch(() => {})
         const onKey = (ev: KeyboardEvent): void => {
             const el = ev.target
             if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
@@ -889,6 +912,16 @@ export const Editor = (props: {
             if (ev.key.toLowerCase() === "k" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
                 ev.preventDefault()
                 ev.stopImmediatePropagation()
+            }
+            else if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) {
+                const key = (layout?.get(ev.code) ?? ev.key).toLowerCase()
+                if (key === "z" ? ev.code !== "KeyZ" : (ev.code === "KeyZ" && /^[a-z]$/.test(key))) {
+                    ev.preventDefault()
+                    ev.stopImmediatePropagation()
+                    const editor = excalidraw.current
+                    if (key === "z" && editor !== null)
+                        editor.updateScene({ appState: { zenModeEnabled: !editor.getAppState().zenModeEnabled } })
+                }
             }
         }
         window.addEventListener("keydown", onKey, true)
@@ -919,8 +952,8 @@ export const Editor = (props: {
             {/*  the export menu toggle, the import button (with its hidden file picker), and the
                 attachment and AI buttons, at the place of the main menu trigger of Excalidraw
                 (in its markup, so they are styled like its other buttons, and the export menu
-                like its dropdown menus)  */}
-            {props.scene !== null && (
+                like its dropdown menus, and hidden in view and Zen modes)  */}
+            {props.scene !== null && !viewMode && !zenMode && (
                 <div className={`excalidraw canvas-actions${props.theme === "dark" ? " theme--dark" : ""}`}>
                     <div className="export" ref={exportMenu}>
                         <button

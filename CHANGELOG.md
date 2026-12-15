@@ -5,6 +5,14 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   BUGFIX [code, docs]: Zen Mode Shortcut on Non-US Keyboard Layouts in Rich Client
+    Toggles the Zen mode of Excalidraw on `Alt+Z` of the key labeled "Z" of the keyboard layout,
+    instead of the physical US key (e.g., "Y" of a German layout).
+
+-   IMPROVEMENT [code, docs]: Own Buttons Hidden in View and Zen Modes of Rich Client
+    Hides the buttons at the top left and top right and the clear button at the bottom left of the
+    canvas in the view and Zen modes of Excalidraw (`Alt+R`, `Alt+Z`), like its own buttons.
+
 -   FEATURE [code, docs]: Remembered Page and Viewport in Rich Client
     Opens a book without an explicit page at its last selected page, and shows each page at its last
     canvas position and zoom level, both remembered per browser in its local storage.
