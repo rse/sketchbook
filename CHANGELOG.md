@@ -14,6 +14,10 @@ ChangeLog
     the new heartbeat of the service stays silent for 50 seconds, so a stalled transfer or a dead
     connection (e.g. through a tunnel) no longer stops it from showing later changes.
 
+-   BUGFIX [code]: Renewal Loop of Let's Encrypt Certificates
+    Waits for the renewal time of a certificate in steps below the timer limit of Node.js, as the
+    renewal of the service otherwise fired at once and looped, swapping in the same certificate.
+
 0.9.6 (2026-12-14)
 ------------------
 

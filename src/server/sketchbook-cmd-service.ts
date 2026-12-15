@@ -169,6 +169,11 @@ const serviceTls = async (opts: ServiceOptions): Promise<{ certificate: Certific
     and swap it into a running TLS listener, which keeps the existing connections  */
 const renewCertificate = (listener: TLSServer, addr: string, domains: string[], at: Date): void => {
     setTimeout(() => {
+        /*  re-arm the timer until the renewal time, as its delay is limited to about 24.8 days  */
+        if (Date.now() < at.getTime()) {
+            renewCertificate(listener, addr, domains, at)
+            return
+        }
         acme(addr, domains).then((renewed) => {
             listener.setSecureContext({ cert: renewed.cert, key: renewed.key })
             log.write("info", `service: acme: certificate renewed, valid until ${renewed.expires.toISOString()}`)
@@ -177,7 +182,7 @@ const renewCertificate = (listener: TLSServer, addr: string, domains: string[], 
             log.write("warning", `service: acme: renewal failed: ${errorMessage(err)}, retrying in 1h`)
             renewCertificate(listener, addr, domains, new Date(Date.now() + 60 * 60 * 1000))
         })
-    }, Math.max(at.getTime() - Date.now(), 0)).unref()
+    }, Math.min(Math.max(at.getTime() - Date.now(), 0), 2 ** 31 - 1)).unref()
 }
 
 /*  add the CLI options of the backing service to a command starting it  */
