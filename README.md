@@ -232,6 +232,9 @@ or, with `--foreground`, runs it in the foreground, logging to the terminal.
 With `--tunnel`, `service start` and `service restart` await the tunnel of a
 started service up to 10 seconds before reporting its URLs, and note a tunnel
 absent from an already running service (to be applied through `service restart`).
+On an interactive terminal with colors and Unicode support, `service start` and
+`service restart` also show the QR-Codes of the direct and tunnel dashboard URLs
+(carrying a ticket valid for 10 minutes), side by side or among each other, as it fits.
 The service listens for HTTP on
 `<addr>:<port>` (default: `127.0.0.1:41234`). It provides the endpoint
 `GET /probe` for identifying the service, the MCP tools over Streamable HTTP at

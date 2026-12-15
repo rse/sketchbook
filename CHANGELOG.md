@@ -5,6 +5,10 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   FEATURE [code]: QR-Codes on Service Start
+    Lets "service {start,restart}" show the QR-Codes of the direct and tunnel dashboard URLs,
+    if the terminal is interactive and supports colors, Unicode block characters, and their width.
+
 -   IMPROVEMENT [code]: Awaiting the Tunnel on Service Start
     Lets "service {start,restart}" await the tunnel up to 10 seconds before reporting the URLs,
     and notes a tunnel absent from an already running service, to be applied through a restart.
