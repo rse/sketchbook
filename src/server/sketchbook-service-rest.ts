@@ -72,11 +72,13 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         return sketchbook.shelf(shelf, sessionOf(request))
     }
 
-    /*  determine the reference of an API request, with an optional page designation,
-        which may designate the attachment of the page only if permitted  */
-    const refOf = async (request: Hapi.Request, page?: string, attachment = false): Promise<SketchbookRef> => {
-        const shelf = await shelfOf(request, request.params.shelf)
-        const ref: SketchbookRef = { shelf, book: (request.params.book as string | undefined) ?? "" }
+    /*  determine the reference of an API request (from its route parameters, or else from the
+        given ones), with an optional page designation, which may designate the attachment of the
+        page only if permitted  */
+    const refOf = async (request: Hapi.Request, page?: string, attachment = false,
+        params: { shelf?: unknown, book?: unknown } = request.params): Promise<SketchbookRef> => {
+        const shelf = await shelfOf(request, params.shelf)
+        const ref: SketchbookRef = { shelf, book: (params.book as string | undefined) ?? "" }
         let result: SketchbookRef
         try {
             result = page !== undefined ? { ...ref, ...parsePage(page) } : ref
@@ -125,13 +127,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 || (body.page !== undefined && typeof body.page !== "string" && typeof body.page !== "number")
                 || (to.book !== undefined && typeof to.book !== "string"))
                 throw new SketchBookError("invalid", "expected { shelf, book, page?, to?: { shelf?, book? } }")
-            let ref: SketchbookRef = { shelf: await shelfOf(request, body.shelf), book: body.book }
-            try {
-                ref = body.page !== undefined ? { ...ref, ...parsePage(String(body.page)) } : ref
-            }
-            catch (err: unknown) {
-                throw new SketchBookError("invalid", errorMessage(err))
-            }
+            const ref = await refOf(request, body.page !== undefined ? String(body.page) : undefined, false, body)
             return sketchbook.clone(ref, {
                 shelf: to.shelf !== undefined ? await shelfOf(request, to.shelf) : undefined,
                 book:  to.book as string | undefined

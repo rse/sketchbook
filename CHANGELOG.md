@@ -50,6 +50,10 @@ ChangeLog
     Bounds the references of imported SVGs to symbols and the number of their visited elements,
     and escapes their image URLs in the rendering, against excessive or malicious content.
 
+-   BUGFIX [code]: Silent Cloning of Whole Page for an Attachment
+    Rejects the attachment `@` of a page in `POST /api/clone`, like the other operations without
+    attachment support, instead of silently cloning the whole page.
+
 0.9.6 (2026-12-14)
 ------------------
 
