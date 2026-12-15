@@ -149,8 +149,7 @@ export class SketchBook {
         catch (_err: unknown) {
             throw new SketchBookError("failed", "agent produced no valid SVG")
         }
-        const target = opts.append ? { shelf: ref.shelf, book: ref.book, page: (await store.listPages(ref)).length + 1 } : ref
-        return store.writeAttachment(target, svg, "svg", page.excalidraw, page.png, page.svg)
+        return store.writeAttachment(ref, svg, "svg", page.excalidraw, page.png, page.svg, opts.append)
     }
 
     /*  delete a page (except the only one of a book) or, without a page or alias,

@@ -417,13 +417,13 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         return this.write(ref, excalidraw, png, svg)
     }
 
-    /*  create or update a page (like a write) together with its attachment in a format,
-        replacing an attachment of the other format  */
+    /*  create or update a page (like a write), or append a new page, together with its
+        attachment in a format, replacing an attachment of the other format  */
     async writeAttachment (ref: SketchbookRef, data: Buffer, format: "png" | "svg",
-        excalidraw: string, png: Buffer, svg: string): Promise<Page> {
+        excalidraw: string, png: Buffer, svg: string, append = false): Promise<Page> {
         if (format === "png" ? !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) : !/<svg[\s>]/.test(data.toString("utf8")))
             throw new SketchBookError("invalid", `invalid ${format.toUpperCase()} attachment`)
-        return this.write(ref, excalidraw, png, svg, { data, format })
+        return this.write(ref, excalidraw, png, svg, { data, format }, append)
     }
 
     /*  read the attachment of a page, with its format  */
@@ -452,9 +452,9 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         })
     }
 
-    /*  create or update a page (with an optional attachment)  */
+    /*  create or update a page, or append a new page (with an optional attachment)  */
     private async write (ref: SketchbookRef, excalidraw: string, png: Buffer, svg?: string,
-        attachment?: { data: Buffer, format: "png" | "svg" }): Promise<Page> {
+        attachment?: { data: Buffer, format: "png" | "svg" }, append = false): Promise<Page> {
         let scene: unknown
         try {
             scene = JSON.parse(excalidraw)
@@ -475,11 +475,11 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const pages  = await this.scan(dir) ?? []
-            let page     = pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
+            let page     = append ? undefined : pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
             const create = page === undefined
             if (page === undefined) {
-                if (ref.page === pages.length + 1)
-                    page = { page: ref.page }
+                if (append || ref.page === pages.length + 1)
+                    page = { page: pages.length + 1 }
                 else if (ref.page === undefined && ref.alias !== undefined)
                     page = { page: pages.length + 1, alias: ref.alias }
                 else

@@ -26,6 +26,10 @@ ChangeLog
     Saves a pending edit of the shown page before the rich client switches to the page of a
     finished AI generation, which otherwise dropped the edit made during the generation.
 
+-   BUGFIX [code]: Overwritten Page on Appending a Generated Page
+    Determines the number of a page appended by an AI generation under the lock of the book, so
+    a page appended concurrently by another client is no longer overwritten.
+
 0.9.6 (2026-12-14)
 ------------------
 
