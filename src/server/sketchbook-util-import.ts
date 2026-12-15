@@ -107,6 +107,16 @@ const num = (text: string | null | undefined, def: number): number => {
     return Number.isFinite(n) ? n : def
 }
 
+/*  parse a length, where a percentage is relative to a reference length  */
+const length = (text: string | null, ref: number, def: number): number =>
+    /%\s*$/.test(text ?? "") ? num(text, 0) * ref / 100 : num(text, def)
+
+/*  parse the "viewBox" attribute of an element (null if missing or invalid)  */
+const viewBox = (el: Element): number[] | null => {
+    const vb = (el.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+    return vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0 ? vb : null
+}
+
 /*  parse an absolute length (a plain or "px" number), with a default for any other one  */
 const pixels = (text: string | null, def: number): number =>
     /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
@@ -537,14 +547,17 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     /*  parse the style sheets into their rules  */
     const rules = rulesOf(root)
 
-    /*  map the view box of the root onto its width and height (uniformly scaled and centered)  */
-    const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+    /*  map the view box of the root onto its width and height (uniformly scaled and centered),
+        where the view box (else the size of the root) is the viewport of percentage lengths  */
+    const vb = viewBox(root)
     let ctm  = IDENTITY
-    if (vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0) {
+    let viewport = [ pixels(root.getAttribute("width"), 100), pixels(root.getAttribute("height"), 100) ]
+    if (vb !== null) {
         const w = pixels(root.getAttribute("width"),  vb[2])
         const h = pixels(root.getAttribute("height"), vb[3])
         const s = Math.min(w / vb[2], h / vb[3])
         ctm = [ s, 0, 0, s, (w - vb[2] * s) / 2 - vb[0] * s, (h - vb[3] * s) / 2 - vb[1] * s ]
+        viewport = [ vb[2], vb[3] ]
     }
 
     const elements: Elem[] = []
@@ -571,15 +584,35 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
                     walk(child as Element, m, style, level)
             }
         }
+        /*  walk the children of a symbol or nested SVG element in its own viewport (of a size
+            relative to the current one), mapped from its view box (uniformly scaled and centered)  */
+        const nested = (node: Element, width: string | null, height: string | null): void => {
+            const outer = viewport
+            const w = length(width,  outer[0], outer[0])
+            const h = length(height, outer[1], outer[1])
+            const vb = viewBox(node)
+            viewport = [ w, h ]
+            if (vb !== null) {
+                const s = Math.min(w / vb[2], h / vb[3])
+                m = multiply(m, [ s, 0, 0, s, (w - vb[2] * s) / 2 - vb[0] * s, (h - vb[3] * s) / 2 - vb[1] * s ])
+                viewport = [ vb[2], vb[3] ]
+            }
+            children(node, depth + 1)
+            viewport = outer
+        }
         const tag = el.localName
-        if (tag === "svg" || tag === "g" || tag === "a" || tag === "switch")
+        if (tag === "svg" && el !== root) {
+            m = multiply(m, [ 1, 0, 0, 1, length(el.getAttribute("x"), viewport[0], 0), length(el.getAttribute("y"), viewport[1], 0) ])
+            nested(el, el.getAttribute("width"), el.getAttribute("height"))
+        }
+        else if (tag === "svg" || tag === "g" || tag === "a" || tag === "switch")
             children(el)
         else if (tag === "use") {
             const href   = el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? ""
             const target = href.startsWith("#") ? ids.get(href.slice(1)) : undefined
-            m = multiply(m, [ 1, 0, 0, 1, num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0) ])
+            m = multiply(m, [ 1, 0, 0, 1, length(el.getAttribute("x"), viewport[0], 0), length(el.getAttribute("y"), viewport[1], 0) ])
             if (target?.localName === "symbol")
-                children(target, depth + 1)
+                nested(target, el.getAttribute("width"), el.getAttribute("height"))
             else if (target !== undefined)
                 walk(target, m, style, depth + 1)
         }
@@ -603,8 +636,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             }
             if (!/^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/.test(href))
                 return
-            const [ x, y ] = [ num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0) ]
-            const [ w, h ] = [ num(el.getAttribute("width"), 0), num(el.getAttribute("height"), 0) ]
+            const [ x, y ] = [ length(el.getAttribute("x"), viewport[0], 0), length(el.getAttribute("y"), viewport[1], 0) ]
+            const [ w, h ] = [ length(el.getAttribute("width"), viewport[0], 0), length(el.getAttribute("height"), viewport[1], 0) ]
             const corners  = [ [ x, y ], [ x + w, y ], [ x, y + h ], [ x + w, y + h ] ]
                 .map(([ px, py ]) => [ m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5] ])
             const xs = corners.map((p) => p[0])
@@ -632,10 +665,19 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
                     continue
                 if (filled && (c[0][0] !== c[c.length - 1][0] || c[0][1] !== c[c.length - 1][1]))
                     c.push(c[0])
-                const alpha = filled ? fill.alpha * style.fillOpacity : (stroke?.alpha ?? 1) * style.strokeOpacity
-                emit(lineElement(c, stroke?.hex ?? "transparent",
-                    filled ? (depths[i] % 2 === 1 ? BACKGROUND : fill.hex) : "transparent",
-                    stroke !== null ? width : 1, style.opacity * alpha))
+                const fillAlpha   = filled ? fill.alpha * style.fillOpacity : 0
+                const strokeAlpha = stroke !== null ? stroke.alpha * style.strokeOpacity : 0
+                const background  = filled ? (depths[i] % 2 === 1 ? BACKGROUND : fill.hex) : "transparent"
+
+                /*  split a filled and stroked contour with differing opacities into two elements,
+                    as an element has only one opacity for both  */
+                if (filled && stroke !== null && fillAlpha !== strokeAlpha) {
+                    emit(lineElement(c, "transparent", background, 1, style.opacity * fillAlpha))
+                    emit(lineElement(c, stroke.hex, "transparent", width, style.opacity * strokeAlpha))
+                }
+                else
+                    emit(lineElement(c, stroke?.hex ?? "transparent", background,
+                        stroke !== null ? width : 1, style.opacity * (filled ? fillAlpha : strokeAlpha)))
             }
         }
     }

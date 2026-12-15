@@ -333,6 +333,7 @@ export const Panel = (): ReactElement => {
     const local      = useRef(0)
     const queue      = useRef(Promise.resolve())
     const saving     = useRef(Promise.resolve())
+    const adding     = useRef(Promise.resolve())
     const previewed  = useRef(0)
     const deferred   = useRef<number | null>(null)
     const previewing = useRef(false)
@@ -571,14 +572,19 @@ export const Panel = (): ReactElement => {
         }
     }
 
-    /*  add a new, empty page after the last one and select it  */
-    const add = async (): Promise<void> => {
-        await save()
-        const page = pagesRef.current.length + 1
-        const png  = await blankPng()
-        await perform(() => api.save(page, EMPTY_SCENE, png, BLANK_SVG))
-        await refreshTiles(await refreshPages())
-        await visit(page)
+    /*  add a new, empty page after the last one and select it, after any addition still in
+        progress (so two quick additions do not pick the same page)  */
+    const add = (): Promise<void> => {
+        const append = async (): Promise<void> => {
+            await save()
+            const page = pagesRef.current.length + 1
+            const png  = await blankPng()
+            await perform(() => api.save(page, EMPTY_SCENE, png, BLANK_SVG))
+            await refreshTiles(await refreshPages())
+            await visit(page)
+        }
+        adding.current = adding.current.then(append, append)
+        return adding.current
     }
 
     /*  clear the canvas (after its confirmation) like Excalidraw does it, by marking all
@@ -602,13 +608,14 @@ export const Panel = (): ReactElement => {
         await save()
         await perform(() => api.remove(page))
         renumberView(route, (p) => p === page ? 0 : p > page ? p - 1 : p)
+        const hit = currentRef.current === page
         if (currentRef.current > page) {
             currentRef.current--
             setCurrent(currentRef.current)
         }
         const list = await refreshPages()
         await refreshTiles(list)
-        if (currentRef.current === page) {
+        if (hit && currentRef.current === page) {
             dirty.current = false
             const next = Math.min(page, list.length)
             show(next, await api.scene(next))

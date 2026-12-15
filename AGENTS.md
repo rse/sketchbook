@@ -256,7 +256,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         creating one or pasting a copied one, and the QR-Code and theme toggles at its top right)
 
     -   `src/client/sketchbook-ui-panel.{tsx,styl}`: the panel `Panel`, the top-level component
-        holding the sidebar and the editor (the book state, autosave, live preview in the tile,
+        holding the sidebar (slid out in the view and Zen modes of Excalidraw, with the canvas
+        scrolled along) and the editor (the book state, autosave, live preview in the tile,
         change events, the page number in the URL and the browser history, the last selected
         page per book and the viewport per page in the browser storage, theme, page and book export as download, image import into the page, the
         attachment of the page with its download, upload, explosion, and removal, and the AI

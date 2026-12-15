@@ -399,10 +399,14 @@ export class SketchbookCmdService {
         await server.register(HAPIWebSocket)
 
         /*  accept only local "Host" headers on the MCP and API endpoints, to defeat DNS rebinding
-            attacks from browser pages (the bridge connects through a loopback address)  */
+            attacks from browser pages (the bridge connects through a loopback address), plus,
+            for a wildcard address, the external addresses (of which the direct URL is one)  */
+        const wildcard     = opts.addr === "0.0.0.0" || opts.addr === "::"
+        const externals    = wildcard ? Object.values(os.networkInterfaces())
+            .flatMap((ifaces) => ifaces ?? []).filter((iface) => !iface.internal).map((iface) => iface.address) : []
         const defaultPort  = opts.port === (tls !== undefined ? 443 : 80)
         const allowedHosts = new Set([ "localhost", "127.0.0.1", "[::1]",
-            opts.addr.includes(":") ? `[${opts.addr}]` : opts.addr, ...domains ]
+            ...[ opts.addr, ...externals ].map((addr) => addr.includes(":") ? `[${addr}]` : addr), ...domains ]
             .map((host) => host.toLowerCase())
             .flatMap((host) => defaultPort ? [ host, `${host}:${opts.port}` ] : [ `${host}:${opts.port}` ]))
         const isLocal = (request: Hapi.Request): boolean =>
@@ -451,7 +455,6 @@ export class SketchbookCmdService {
             the tunnel or else directly  */
         const hostUrl   = (host: string): string =>
             `${tls !== undefined ? "https" : "http"}://${host.includes(":") ? `[${host}]` : host}:${opts.port}/`
-        const wildcard  = opts.addr === "0.0.0.0" || opts.addr === "::"
         const localUrl  = hostUrl(opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr)
         const directUrl = (): string => {
             if (!wildcard)

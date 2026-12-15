@@ -7,9 +7,13 @@
 import PDFDocument                    from "pdfkit"
 import SVGtoPDF                       from "svg-to-pdfkit"
 import decompress                     from "woff2-encoder/decompress"
+import * as fontkit                   from "fontkit"
+import { XMLSerializer }              from "@xmldom/xmldom"
+import type { Node, Text }            from "@xmldom/xmldom"
 
 import { BLANK_SVG }                  from "../common/sketchbook-common.js"
 import { log }                        from "./sketchbook-util-log.js"
+import { svgRoot }                    from "./sketchbook-util-import.js"
 
 /*  the size of an SVG pixel in PDF points  */
 const PX = 72 / 96
@@ -34,30 +38,89 @@ interface PdfPage {
     draw:   (doc: PDFKit.PDFDocument) => void
 }
 
+/*  the names of a list of font families  */
+const familyNames = (list: string): string[] =>
+    list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, ""))
+
 /*  the PDF page of an SVG rendering, embedding the fonts inlined by Excalidraw (registered per
     page, as each rendering carries its own font subsets, and as WOFF2 fonts decompressed first,
     as the font subsetting of PDFKit corrupts their glyphs), falling back to "Helvetica"  */
 const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
-    const fonts = new Map<string, Buffer>()
+    const faces    = new Map<string, Buffer>()
+    const families = new Map<string, { face: string, font: fontkit.Font | fontkit.FontCollection }[]>()
     for (const [ , name, type, data ] of svg.matchAll(FONT_FACE)) {
         const family = name.replace(/^["']|["']$/g, "")
-        if (fonts.has(family))
-            continue
-        const font = Buffer.from(data, "base64")
-        fonts.set(family, /woff2/.test(type) ? Buffer.from(await decompress(font)) : font)
+        let font = Buffer.from(data, "base64")
+        if (/woff2/.test(type))
+            font = Buffer.from(await decompress(font))
+        const face = `face-${n}-${faces.size}`
+        faces.set(face, font)
+        families.set(family, [ ...(families.get(family) ?? []), { face, font: fontkit.create(font) } ])
     }
+
+    /*  split each text into runs of the first face of its families having the glyph of a
+        character, as Excalidraw inlines a family as several faces (one subset per unicode range
+        used), but a text is drawn with a single face only  */
+    if (faces.size > 0) {
+        const root  = svgRoot(svg)
+        const texts: Text[] = []
+        const all   = root.getElementsByTagName("*")
+        for (let i = 0; i < all.length; i++) {
+            const el = all.item(i)
+            if (el !== null && [ "text", "tspan", "textPath" ].includes(el.localName ?? ""))
+                for (let j = 0; j < el.childNodes.length; j++) {
+                    const child = el.childNodes.item(j)
+                    if (child !== null && child.nodeType === child.TEXT_NODE)
+                        texts.push(child as Text)
+                }
+        }
+        for (const text of texts) {
+            let family = ""
+            for (let node: Node | null = text.parentNode; node !== null && family === ""; node = node.parentNode)
+                if (node.nodeType === node.ELEMENT_NODE)
+                    family = (node as typeof root).getAttribute("font-family") ?? ""
+            const candidates = familyNames(family).flatMap((name) => families.get(name) ?? [])
+            if (candidates.length === 0)
+                continue
+            const covers     = (c: typeof candidates[number] | undefined, cp: number): boolean =>
+                c !== undefined && "hasGlyphForCodePoint" in c.font && c.font.hasGlyphForCodePoint(cp)
+            const runs: { candidate: typeof candidates[number] | undefined, text: string }[] = []
+            for (const ch of text.data) {
+                const cp   = ch.codePointAt(0) ?? 0
+                const last = runs.at(-1)
+                const pick = last !== undefined && covers(last.candidate, cp) ? last.candidate :
+                    candidates.find((c) => covers(c, cp))
+                if (last !== undefined && last.candidate === pick)
+                    last.text += ch
+                else
+                    runs.push({ candidate: pick, text: ch })
+            }
+            if (runs.length === 1 && runs[0].candidate === candidates[0])
+                continue
+            for (const run of runs) {
+                const tspan = text.ownerDocument.createElementNS(root.namespaceURI, "tspan")
+                if (run.candidate !== undefined)
+                    tspan.setAttribute("font-family", run.candidate.face)
+                tspan.appendChild(text.ownerDocument.createTextNode(run.text))
+                text.parentNode?.insertBefore(tspan, text)
+            }
+            text.parentNode?.removeChild(text)
+        }
+        svg = new XMLSerializer().serializeToString(root)
+    }
+
     const { width, height } = svgSize(svg)
     return { width, height, draw: (doc) => {
-        for (const [ family, font ] of fonts)
-            doc.registerFont(`${n}:${family}`, font)
+        for (const [ face, font ] of faces)
+            doc.registerFont(face, font)
         SVGtoPDF(doc, svg, 0, 0, {
             width:           width  * PX,
             height:          height * PX,
             fontCallback:    (family) => {
-                const found = family.split(",")
-                    .map((name) => name.trim().replace(/^["']|["']$/g, ""))
-                    .find((name) => fonts.has(name))
-                return found !== undefined ? `${n}:${found}` : "Helvetica"
+                const names = familyNames(family)
+                return names.find((name) => faces.has(name)) ??
+                    names.map((name) => families.get(name)?.[0].face).find((face) => face !== undefined) ??
+                    "Helvetica"
             },
             warningCallback: (warning) => { log.write("debug", `pdf: ${warning}`) }
         })

@@ -104,10 +104,11 @@ const themeText = (theme: string): string =>
 
 /*  describe the layout changes of the pieces of the cut preview of an SVG source image on a page
     (moved or resized, duplicated, or removed, also by groups), relative to their original boxes
-    and to the background piece (as the preview as a whole may have been moved), in the user
-    coordinates of the root of the SVG, one change per line (or null without any pieces or changes)  */
+    and to the background piece or else the frame (as the preview as a whole may have been moved),
+    in the user coordinates of the root of the SVG, one change per line (or null without any pieces
+    or changes)  */
 const layoutChanges = (svg: string, scene: string): string | null => {
-    type Elem = { isDeleted?: boolean, x: number, y: number, width: number, height: number, customData?: Partial<PieceTag> }
+    type Elem = { type?: string, isDeleted?: boolean, x: number, y: number, width: number, height: number, customData?: Partial<PieceTag> }
     let elements: Elem[]
     let root: Element
     try {
@@ -127,11 +128,15 @@ const layoutChanges = (svg: string, scene: string): string | null => {
         return null
 
     /*  the box of a piece on the page, relative to the original position of the preview,
-        shifted back by the movement of the background piece (if any)  */
+        shifted back by the movement of the background piece (if any), or else of the frame of
+        the preview (originally at the position of the preview)  */
     type Piece = typeof pieces[number]
     const at         = (p: Piece): number[] => [ p.el.x - p.tag.origin[0], p.el.y - p.tag.origin[1], p.el.width, p.el.height ]
     const background = pieces.find((p) => p.tag.piece === "background")
-    const shift      = background !== undefined ? at(background).slice(0, 2).map((v, k) => v - background.tag.box[k]) : [ 0, 0 ]
+    const frame      = elements.find((el) => !el.isDeleted && el.type === "frame"
+        && el.customData?.sketchbook === ATTACHMENT_TAG.sketchbook)
+    const shift      = background !== undefined ? at(background).slice(0, 2).map((v, k) => v - background.tag.box[k]) :
+        frame !== undefined ? [ frame.x - pieces[0].tag.origin[0], frame.y - pieces[0].tag.origin[1] ] : [ 0, 0 ]
     const box        = (p: Piece): number[] => at(p).map((v, k) => k < 2 ? v - shift[k] : v)
 
     /*  map a box from the rendering at the size of the preview into the user coordinates of

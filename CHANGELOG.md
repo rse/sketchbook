@@ -2,16 +2,44 @@
 ChangeLog
 =========
 
-0.9.8 (2026-12-15)
+0.9.8 (2026-12-16)
 ------------------
+
+-   BUGFIX [code]: Quick Page Additions in Rich Client
+    Serializes quick consecutive additions of a page (like a double-click), so they no longer pick
+    the same page number and miscount the following page changes of other clients.
+
+-   BUGFIX [code]: Page after a Removed Page in Rich Client
+    Keeps the canvas, the local edits, and the undo history of the page after a removed page,
+    instead of reloading it as if it was removed itself.
+
+-   BUGFIX [code]: Direct URL of Service on Wildcard Address
+    Accepts the external addresses of a service listening on a wildcard address in the "Host"
+    header, so its advertised direct URL also works without a token.
+
+-   BUGFIX [code]: Moved Preview without Background in AI Generation
+    Takes the frame of a cut SVG preview without a background piece as its reference, so a move of
+    the whole preview is no longer reported to the agent as a move of all its pieces.
+
+-   BUGFIX [code]: Image Sizes of SVG Import
+    Applies the viewport of a "use" of a "symbol" and of a nested "svg", and resolves percentage
+    lengths, so the images of SVGs exported by Excalidraw keep their sizes.
+
+-   BUGFIX [code]: Stroke Opacity of SVG Import
+    Imports a filled and stroked shape with differing fill and stroke opacities as two elements,
+    so its stroke no longer takes the opacity of its fill.
+
+-   BUGFIX [code]: Missing Glyphs in PDF Export
+    Embeds all font subsets inlined by Excalidraw per font family and draws each text run with the
+    one having its glyphs, so mixed Latin, Cyrillic, or CJK text no longer misses glyphs.
 
 -   BUGFIX [code, docs]: Zen Mode Shortcut on Non-US Keyboard Layouts in Rich Client
     Toggles the Zen mode of Excalidraw on `Alt+Z` of the key labeled "Z" of the keyboard layout,
     instead of the physical US key (e.g., "Y" of a German layout).
 
--   IMPROVEMENT [code, docs]: Own Buttons Hidden in View and Zen Modes of Rich Client
-    Hides the buttons at the top left and top right and the clear button at the bottom left of the
-    canvas in the view and Zen modes of Excalidraw (`Alt+R`, `Alt+Z`), like its own buttons.
+-   IMPROVEMENT [code, docs]: Own Buttons and Sidebar Hidden in View and Zen Modes of Rich Client
+    Hides the buttons and the clear button of the canvas and slides the sidebar out (keeping the
+    drawing in place) in the view and Zen modes of Excalidraw (`Alt+R`, `Alt+Z`), like its own UI.
 
 -   FEATURE [code, docs]: Remembered Page and Viewport in Rich Client
     Opens a book without an explicit page at its last selected page, and shows each page at its last
