@@ -13,6 +13,10 @@ ChangeLog
     Limits the PNG rendering of a page to 8192 pixels per side, so an imported or generated SVG or
     PNG declaring a huge size can no longer exhaust the memory of the service.
 
+-   BUGFIX [code]: Theme Toggle on Exhausted Browser Storage
+    Ignores a failing storage of the chosen theme, which otherwise aborted the theme toggle of the
+    rich client halfway, leaving its logo and dialogs in the old theme.
+
 -   BUGFIX [code]: Stalled Clients After Changes Through a Tunnel
     Times out the reads of the rich client after 60 seconds, and replaces its event stream once
     the new heartbeat of the service stays silent for 50 seconds, so a stalled transfer or a dead

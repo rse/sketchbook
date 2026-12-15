@@ -67,8 +67,14 @@ export const initialTheme = (): Theme => {
 /*  activate a theme for the stylesheet, remembering it if it was explicitly chosen  */
 export const applyTheme = (theme: Theme, chosen = false): void => {
     document.documentElement.dataset.theme = theme
-    if (chosen)
-        storage?.setItem(THEME_KEY, theme)
+    if (chosen) {
+        try {
+            storage?.setItem(THEME_KEY, theme)
+        }
+        catch {
+            /*  the stored theme is a mere convenience  */
+        }
+    }
 }
 
 /*  the color at a step (1: darkest, 32: lightest) of a ramp  */
