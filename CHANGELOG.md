@@ -18,6 +18,10 @@ ChangeLog
     Waits for the renewal time of a certificate in steps below the timer limit of Node.js, as the
     renewal of the service otherwise fired at once and looped, swapping in the same certificate.
 
+-   BUGFIX [code]: Stale Dashboard on Exhausted Browser Storage
+    Ignores a failing storage of the last books and tab of the dashboard (e.g. by an exhausted
+    quota), which otherwise kept it from showing the listed books or switching the tab.
+
 0.9.6 (2026-12-14)
 ------------------
 

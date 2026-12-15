@@ -40,6 +40,16 @@ const storage = ((): Storage | null => {
     }
 })()
 
+/*  store an item in the storage, ignoring a missing access to it or its exhausted quota  */
+const store = (key: string, value: string): void => {
+    try {
+        storage?.setItem(key, value)
+    }
+    catch {
+        /*  the stored items are mere conveniences  */
+    }
+}
+
 /*  determine the initial tab: the last chosen one, or else the one of the temporary shelves  */
 const initialTab = (): Kind =>
     KINDS.find((kind) => kind === storage?.getItem(TAB_KEY)) ?? "temp"
@@ -112,7 +122,7 @@ export const Dashboard = (): ReactElement => {
         listing.current = true
         try {
             const list = await api.catalog()
-            storage?.setItem(CATALOG_KEY, JSON.stringify(list))
+            store(CATALOG_KEY, JSON.stringify(list))
             setBooks(list)
         }
         finally {
@@ -240,7 +250,7 @@ export const Dashboard = (): ReactElement => {
 
     /*  select a tab, remembering it  */
     const select = (kind: Kind): void => {
-        storage?.setItem(TAB_KEY, kind)
+        store(TAB_KEY, kind)
         setTab(kind)
     }
 
