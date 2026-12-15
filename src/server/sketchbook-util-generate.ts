@@ -138,7 +138,7 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     const [ w, h ] = attachmentSize(Buffer.from(svg), "svg")
     const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
     let [ s, tx, ty ] = [ 1, 0, 0 ]
-    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    if (vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0) {
         s  = Math.min(w / vb[2], h / vb[3])
         tx = (w - vb[2] * s) / 2 - vb[0] * s
         ty = (h - vb[3] * s) / 2 - vb[1] * s

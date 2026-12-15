@@ -50,9 +50,11 @@ interface FileData {
 }
 
 /*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
-    referenced, content), the maximum side of the PNG rendering (guarding against excessive
-    memory), the padding of the renderings, and the background color of the page  */
+    referenced, content), the maximum number of contours of a shape whose holes are determined
+    (guarding against their quadratic effort), the maximum side of the PNG rendering (guarding
+    against excessive memory), the padding of the renderings, and the background color of the page  */
 const MAX_ELEMENTS  = 50000
+const MAX_CONTOURS  = 1000
 const MAX_RENDERING = 8192
 const PADDING       = 10
 const BACKGROUND    = "#ffffff"
@@ -91,6 +93,8 @@ const parseTransform = (text: string): Matrix => {
     let m = IDENTITY
     for (const [ , fn, args ] of text.matchAll(/([a-zA-Z]+)\s*\(([^)]*)\)/g)) {
         const v = args.split(/[\s,]+/).filter((s) => s !== "").map(Number)
+        if (v.some((n) => !Number.isFinite(n)))
+            return IDENTITY
         const a = (v[0] ?? 0) * Math.PI / 180
         let t   = IDENTITY
         if (fn === "matrix" && v.length === 6)
@@ -174,8 +178,9 @@ const pathOf = (el: Element): string | null => {
             return el.getAttribute("d")
         case "rect": {
             const [ x, y, w, h ] = [ a("x"), a("y"), a("width"), a("height") ]
-            const rx = Math.min(w / 2, num(el.getAttribute("rx"), num(el.getAttribute("ry"), 0)))
-            const ry = Math.min(h / 2, num(el.getAttribute("ry"), rx))
+            const r  = num(el.getAttribute("rx"), num(el.getAttribute("ry"), 0))
+            const rx = Math.min(w / 2, r)
+            const ry = Math.min(h / 2, num(el.getAttribute("ry"), r))
             if (w <= 0 || h <= 0)
                 return null
             return rx > 0 && ry > 0 ?
@@ -198,7 +203,7 @@ const pathOf = (el: Element): string | null => {
         case "polyline":
         case "polygon": {
             const v = (el.getAttribute("points") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
-            if (v.length < 4)
+            if (v.length < 4 || v.some((n) => !Number.isFinite(n)))
                 return null
             return `M${v.slice(0, 2).join(",")}L${v.slice(2).join(",")}${el.localName === "polygon" ? "Z" : ""}`
         }
@@ -397,7 +402,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     /*  map the view box of the root onto its width and height (uniformly scaled and centered)  */
     const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
     let ctm  = IDENTITY
-    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    if (vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0) {
         const w = num(root.getAttribute("width"), vb[2])
         const h = num(root.getAttribute("height"), vb[3])
         const s = Math.min(w / vb[2], h / vb[3])
@@ -463,7 +468,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             const stroke   = parseColor(style.stroke)
             const width    = style.strokeWidth * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
             const contours = contoursOf(d, m)
-            const depths   = contours.map((c, i) => contours.filter((o, j) => j !== i && o.length > 2 && inside(c[0], o)).length)
+            const depths   = contours.length > MAX_CONTOURS ? contours.map(() => 0) :
+                contours.map((c, i) => contours.filter((o, j) => j !== i && o.length > 2 && inside(c[0], o)).length)
             const order    = contours.map((_c, i) => i).sort((i, j) => depths[i] - depths[j])
             for (const i of order) {
                 const c      = contours[i]

@@ -66,6 +66,10 @@ ChangeLog
     Lets `sketchbook await` retry a failed read of the book (e.g. during a restart of the service
     or a glitch of a tunnel) on its next check, instead of ending with an error.
 
+-   BUGFIX [code]: More Robust SVG Import
+    Ignores non-numeric transforms, points, and view boxes, skips the hole detection of shapes with
+    over 1000 contours, and rounds the corners of rects without `ry` like the SVG renderers.
+
 -   REFACTOR [code]: Shared Service Access of CLI Commands
     Lets the commands `open`, `export`, `import`, `remove`, and `await` reach the service and build
     their request headers through one shared `serviceAccess()` instead of five copies.
