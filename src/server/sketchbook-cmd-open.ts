@@ -8,15 +8,13 @@ import open                                             from "open"
 import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
-import { SketchbookCmdService, serviceUrl,
-    addrOption, portOption }                            from "./sketchbook-cmd-service.js"
+import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdVersion }                         from "./sketchbook-cmd-version.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
+import { clientUrl }                                    from "./sketchbook-service-session.js"
 import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
-import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
 
 /*  the options of opening a book: the service ("local" or the base URL of a remote one),
     the optional token of the service, the IP address and TCP port of the local service,
@@ -64,14 +62,7 @@ export class SketchbookCmdOpen {
         const local   = opts.service === "local"
         const project = local ? projectDirOf(process.cwd()) : null
         const ref     = noAttachment(parseSketchbookUri(uri ?? "", project !== null ? "project" : "user"), "open")
-        if (local)
-            await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
-        const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
-        const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
-        if (project !== null)
-            headers["Sketchbook-Project"] = project
-        if (opts.token)
-            headers.Authorization = `Bearer ${opts.token}`
+        const { base, headers } = await serviceAccess(opts, project)
         const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}`, base),
             { method: "POST", headers, signal: AbortSignal.timeout(30 * 1000) })
         if (!response.ok) {

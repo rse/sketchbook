@@ -8,14 +8,11 @@ import * as fs                                          from "node:fs"
 import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
-import { SketchbookCmdService, serviceUrl,
-    addrOption, portOption }                            from "./sketchbook-cmd-service.js"
+import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
-import { sessionId }                                    from "./sketchbook-service-session.js"
 import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
 import type { ImportFormat }                            from "./sketchbook-util-import.js"
-import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
 
 /*  the options of importing a file into a page: the service ("local" or the base URL of a
     remote one), the optional token of the service, and the IP address and TCP port of the
@@ -69,14 +66,8 @@ export class SketchbookCmdImport {
             throw new Error(`unsupported file "${file}": expected "*.svg" or "*.png"`)
         const format = m[1].toLowerCase() as ImportFormat
         const data   = await fs.promises.readFile(file)
-        if (local)
-            await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
-        const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
-        const headers: Record<string, string> = { "Sketchbook-Session": sessionId(), "Content-Type": MEDIA_TYPE[format] }
-        if (project !== null)
-            headers["Sketchbook-Project"] = project
-        if (opts.token)
-            headers.Authorization = `Bearer ${opts.token}`
+        const { base, headers } = await serviceAccess(opts, project)
+        headers["Content-Type"] = MEDIA_TYPE[format]
         const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}/${page}${ref.attachment ? "@" : ""}`, base),
             { method: "POST", headers, body: data, signal: AbortSignal.timeout(120 * 1000) })
         if (!response.ok) {

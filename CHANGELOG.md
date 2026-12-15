@@ -54,6 +54,10 @@ ChangeLog
     Rejects the attachment `@` of a page in `POST /api/clone`, like the other operations without
     attachment support, instead of silently cloning the whole page.
 
+-   REFACTOR [code]: Shared Service Access of CLI Commands
+    Lets the commands `open`, `export`, `import`, `remove`, and `await` reach the service and build
+    their request headers through one shared `serviceAccess()` instead of five copies.
+
 0.9.6 (2026-12-14)
 ------------------
 

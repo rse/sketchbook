@@ -30,7 +30,7 @@ import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
 import { registerRest }                  from "./sketchbook-service-rest.js"
 import { ServiceAuth }                   from "./sketchbook-service-auth.js"
-import { sessionResolver }               from "./sketchbook-service-session.js"
+import { sessionResolver, sessionId }    from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
 import { AGENT_TOOLS, agentAvailable }   from "./sketchbook-util-agent.js"
@@ -671,5 +671,21 @@ export class SketchbookCmdService {
         await SketchbookCmdService.start(opts)
         return stopped
     }
+}
+
+/*  the base URL and the request headers of a fresh session (bound to the project directory)
+    of the service of a command, starting a local service on demand  */
+export const serviceAccess = async (opts: Pick<ServiceOptions, "addr" | "port" | "token"> & { service: string },
+    project: string | null): Promise<{ base: string, headers: Record<string, string> }> => {
+    const local = opts.service === "local"
+    if (local)
+        await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
+    const base = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
+    const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
+    if (project !== null)
+        headers["Sketchbook-Project"] = project
+    if (opts.token)
+        headers.Authorization = `Bearer ${opts.token}`
+    return { base, headers }
 }
 

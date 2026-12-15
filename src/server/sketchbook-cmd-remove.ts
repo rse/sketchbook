@@ -7,14 +7,11 @@
 import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
-import { SketchbookCmdService, serviceUrl,
-    addrOption, portOption }                            from "./sketchbook-cmd-service.js"
+import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { sessionId }                                    from "./sketchbook-service-session.js"
 import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
-import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
 
 /*  the options of removing a page or book: the service ("local" or the base URL of a remote
     one), the optional token of the service, and the IP address and TCP port of the local service  */
@@ -51,14 +48,7 @@ export class SketchbookCmdRemove {
         const project = local ? projectDirOf(process.cwd()) : null
         const ref     = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "remove")
         const page    = ref.page !== undefined ? String(ref.page) : ref.alias
-        if (local)
-            await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
-        const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
-        const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
-        if (project !== null)
-            headers["Sketchbook-Project"] = project
-        if (opts.token)
-            headers.Authorization = `Bearer ${opts.token}`
+        const { base, headers } = await serviceAccess(opts, project)
         const path     = page !== undefined ?
             `api/${ref.shelf}/${ref.book}/${page}` :
             `api/${ref.shelf}/${ref.book}`

@@ -10,15 +10,12 @@ import { InvalidArgumentError }                         from "commander"
 import type { Command }                                 from "commander"
 import WebSocket                                        from "ws"
 
-import { SketchbookCmdService, serviceUrl,
-    addrOption, portOption }                            from "./sketchbook-cmd-service.js"
+import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { sessionId }                                    from "./sketchbook-service-session.js"
 import { parseInteger, parseService, tokenOption,
     writeStdout }                                       from "./sketchbook-util-cli.js"
-import { TUNNEL_SERVER }                                from "./sketchbook-util-pipenet.js"
 
 /*  the options of awaiting a change of a book or page: the delay of quiescence (in seconds),
     the optional known state hash, the service ("local" or the base URL of a remote one),
@@ -85,14 +82,7 @@ export class SketchbookCmdAwait {
         const ref       = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "await")
         const page      = ref.page !== undefined ? String(ref.page) : ref.alias
         const canonical = formatSketchbookUri(ref)
-        if (local)
-            await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
-        const base      = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
-        const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
-        if (project !== null)
-            headers["Sketchbook-Project"] = project
-        if (opts.token)
-            headers.Authorization = `Bearer ${opts.token}`
+        const { base, headers } = await serviceAccess(opts, project)
 
         /*  determine the current state hash of the page (the hash of its rendering, as listed
             in the index) or of the book (the hash of its index), or null on its removal  */
