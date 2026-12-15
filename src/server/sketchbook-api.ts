@@ -6,6 +6,7 @@
 
 import type { Page, PageFormat,
     BookEntry, BookInfo }                  from "../common/sketchbook-common.js"
+import { shiftedPage }                     from "../common/sketchbook-common.js"
 import { SketchBookStore, SketchBookError } from "./sketchbook-api-store.js"
 import type { StoreDirs, StoreChange,
     ShelfContext }                         from "./sketchbook-api-store.js"
@@ -133,23 +134,50 @@ export class SketchBook {
         style: string | { label: string, data: Buffer, format: ImportFormat }, theme: string, prompt: string,
         append: boolean, signal?: AbortSignal }): Promise<Page> {
         const store  = this.use()
-        const source = await store.readAttachment(ref).catch((err: unknown) => {
-            if (err instanceof SketchBookError && err.kind === "missing")
-                return null
-            throw err
+
+        /*  follow the page through the deletions, insertions, and moves of other pages during the
+            generation (which can take minutes), to store its result into this very page  */
+        let target: number | undefined
+        let gone = false
+        const unwatch = this.watch(ref, (change) => {
+            if (target === undefined)
+                return
+            if (change.op === "remove" || (change.op === "delete" && change.page === target))
+                gone = true
+            else if (change.op === "delete" && change.page < target)
+                target--
+            else if (change.op === "create" && change.page > 0 && change.page <= target)
+                target++
+            else if (change.op === "move" && change.from !== undefined)
+                target = shiftedPage(target, change.from, change.page)
         })
-        const delta  = await store.readPage(ref, "png")
-        const scene  = (await store.readPage(ref, "excalidraw")).toString("utf8")
-        const svg    = Buffer.from(await generateSvg({ tool: opts.agent, model: opts.model, effort: opts.effort },
-            { source, style: opts.style, theme: opts.theme, delta, scene, prompt: opts.prompt }, opts.signal))
-        let page: ReturnType<typeof attachmentPage>
         try {
-            page = attachmentPage(svg, "svg")
+            target = (await store.listPages(ref))
+                .find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)?.page
+            const source = await store.readAttachment(ref).catch((err: unknown) => {
+                if (err instanceof SketchBookError && err.kind === "missing")
+                    return null
+                throw err
+            })
+            const delta  = await store.readPage(ref, "png")
+            const scene  = (await store.readPage(ref, "excalidraw")).toString("utf8")
+            const svg    = Buffer.from(await generateSvg({ tool: opts.agent, model: opts.model, effort: opts.effort },
+                { source, style: opts.style, theme: opts.theme, delta, scene, prompt: opts.prompt }, opts.signal))
+            let page: ReturnType<typeof attachmentPage>
+            try {
+                page = attachmentPage(svg, "svg")
+            }
+            catch (_err: unknown) {
+                throw new SketchBookError("failed", "agent produced no valid SVG")
+            }
+            if (!opts.append && (gone || target === undefined))
+                throw new SketchBookError("missing", `page "${ref.page ?? ref.alias}" of book "${ref.book}" removed during generation`)
+            const into = opts.append ? ref : { shelf: ref.shelf, book: ref.book, page: target }
+            return store.writeAttachment(into, svg, "svg", page.excalidraw, page.png, page.svg, opts.append)
         }
-        catch (_err: unknown) {
-            throw new SketchBookError("failed", "agent produced no valid SVG")
+        finally {
+            unwatch()
         }
-        return store.writeAttachment(ref, svg, "svg", page.excalidraw, page.png, page.svg, opts.append)
     }
 
     /*  delete a page (except the only one of a book) or, without a page or alias,

@@ -17,6 +17,10 @@ ChangeLog
     Follows the shift of the current page by a removal, insertion, or move at once, so an autosave
     meanwhile no longer overwrites another page, and keeps the canvas of an unaffected page.
 
+-   BUGFIX [code]: AI Generation into Shifted Pages
+    Stores the generated content into the very page it was generated for, even if other pages were
+    removed, inserted, or moved meanwhile, and fails if the page itself was removed.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 
