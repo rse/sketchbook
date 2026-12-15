@@ -85,20 +85,25 @@ export class SketchbookCmdAwait {
         const { base, headers } = await serviceAccess(opts, project)
 
         /*  determine the current state hash of the page (the hash of its rendering, as listed
-            in the index) or of the book (the hash of its index), null on its removal, or
-            undefined on an unreachable service (retried by the next check)  */
+            in the index) or of the book (the hash of its index), null on its removal (as reported
+            by the service itself), or undefined on an unreachable service, also behind a tunnel
+            or proxy, which answers on its own (retried by the next check)  */
         const state = async (): Promise<string | null | undefined> => {
             const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}/index.json`, base),
                 { headers, signal: AbortSignal.timeout(30 * 1000) }).catch(() => undefined)
             if (response === undefined)
                 return undefined
-            if (response.status === 404)
-                return null
             if (!response.ok) {
                 const data = await response.json().catch(() => null) as { error?: string } | null
+                if (typeof data?.error !== "string" && [ 404, 502, 503, 504 ].includes(response.status))
+                    return undefined
+                if (response.status === 404)
+                    return null
                 throw new Error(`failed to read index of book "${ref.book}": ${data?.error ?? `HTTP ${response.status}`}`)
             }
-            const data = Buffer.from(await response.arrayBuffer())
+            const data = await response.arrayBuffer().then((body) => Buffer.from(body)).catch(() => undefined)
+            if (data === undefined)
+                return undefined
             if (page === undefined)
                 return crypto.createHash("sha1").update(data).digest("hex")
             const index = (JSON.parse(data.toString("utf8")) as

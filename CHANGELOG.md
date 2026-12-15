@@ -24,6 +24,10 @@ ChangeLog
 -   BUGFIX [code]: Large Prompts of AI Generation with Copilot
     Passes the prompt to Copilot on stdin instead of as one argument, which failed for large pages.
 
+-   BUGFIX [code]: Await through Interrupted Tunnel
+    Lets "await" retry on a 404 or gateway error of a tunnel or proxy, instead of reporting the
+    book or page as removed or failing, and also on a failed reading of the index.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 
