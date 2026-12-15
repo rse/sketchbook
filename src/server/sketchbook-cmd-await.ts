@@ -85,10 +85,13 @@ export class SketchbookCmdAwait {
         const { base, headers } = await serviceAccess(opts, project)
 
         /*  determine the current state hash of the page (the hash of its rendering, as listed
-            in the index) or of the book (the hash of its index), or null on its removal  */
-        const state = async (): Promise<string | null> => {
+            in the index) or of the book (the hash of its index), null on its removal, or
+            undefined on an unreachable service (retried by the next check)  */
+        const state = async (): Promise<string | null | undefined> => {
             const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}/index.json`, base),
-                { headers, signal: AbortSignal.timeout(30 * 1000) })
+                { headers, signal: AbortSignal.timeout(30 * 1000) }).catch(() => undefined)
+            if (response === undefined)
+                return undefined
             if (response.status === 404)
                 return null
             if (!response.ok) {
@@ -145,6 +148,8 @@ export class SketchbookCmdAwait {
                         const current = await state()
                         if (done)
                             return
+                        if (current === undefined)
+                            continue
                         if (current === null) {
                             finish(null, { canonical, removed: true, hash: "none" })
                             return

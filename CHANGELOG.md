@@ -62,6 +62,10 @@ ChangeLog
     Lets the rich client reload a page changed by another client only after its own save in
     progress, as it otherwise showed the foreign scene while the service kept the local one.
 
+-   BUGFIX [code]: Await Command Ending on Unreachable Service
+    Lets `sketchbook await` retry a failed read of the book (e.g. during a restart of the service
+    or a glitch of a tunnel) on its next check, instead of ending with an error.
+
 -   REFACTOR [code]: Shared Service Access of CLI Commands
     Lets the commands `open`, `export`, `import`, `remove`, and `await` reach the service and build
     their request headers through one shared `serviceAccess()` instead of five copies.
