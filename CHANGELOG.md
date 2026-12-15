@@ -22,6 +22,10 @@ ChangeLog
     Ignores a failing storage of the last books and tab of the dashboard (e.g. by an exhausted
     quota), which otherwise kept it from showing the listed books or switching the tab.
 
+-   BUGFIX [code]: Lost Edit on Showing a Generated Page
+    Saves a pending edit of the shown page before the rich client switches to the page of a
+    finished AI generation, which otherwise dropped the edit made during the generation.
+
 0.9.6 (2026-12-14)
 ------------------
 

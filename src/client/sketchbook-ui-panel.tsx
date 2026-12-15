@@ -775,6 +775,8 @@ export const Panel = (): ReactElement => {
                 }
                 await refreshTiles(pagesRef.current.filter((p) => p.page === page))
             }
+            if (page !== currentRef.current)
+                await save()
             const json      = await api.scene(page)
             const assembled = await assemble(page, json)
             show(page, assembled ?? json)
