@@ -58,6 +58,10 @@ ChangeLog
     Rejects the attachment `@` of a page in `POST /api/clone`, like the other operations without
     attachment support, instead of silently cloning the whole page.
 
+-   BUGFIX [code]: Lost Edit on Foreign Change During a Save
+    Lets the rich client reload a page changed by another client only after its own save in
+    progress, as it otherwise showed the foreign scene while the service kept the local one.
+
 -   REFACTOR [code]: Shared Service Access of CLI Commands
     Lets the commands `open`, `export`, `import`, `remove`, and `await` reach the service and build
     their request headers through one shared `serviceAccess()` instead of five copies.
