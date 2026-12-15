@@ -8,7 +8,8 @@
     of its own), with the island shadow of Excalidraw cast onto the editor (whose own stacking
     context keeps its layers below the sidebar, while the modals of Excalidraw live outside of
     it in the document body), with the horizontal padding "--pad" of its content, and in the UI
-    font also for the buttons and inputs, which do not inherit it  */
+    font also for the buttons and inputs, which do not inherit it, slid out (and in again)
+    in the view and Zen modes of Excalidraw, like its own panels  */
 .panel > .sidebar
     --pad:          12px
     position:       relative
@@ -19,8 +20,12 @@
     background:     var(--c-island)
     box-shadow:     var(--c-shadow)
     overflow:       hidden
+    transition:     margin-left 0.5s ease-in-out, visibility 0.5s
     button, input
         font-family: inherit
+.panel.bare > .sidebar
+    margin-left:    -198px
+    visibility:     hidden
 
 /*  the preview tiles of the pages and the add tab  */
 .tiles

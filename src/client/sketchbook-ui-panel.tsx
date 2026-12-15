@@ -312,6 +312,7 @@ export const Panel = (): ReactElement => {
     const [ stamp,    setStamp    ] = useState(0)
     const [ running,  setRunning  ] = useState(false)
     const [ aiConfig, setAiConfig ] = useState<AiSettings>(() => readAiSettings(route))
+    const [ bare,     setBare     ] = useState(false)
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
@@ -514,8 +515,10 @@ export const Panel = (): ReactElement => {
 
     /*  track the changes of the canvas, previewing them throttled and saving after the inactivity
         delay, but during a stroke or drag of the pointer only at its end, to keep the pointer
-        events (especially those of a pen) free of the costly renderings  */
+        events (especially those of a pen) free of the costly renderings, and follow the view
+        and Zen modes of Excalidraw, which slide the sidebar out  */
     const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
+        setBare(appState.viewModeEnabled || appState.zenModeEnabled)
         const v = hashElementsVersion(elements)
         if (v === version.current)
             return
@@ -1063,10 +1066,36 @@ export const Panel = (): ReactElement => {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [ theme ])
 
+    /*  while the sidebar slides out or in (in the view and Zen modes of Excalidraw), and hence
+        the canvas grows or shrinks at its left edge, scroll the canvas along on every frame of
+        the transition, so the drawing stays in place on the screen  */
+    const panel = useRef<HTMLDivElement | null>(null)
+    useEffect(() => {
+        const sidebar = panel.current?.querySelector(":scope > .sidebar")
+        if (!sidebar)
+            return
+        let edge  = sidebar.getBoundingClientRect().right
+        let frame = 0
+        const end = Date.now() + 700
+        const step = (): void => {
+            const right = sidebar.getBoundingClientRect().right
+            const api   = excalidraw.current
+            if (right !== edge && api !== null) {
+                const state = api.getAppState()
+                api.updateScene({ appState: { scrollX: state.scrollX - (right - edge) / state.zoom.value } })
+            }
+            edge = right
+            if (Date.now() < end)
+                frame = window.requestAnimationFrame(step)
+        }
+        frame = window.requestAnimationFrame(step)
+        return () => { window.cancelAnimationFrame(frame) }
+    }, [ bare ])
+
     /*  render the sidebar, the editor, the overlay of the QR-Codes, the confirmations,
         and the notice of a removed book  */
     return (
-        <div className="panel">
+        <div className={`panel${bare ? " bare" : ""}`} ref={panel}>
             <Sidebar
                 shelf={route.shelf}
                 book={route.book}
