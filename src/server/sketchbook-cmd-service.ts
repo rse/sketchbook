@@ -307,6 +307,11 @@ export class SketchbookCmdService {
                 else {
                     process.env[START_FLAGS] = ""
                     const started  = await SketchbookCmdService.start(opts)
+
+                    /*  warn about an unhonored token of an already running service (but not about
+                        its tunnel, as reported below)  */
+                    if (!started)
+                        await SketchbookCmdService.unhonored({ ...opts, tunnel: false })
                     if (quiet)
                         return
                     const tunneled = !opts.tunnel || await SketchbookCmdService.tunneled(opts, started ? TUNNEL_WAIT : 0)
@@ -652,9 +657,12 @@ export class SketchbookCmdService {
             { headers, signal: AbortSignal.timeout(2000) }).catch(() => null)
         if (response?.status === 401)
             return "sketchbook: service requires a token (option \"--token\") for reporting its MCP endpoints\n"
-        const info = response?.ok ? await response.json().catch(() => null) as Info | null : null
-        if (info === null)
+        const data = response?.ok ? await response.json().catch(() => null) as Partial<Info> | null : null
+        if (data === null)
             return ""
+
+        /*  take missing URLs (of an older running service) as absent  */
+        const info = { ...data, directUrl: data.directUrl ?? null, tunnelUrl: data.tunnelUrl ?? null }
 
         /*  let the dashboard URLs carry a fresh ticket of a service with a token  */
         const minted = await fetch(serviceUrl(opts, "/api/ticket"), { method: "POST", headers, signal: AbortSignal.timeout(2000) })

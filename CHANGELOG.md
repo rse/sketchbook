@@ -31,6 +31,10 @@ ChangeLog
 -   BUGFIX [code]: Timeout of PDF Export in Rich Client
     Exempts the PDF exports of a page or book from the read timeout of 60 seconds.
 
+-   BUGFIX [code]: Reporting of an Already Running Service
+    Lets "service start" warn about an unhonored "--token" of an already running service, and
+    report the endpoints of an older one instead of failing on its missing URLs.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 
