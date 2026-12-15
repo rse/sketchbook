@@ -52,10 +52,13 @@ interface FileData {
 
 /*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
     referenced, content), the maximum number of contours of a shape whose holes are determined
-    (guarding against their quadratic effort), the maximum side of the PNG rendering (guarding
-    against excessive memory), the padding of the renderings, and the background color of the page  */
+    (guarding against their quadratic effort), the maximum number of points of a contour (guarding
+    against the argument limit of its spreads into "Math.min/max"), the maximum side of the PNG
+    rendering (guarding against excessive memory), the padding of the renderings, and the
+    background color of the page  */
 const MAX_ELEMENTS  = 50000
 const MAX_CONTOURS  = 1000
+const MAX_POINTS    = 50000
 const MAX_RENDERING = 8192
 const PADDING       = 10
 const BACKGROUND    = "#ffffff"
@@ -85,6 +88,10 @@ const num = (text: string | null | undefined, def: number): number => {
     const n = parseFloat(text ?? "")
     return Number.isFinite(n) ? n : def
 }
+
+/*  parse an absolute length (a plain or "px" number), with a default for any other one  */
+const pixels = (text: string | null, def: number): number =>
+    /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
 
 /*  round a coordinate to two decimals (keeping the scene and the renderings compact)  */
 const round = (n: number): number => Math.round(n * 100) / 100
@@ -232,6 +239,8 @@ const contoursOf = (d: string, m: Matrix): Point[][] => {
             cur.push(at(i / n))
     }
     svgpath(d).matrix(m).abs().unarc().unshort().iterate((seg, _index, x, y) => {
+        if (cur.length > MAX_POINTS)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_POINTS} points in a contour)`)
         if (seg[0] !== "M" && seg[0] !== "Z" && seg[0] !== "z" && cur.length === 0)
             cur.push([ x, y ])
         switch (seg[0]) {
@@ -404,8 +413,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
     let ctm  = IDENTITY
     if (vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0) {
-        const w = num(root.getAttribute("width"), vb[2])
-        const h = num(root.getAttribute("height"), vb[3])
+        const w = pixels(root.getAttribute("width"),  vb[2])
+        const h = pixels(root.getAttribute("height"), vb[3])
         const s = Math.min(w / vb[2], h / vb[3])
         ctm = [ s, 0, 0, s, (w - vb[2] * s) / 2 - vb[0] * s, (h - vb[3] * s) / 2 - vb[1] * s ]
     }
@@ -510,7 +519,7 @@ const inlineSvg = (dataURL: string, width: number, height: number): string | nul
     try {
         const root = svgRoot(Buffer.from(m[1], "base64").toString("utf8"))
         if (!root.hasAttribute("viewBox") && root.hasAttribute("width") && root.hasAttribute("height"))
-            root.setAttribute("viewBox", `0 0 ${num(root.getAttribute("width"), width)} ${num(root.getAttribute("height"), height)}`)
+            root.setAttribute("viewBox", `0 0 ${pixels(root.getAttribute("width"), width)} ${pixels(root.getAttribute("height"), height)}`)
         root.setAttribute("width",  String(width))
         root.setAttribute("height", String(height))
         root.setAttribute("preserveAspectRatio", "none")
@@ -569,15 +578,15 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): { svg: st
 /*  convert the elements and files of a scene into the scene of a page (the Excalidraw JSON text)
     and render the scene into the renderings of the page (PNG and SVG), as only the rich client
     can render scenes with Excalidraw itself, where only embedded images with text need fonts  */
-const scenePage = (elements: Elem[], files: Record<string, FileData>,
-    fonts = false): { excalidraw: string, png: Buffer, svg: string } => {
+const scenePage = (elements: Elem[], files: Record<string, FileData>): { excalidraw: string, png: Buffer, svg: string } => {
     for (const [ i, el ] of elements.entries())
         el.index = fractionalIndex(i)
     const excalidraw = `${JSON.stringify({ type: "excalidraw", version: 2, source: "https://sketchbook.tools",
         elements, appState: {}, files }, null, 4)}\n`
     const { svg, width, height } = renderSvg(elements, files)
-    const zoom = Math.min(1, MAX_RENDERING / Math.max(width, height))
-    const png  = new Resvg(svg, { font: { loadSystemFonts: fonts }, fitTo: { mode: "zoom", value: zoom } }).render().asPng()
+    const zoom  = Math.min(1, MAX_RENDERING / Math.max(width, height))
+    const fonts = Object.values(files).some((file) => file.mimeType === "image/svg+xml")
+    const png   = new Resvg(svg, { font: { loadSystemFonts: fonts }, fitTo: { mode: "zoom", value: zoom } }).render().asPng()
     return { excalidraw, png, svg }
 }
 
@@ -599,10 +608,8 @@ export const attachmentSize = (data: Buffer, format: ImportFormat): Point => {
     }
     const root = svgRoot(data.toString("utf8"))
     const vb   = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
-    const len  = (text: string | null, def: number): number =>
-        /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
-    const w    = len(root.getAttribute("width"),  vb[2] ?? 0)
-    const h    = len(root.getAttribute("height"), vb[3] ?? 0)
+    const w    = pixels(root.getAttribute("width"),  vb[2] ?? 0)
+    const h    = pixels(root.getAttribute("height"), vb[3] ?? 0)
     return w > 0 && h > 0 ? [ w, h ] : ATTACHMENT_SIZE
 }
 
@@ -650,5 +657,5 @@ export const attachmentPage = (data: Buffer, format: ImportFormat): { excalidraw
         name: "Attachment", customData: ATTACHMENT_TAG }
     const image: Elem = { ...imageElement(dataURL, files, 0, 0, size[0], size[1], [ 1, 1 ], 1),
         frameId: frame.id, locked: true, customData: ATTACHMENT_TAG }
-    return scenePage([ image, frame ], files, format === "svg")
+    return scenePage([ image, frame ], files)
 }

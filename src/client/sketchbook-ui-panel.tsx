@@ -736,8 +736,8 @@ export const Panel = (): ReactElement => {
         (dropping the replaced preview), or null without such a preview  */
     const assemble = async (page: number, json: string): Promise<string | null> => {
         const attachment = await api.attachment(page)
-        const data = JSON.parse(json) as { elements?: ExcalidrawElement[], files?: BinaryFiles }
-        const cut  = attachment !== null ? await cutPreview(data.elements ?? [], attachment, true) : null
+        const data       = JSON.parse(json) as { elements?: ExcalidrawElement[], files?: BinaryFiles }
+        const cut        = attachment !== null ? await cutPreview(data.elements ?? [], attachment, true) : null
         if (cut === null)
             return null
         return JSON.stringify({ ...data, elements: cut.elements.filter((el) => !el.isDeleted),

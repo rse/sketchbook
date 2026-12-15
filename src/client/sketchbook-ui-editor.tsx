@@ -529,7 +529,7 @@ const AiPopup = (props: {
                     <span className="summary">
                         {style.label}
                         {" · "}{preset?.label ?? "custom"}
-                        {" · "}{(settings.models[props.agent] ?? "") !== "" ? settings.models[props.agent] : "auto"}
+                        {" · "}{settings.models[props.agent] || "auto"}
                         {" · "}{settings.effort}
                     </span>
                 )}
@@ -736,8 +736,9 @@ export const Editor = (props: {
     onGenerate:           (opts: { append: boolean }) => void
     onCancelGenerate:     () => void
 }): ReactElement => {
-    /*  the Excalidraw API, the open export menu, attachment popup, and AI popup with their
-        toggles, and the file picker of the import  */
+    /*  the root element, the Excalidraw API, the open export menu, attachment popup, and AI
+        popup with their toggles, and the file picker of the import  */
+    const root       = useRef<HTMLDivElement | null>(null)
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const exportMenu = useRef<HTMLDivElement | null>(null)
     const attachMenu = useRef<HTMLDivElement | null>(null)
@@ -794,10 +795,9 @@ export const Editor = (props: {
     /*  zoom and scroll the canvas to fit all its elements, like "Zoom to fit all elements"
         (Shift+1) of Excalidraw, clear of its toolbar and properties panel (as the offsets
         of the canvas, which Excalidraw determines for its own action only)  */
-    const editor = useRef<HTMLDivElement | null>(null)
     const zoomToFit = useCallback((): void => {
         const api    = excalidraw.current
-        const canvas = editor.current?.querySelector(".excalidraw-container")
+        const canvas = root.current?.querySelector(".excalidraw-container")
         if (!api || !canvas)
             return
         const box     = canvas.getBoundingClientRect()
@@ -877,9 +877,10 @@ export const Editor = (props: {
     useEffect(() => {
         const onKey = (ev: KeyboardEvent): void => {
             const el = ev.target
-            if (el instanceof HTMLElement && (el.isContentEditable || [ "INPUT", "TEXTAREA" ].includes(el.tagName)))
+            if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+                || (el instanceof HTMLInputElement && [ "text", "number", "password" ].includes(el.type)))
                 return
-            if (ev.key === "k" && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+            if (ev.key.toLowerCase() === "k" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
                 ev.preventDefault()
                 ev.stopImmediatePropagation()
             }
@@ -891,7 +892,7 @@ export const Editor = (props: {
     /*  render the canvas with its toggles and the button clearing it, the export menu toggle,
         the import button, and the attachment and AI buttons  */
     return (
-        <div className="editor" ref={editor}>
+        <div className="editor" ref={root}>
             {props.scene !== null && (
                 <Excalidraw
                     key={props.scene.key}

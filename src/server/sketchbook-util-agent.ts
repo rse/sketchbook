@@ -4,11 +4,11 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import * as fs     from "node:fs"
-import * as path   from "node:path"
+import * as fs              from "node:fs"
+import * as path            from "node:path"
 
-import { execa }   from "execa"
-import which       from "which"
+import { execa }            from "execa"
+import which                from "which"
 
 import type { AgentEffort } from "../common/sketchbook-common.js"
 

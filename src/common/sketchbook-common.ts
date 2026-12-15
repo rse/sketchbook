@@ -55,7 +55,7 @@ export const ATTACHMENT_TAG = { sketchbook: "attachment" } as const
     drawn siblings, skipping a sole drawn group, or a single number of a top-level element by an
     earlier version), its original box (in the rendering of the SVG at the size of the preview),
     and the original position of the preview on the page  */
-export type PieceTag = {
+export interface PieceTag {
     sketchbook: typeof ATTACHMENT_TAG.sketchbook
     piece:      "background" | "content"
     index:      number[] | number

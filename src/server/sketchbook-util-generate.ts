@@ -9,7 +9,7 @@ import * as os                  from "node:os"
 import * as path                from "node:path"
 import { fileURLToPath }        from "node:url"
 
-import type { Element as XmlElement } from "@xmldom/xmldom"
+import type { Element }         from "@xmldom/xmldom"
 
 import { STYLES, themeRamps,
     AGENT_EFFORTS, DEFAULT_EFFORT,
@@ -109,7 +109,7 @@ const themeText = (theme: string): string =>
 const layoutChanges = (svg: string, scene: string): string | null => {
     type Elem = { isDeleted?: boolean, x: number, y: number, width: number, height: number, customData?: Partial<PieceTag> }
     let elements: Elem[]
-    let root: XmlElement
+    let root: Element
     try {
         elements = (JSON.parse(scene) as { elements?: Elem[] }).elements ?? []
         root     = svgRoot(svg)
@@ -129,10 +129,10 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     /*  the box of a piece on the page, relative to the original position of the preview,
         shifted back by the movement of the background piece (if any)  */
     type Piece = typeof pieces[number]
-    const at = (p: Piece): number[] => [ p.el.x - p.tag.origin[0], p.el.y - p.tag.origin[1], p.el.width, p.el.height ]
+    const at         = (p: Piece): number[] => [ p.el.x - p.tag.origin[0], p.el.y - p.tag.origin[1], p.el.width, p.el.height ]
     const background = pieces.find((p) => p.tag.piece === "background")
     const shift      = background !== undefined ? at(background).slice(0, 2).map((v, k) => v - background.tag.box[k]) : [ 0, 0 ]
-    const box = (p: Piece): number[] => at(p).map((v, k) => k < 2 ? v - shift[k] : v)
+    const box        = (p: Piece): number[] => at(p).map((v, k) => k < 2 ? v - shift[k] : v)
 
     /*  map a box from the rendering at the size of the preview into the user coordinates of
         the root (by its view box, uniformly scaled and centered)  */
@@ -257,7 +257,7 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
         const layout = source !== null && "svg" in source ? layoutChanges(source.svg, inputs.scene) : null
         const prompt = PROMPT(source, example.format === "png" ? { label: example.label, file: "style.png" } :
             { label: example.label, svg: example.data.toString("utf8") }, theme, inputs.prompt.trim(), layout)
-        const reply = await runAgent({ ...agent, effort: effort !== "auto" ? effort as AgentEffort : undefined },
+        const reply  = await runAgent({ ...agent, effort: effort !== "auto" ? effort as AgentEffort : undefined },
             prompt, dir, images, TIMEOUT, signal).catch((err: unknown) => {
             throw new SketchBookError("failed", errorMessage(err))
         })

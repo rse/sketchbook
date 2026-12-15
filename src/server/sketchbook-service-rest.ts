@@ -138,7 +138,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         path:    "/api/generate",
         options: { payload: { parse: true, allow: "application/json", maxBytes: 4 * 1024 * 1024 } },
         handler: api(async (request, h) => {
-            const body = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown,
+            const body  = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown,
                 style?: unknown, theme?: unknown, prompt?: unknown, append?: unknown, model?: unknown, effort?: unknown }
             const image = body.style as Partial<StyleImage> | null
             if (typeof body.book !== "string" || (typeof body.page !== "string" && typeof body.page !== "number")
@@ -152,12 +152,12 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 throw new SketchBookError("invalid", "expected { shelf, book, page, style, theme, prompt, append, model?, effort? }")
             if (ctx.agent === null)
                 throw new SketchBookError("conflict", "no agent tool available for the AI generation")
-            const ref   = await refOf(request, String(body.page), false, body)
             const abort = new AbortController()
             request.raw.res.once("close", () => {
                 if (!request.raw.res.writableFinished)
                     abort.abort()
             })
+            const ref = await refOf(request, String(body.page), false, body)
 
             /*  stream the response, flushing a compressor (if any) after each chunk  */
             let compressor: { flush: () => void } | null = null

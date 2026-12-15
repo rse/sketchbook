@@ -86,7 +86,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
             const ticket = client.ticket()
             const tunnel = client.tunnel !== null && client.tunnel !== client.url ?
                 { tunnel: clientUrl(client.tunnel, target, ticket) } : {}
-            const info = {
+            const info   = {
                 uri,
                 url:   clientUrl(client.url, target, ticket),
                 ...tunnel,

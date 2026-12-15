@@ -650,9 +650,9 @@ export class SketchbookCmdService {
             line("URL", new URL("mcp", base).href, `MCP, ${scope}`)
         const local  = serviceUrl(opts, "/").href
         const direct = info.directUrl !== null ? new URL("", info.directUrl).href : local
-        const codes  = [ { label: "dashboard, local:", base: info.directUrl }, { label: "dashboard, tunnel:", base: info.tunnelUrl } ]
+        const codes  = [ { label: "dashboard, direct:", base: info.directUrl }, { label: "dashboard, tunnel:", base: info.tunnelUrl } ]
             .flatMap(({ label, base }) => base !== null ? [ { label, url: new URL("", base).href + hash } ] : [])
-        return urls(local, "local") +
+        return urls(local, info.directUrl !== null && direct === local ? "direct" : "local") +
             (direct !== local ? urls(direct, "direct") : "") +
             (info.tunnelUrl !== null ? urls(info.tunnelUrl, "tunnel") : "") +
             (qr && terminalQr() ? terminalQrCodes(codes) : "")

@@ -5,6 +5,21 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   BUGFIX [code]: Robust Import of SVG Images
+    Sizes an SVG with relative "width"/"height" (like "100%") by its view box, rejects too long
+    contours cleanly, and renders the text of embedded SVG images also on an import.
+
+-   BUGFIX [code]: Laser Pointer Shortcut and Sticky Hover in Rich Client
+    Blocks the disabled laser pointer also on Caps-Lock "K" and on focused radio inputs, and stops
+    the hover of the sidebar buttons and tabs from sticking after a finger tap.
+
+-   BUGFIX [code]: Cancellation of Early Disconnected AI Generation
+    Cancels the AI generation also for a client disconnecting before its page is resolved.
+
+-   CLEANUP [code]: Label of the Direct URL on Service Start
+    Labels the QR-Code and the URLs of the direct dashboard URL as "direct" instead of "local",
+    also for a service bound to a non-loopback address, where the local URL is the direct one.
+
 -   IMPROVEMENT [code]: Page Number in URL and Browser History
     Keeps the page number of the rich client URL in step with the current page, and lets the
     browser back and forward buttons switch between the visited pages without a reload.
