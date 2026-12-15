@@ -456,7 +456,23 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
                 walk(target, m, style, depth + 1)
         }
         else if (tag === "image" && style.visible) {
-            const href = (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? "").replace(/\s+/g, "")
+            /*  take a Base64 data URL without its line wrapping, and convert any other
+                (percent-encoded) data URL into a Base64 one, as markup must keep its whitespace  */
+            const raw  = (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? "").trim()
+            const head = raw.match(/^data:([^;,]*)[^,]*,/)
+            let href   = raw
+            if (head !== null && /;base64,$/.test(head[0]))
+                href = raw.replace(/\s+/g, "")
+            else if (head !== null) {
+                let data = raw.slice(head[0].length)
+                try {
+                    data = decodeURIComponent(data)
+                }
+                catch (_err: unknown) {
+                    /*  keep data which is not properly percent-encoded as it is  */
+                }
+                href = `data:${head[1]};base64,${Buffer.from(data, "utf8").toString("base64")}`
+            }
             if (!/^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/.test(href))
                 return
             const [ x, y ] = [ num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0) ]

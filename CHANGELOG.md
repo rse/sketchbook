@@ -42,6 +42,10 @@ ChangeLog
 -   BUGFIX [code]: Precedence of the Tunnel Token
     Lets "--tunnel-token" replace a given "Authorization" header of any letter case.
 
+-   BUGFIX [code]: Import of SVG Images with Plain Data URLs
+    Converts embedded images with percent-encoded data URLs into Base64 ones on an import of an
+    SVG, instead of corrupting them, so also their text is rendered.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 
