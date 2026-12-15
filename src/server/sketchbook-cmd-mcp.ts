@@ -18,7 +18,7 @@ import type { JSONRPCMessage, JSONRPCRequest,
 
 import type { Command }                  from "commander"
 
-import { SketchbookCmdService, serviceUrl,
+import { SketchbookCmdService, serviceUrl, localHeaders,
     addrOption, portOption }             from "./sketchbook-cmd-service.js"
 import type { ServiceRef }               from "./sketchbook-cmd-service.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
@@ -118,8 +118,6 @@ export class SketchbookCmdMcp {
         const session = sessionId()
         const headers: Record<string, string> = { "Sketchbook-Session": session }
         const project = local ? projectDirOf(process.cwd()) : null
-        if (project !== null)
-            headers["Sketchbook-Project"] = project
         if (opts.token)
             headers.Authorization = `Bearer ${opts.token}`
         const init = { requestInit: { headers } }
@@ -157,8 +155,14 @@ export class SketchbookCmdMcp {
         const connect = (): Promise<StreamableHTTPClientTransport> => {
             if (client === null) {
                 const next = (async () => {
-                    if (local)
-                        await SketchbookCmdService.start(opts)
+                    /*  start a local service on demand (or warn about the options not honored by
+                        an already running one), and bind the session to the project directory
+                        with the local key of the service  */
+                    if (local) {
+                        if (!await SketchbookCmdService.start(opts))
+                            await SketchbookCmdService.unhonored(opts)
+                        Object.assign(headers, localHeaders(opts.port, project))
+                    }
                     const transport = new StreamableHTTPClientTransport(url, init)
                     transport.onmessage = (msg: JSONRPCMessage) => {
                         relay(msg).then((out) => server.send(out))

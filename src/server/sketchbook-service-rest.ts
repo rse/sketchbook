@@ -94,7 +94,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             const url      = ctx.directUrl()
             const host     = new URL(url).hostname
             const loopback = /^127\./.test(host) || host === "[::1]" || host === "localhost"
-            return { version: sketchbook.version(), projectDir: project ?? ctx.projectDir,
+            return { version: sketchbook.version(), projectDir: project !== undefined ? project : ctx.projectDir,
                 directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl(), agent: ctx.agent } satisfies Info
         })
     })

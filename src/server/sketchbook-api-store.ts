@@ -41,11 +41,11 @@ export interface StoreDirs {
     project: string | null
 }
 
-/*  the context of a caller, relative to which the shelf keywords are resolved:
-    its session and the project directory bound to it (if any)  */
+/*  the context of a caller, relative to which the shelf keywords are resolved: its session
+    and the project directory bound to it (null: explicitly none, undefined: the default one)  */
 export interface ShelfContext {
     session?: string
-    project?: string
+    project?: string | null
 }
 
 /*  a change of a book, emitted as event "change" (with the book directory)  */
@@ -162,7 +162,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         if (shelf === "temp")
             return `T-${ctx.session ?? REMOTE_SESSION}`
         else if (shelf === "project") {
-            const project = ctx.project ?? this.dirs.project
+            const project = ctx.project !== undefined ? ctx.project : this.dirs.project
             if (project === null)
                 throw new SketchBookError("conflict", "shelf \"project\" unavailable (not inside a Git working copy)")
             return this.registerProject(project)

@@ -23,7 +23,10 @@ of these commands).
 A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketchbook-Session`), or a
 project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
 where the keywords `temp` and `project` resolve to the ones of the caller's session and its project
-directory (header `Sketchbook-Project`, unless pinned by `--project-dir`). The CLI command `open`
+directory (header `Sketchbook-Project`, empty for none, accepted only with the local key
+`~/.sketchbook/service-<port>.key` in header `Sketchbook-Key`, unless pinned by `--project-dir`),
+where `mcp` and the CLI commands warn about their options `--tunnel` and `--token` unhonored by
+an already running service. The CLI command `open`
 opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
 replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, and `await`
 waits for a change of a page or a book, followed by a delay without further changes.
@@ -128,7 +131,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
-        the `service` sub-commands, the report of the MCP endpoints and dashboard URLs of a running service
+        the `service` sub-commands, the local key of the service (`serviceKey()`, sent by
+        `localHeaders()`), the warning about options unhonored by a running service
+        (`SketchbookCmdService.unhonored()`), the report of the MCP endpoints and dashboard URLs of a running service
         (`SketchbookCmdService.endpoints()`, via `/api/info`, after awaiting its tunnel through
         `SketchbookCmdService.tunneled()`, on `service {start,restart}` followed by the QR-Codes of
         the direct and tunnel dashboard URLs, if the terminal supports them), the shared address and
@@ -154,7 +159,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-service-session.ts`: the session ids (header `Sketchbook-Session`,
         fixed session `REMOTE`), the session determination of a request (`sessionResolver()`, header
-        `Sketchbook-Project`), and the rich client URL builder
+        `Sketchbook-Project`, empty for none, from trusted requests only), and the rich client URL
+        builder
 
     -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a service with
         a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an

@@ -203,7 +203,11 @@ bridging them to the backing service on `<addr>:<port>`. If the service
 is not running, it starts it detached on the fly (with an inactivity
 timeout of 30 minutes, logging into `~/.sketchbook/service-<port>.log`).
 The tunnel options are passed through to such a started service only,
-so they have no effect on an already running service. With `--service
+so they have no effect on an already running service (a warning notes
+an unhonored `--tunnel` or `--token`, to be applied through `service
+restart`). Each bridge binds its session to the project of its working
+directory (or to none, outside a Git working copy), proven by the local
+key `~/.sketchbook/service-<port>.key` of the service. With `--service
 <url>` (default: `local`), it instead bridges to a remote service at
 the base URL `http[s]://<server>[:<port>][/<path>]`, i.e., to its
 `<path>/mcp` endpoint. With `--token` (default: environment variable
@@ -441,7 +445,8 @@ and of the theme.
 
 The CRUD API takes an explicit shelf id or a shelf keyword as `{shelf}`, where the keywords are
 resolved relative to the session of the header `Sketchbook-Session` (default: `REMOTE`) and the
-project directory bound to it by the header `Sketchbook-Project`:
+project directory bound to it by the header `Sketchbook-Project` (empty: none), accepted only from
+local clients carrying the local key of the service in the header `Sketchbook-Key`:
 
 -   `GET /api/books`: list all books of all shelves (the temporary shelves of all sessions, the
     user shelf, and all registered project shelves) as `[ { kind, shelf, label, book, modified } ]`,

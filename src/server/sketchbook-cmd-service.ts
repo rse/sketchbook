@@ -5,6 +5,7 @@
 */
 
 import * as fs                           from "node:fs"
+import * as crypto                       from "node:crypto"
 import * as https                        from "node:https"
 import * as os                           from "node:os"
 import * as path                         from "node:path"
@@ -177,9 +178,22 @@ export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint
     return new URL(`http://${host.includes(":") ? `[${host}]` : host}:${opts.port}${endpoint}`)
 }
 
-/*  the log file or the PID file of the service on a port  */
-const serviceFile = (port: number, kind: "log" | "pid"): string =>
+/*  the log file, the PID file, or the key file of the service on a port  */
+const serviceFile = (port: number, kind: "log" | "pid" | "key"): string =>
     path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
+
+/*  the local key of the service on a port (null if not yet created), readable only by its user,
+    by which local clients of this user prove their locality (header "Sketchbook-Key")  */
+const LOCAL_KEY = /^[A-Za-z0-9_-]{43}$/
+export const serviceKey = (port: number): string | null => {
+    try {
+        const key = fs.readFileSync(serviceFile(port, "key"), "utf8").trim()
+        return LOCAL_KEY.test(key) ? key : null
+    }
+    catch (_err: unknown) {
+        return null
+    }
+}
 
 /*  probe the service over HTTPS (as a TLS service closes a plain HTTP connection), without
     verifying its certificate, as the probe carries no secrets (null if not answering)  */
@@ -427,11 +441,19 @@ export class SketchbookCmdService {
         const publicUrl = (): string =>
             tunnelUrl() ?? directUrl()
 
-        /*  determine the session of a request, taking the project directory of a session from
-            local requests to a token-less service without an explicitly given project directory  */
-        const sessionOf = sessionResolver((request) =>
-            opts.projectDir === undefined && auth === null && isLocal(request)
-            && [ "127.0.0.1", "::1", "::ffff:127.0.0.1" ].includes(request.info.remoteAddress))
+        /*  the local key of the service (persistent, established once listening)  */
+        let localKey: Buffer | null = null
+        const keyDigest = (key: string): Buffer => crypto.createHash("sha256").update(key).digest()
+
+        /*  determine the session of a request, taking the project directory of a session (with or
+            without a token) from local requests carrying the local key (as the tunnel connects through
+            a loopback address, too), to a service without an explicitly given project directory  */
+        const sessionOf = sessionResolver((request) => {
+            const key = request.headers["sketchbook-key"]
+            return opts.projectDir === undefined && localKey !== null && typeof key === "string"
+                && crypto.timingSafeEqual(keyDigest(key), localKey)
+                && [ "127.0.0.1", "::1", "::ffff:127.0.0.1" ].includes(request.info.remoteAddress)
+        })
 
         /*  answer the probe of the service lifecycle management, identifying the service
             (outside "/api", as it has to answer without any token)  */
@@ -514,6 +536,18 @@ export class SketchbookCmdService {
         await server.start()
         fs.mkdirSync(path.dirname(pidFile), { recursive: true })
         fs.writeFileSync(pidFile, `${process.pid}\n`)
+
+        /*  establish the local key, kept across restarts (so clients never hold a stale one) and
+            created only once listening (so a concurrently started service, losing the race for the
+            port, cannot replace it)  */
+        let key = serviceKey(opts.port)
+        if (key === null) {
+            const keyFile = serviceFile(opts.port, "key")
+            key = crypto.randomBytes(32).toString("base64url")
+            fs.writeFileSync(keyFile, `${key}\n`, { mode: 0o600 })
+            fs.chmodSync(keyFile, 0o600)
+        }
+        localKey = keyDigest(key)
         process.title = `sketchbook service (${opts.addr}:${opts.port})`
         log.write("info", `service: listening on ${opts.addr}:${opts.port}${tls !== undefined ? " (TLS)" : ""}`)
         log.write("info", `service: shelves: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
@@ -570,6 +604,23 @@ export class SketchbookCmdService {
                 return false
             await sleep(250)
         }
+    }
+
+    /*  warn about the options of a start not honored by an already running service (as started
+        with other options, by another client), as only a restart applies them  */
+    static async unhonored (opts: ServiceRef): Promise<void> {
+        const options: string[] = []
+        if (opts.tunnel && !await SketchbookCmdService.tunneled(opts, 0))
+            options.push("--tunnel")
+        if (opts.token) {
+            const response = await fetch(serviceUrl(opts, "/api/info"), { signal: AbortSignal.timeout(2000) }).catch(() => null)
+            if (response?.ok)
+                options.push("--token")
+        }
+        if (options.length > 0)
+            log.write("warning", `service on ${opts.addr}:${opts.port}: already running without ` +
+                `honoring option(s) ${options.map((option) => `"${option}"`).join(", ")} ` +
+                "(if it was started without them, apply them with \"sketchbook service restart\")")
     }
 
     /*  report the dashboard URLs and the MCP endpoints of a running service (locally, directly
@@ -753,17 +804,26 @@ export class SketchbookCmdService {
     }
 }
 
-/*  the base URL and the request headers of a fresh session (bound to the project directory)
-    of the service of a command, starting a local service on demand  */
+/*  the headers binding a fresh session to the project directory (an empty one: explicitly none,
+    instead of the default one of the service) on the local service, proven by its local key  */
+export const localHeaders = (port: number, project: string | null): Record<string, string> => {
+    const key = serviceKey(port)
+    return key !== null ? { "Sketchbook-Key": key, "Sketchbook-Project": project ?? "" } : {}
+}
+
+/*  the base URL and the request headers of a fresh session (bound to the project directory
+    for a local service) of the service of a command, starting a local service on demand  */
 export const serviceAccess = async (opts: Pick<ServiceOptions, "addr" | "port" | "token"> & { service: string },
     project: string | null): Promise<{ base: string, headers: Record<string, string> }> => {
     const local = opts.service === "local"
-    if (local)
-        await SketchbookCmdService.start({ ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER })
+    if (local) {
+        const ref = { ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER }
+        if (!await SketchbookCmdService.start(ref))
+            await SketchbookCmdService.unhonored(ref)
+    }
     const base = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
-    const headers: Record<string, string> = { "Sketchbook-Session": sessionId() }
-    if (project !== null)
-        headers["Sketchbook-Project"] = project
+    const headers: Record<string, string> = { "Sketchbook-Session": sessionId(),
+        ...(local ? localHeaders(opts.port, project) : {}) }
     if (opts.token)
         headers.Authorization = `Bearer ${opts.token}`
     return { base, headers }

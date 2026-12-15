@@ -5,6 +5,18 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   BUGFIX [code]: Project Shelf of Sessions outside Git
+    Lets a client outside a Git working copy explicitly bind its session to no project, so its
+    shelf "project" is unavailable instead of the one of the client which started the service.
+
+-   BUGFIX [code]: Project Shelf of Sessions on Services with Token
+    Binds a session to its project through the local key "~/.sketchbook/service-<port>.key", also
+    on a service with a token, instead of letting all sessions share the one of its starter.
+
+-   IMPROVEMENT [code]: Warning on Options Unhonored by a Running Service
+    Lets "mcp" and the CLI commands warn if an already running service does not honor their
+    options "--tunnel" or "--token", which only a "service restart" applies.
+
 -   FEATURE [code]: QR-Codes on Service Start
     Lets "service {start,restart}" show the QR-Codes of the direct and tunnel dashboard URLs,
     if the terminal is interactive and supports colors, Unicode block characters, and their width.

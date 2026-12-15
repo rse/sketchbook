@@ -19,21 +19,22 @@ const PROJECTS_MAX = 1000
 
 /*  the determination of the session of a request and the project directory bound to the
     session (if any), relative to which the shelf keywords of the request are resolved  */
-export type SessionOf = (request: Hapi.Request) => { session: string, project?: string }
+export type SessionOf = (request: Hapi.Request) => { session: string, project?: string | null }
 
 /*  create the determination of the session of a request (default: "REMOTE"), where the
-    project directory of a session is taken from header "Sketchbook-Project" only on
-    trusted requests (local ones to a token-less service without a pinned project directory)  */
+    project directory of a session (an empty one: explicitly none) is taken from header
+    "Sketchbook-Project" only on trusted requests (local ones of the same user, to a
+    service without a pinned project directory)  */
 export const sessionResolver = (trusted: (request: Hapi.Request) => boolean): SessionOf => {
-    const projects = new Map<string, string>()
+    const projects = new Map<string, string | null>()
     return (request) => {
         const session = request.headers["sketchbook-session"] ?? REMOTE_SESSION
         if (typeof session !== "string" || (session !== REMOTE_SESSION && !SESSION.test(session)))
             throw new SketchBookError("invalid", "invalid session")
         const project = request.headers["sketchbook-project"]
-        if (typeof project === "string" && path.isAbsolute(project) && trusted(request)) {
+        if (typeof project === "string" && (project === "" || path.isAbsolute(project)) && trusted(request)) {
             projects.delete(session)
-            projects.set(session, project)
+            projects.set(session, project !== "" ? project : null)
             if (projects.size > PROJECTS_MAX)
                 projects.delete(projects.keys().next().value ?? "")
         }

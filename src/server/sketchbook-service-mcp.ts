@@ -42,7 +42,7 @@ const errorResult = (err: unknown) => ({
     the shelf keywords relative to the session, where the rich client of a book is linked
     below the base URL of the client, and additionally below its tunnel base URL, if any
     and different (both carrying a fresh ticket of the service, if it has a token)  */
-const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | undefined,
+const buildMcpServer = (sketchbook: SketchBook, session: string, project: string | null | undefined,
     client: { url: string, tunnel: string | null, ticket: () => string | undefined }): McpServer => {
     const server = new McpServer({ name: "sketchbook", version: sketchbook.version() })
 
