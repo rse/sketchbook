@@ -9,6 +9,10 @@ ChangeLog
     Drops the definitions (gradients, patterns, markers, clip paths, masks, filters, and symbols)
     a piece no longer references, so it no longer carries the ones of all other pieces.
 
+-   IMPROVEMENT [code]: Faster Rendering of Imported and Generated Pages
+    Determines the size of the PNG rendering of a page without parsing its SVG rendering a second
+    time, which halves this effort on every import, attachment, and AI generation.
+
 -   BUGFIX [code]: Bounded PNG Rendering of Imported and Generated Pages
     Limits the PNG rendering of a page to 8192 pixels per side, so an imported or generated SVG or
     PNG declaring a huge size can no longer exhaust the memory of the service.

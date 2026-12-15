@@ -518,7 +518,7 @@ const inlineSvg = (dataURL: string, width: number, height: number): string | nul
 /*  render the elements of a scene (as created here) into an SVG, on the page background with
     the padding of the renderings of Excalidraw (skipping the frames, which Excalidraw does
     not render into its renderings either)  */
-const renderSvg = (elements: Elem[], files: Record<string, FileData>): string => {
+const renderSvg = (elements: Elem[], files: Record<string, FileData>): { svg: string, width: number, height: number } => {
     elements = elements.filter((el) => el.type !== "frame")
     const boxes = elements.map((el) => {
         if (el.type !== "line")
@@ -554,8 +554,9 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): string =>
             ` stroke="${color(el.strokeColor)}" stroke-width="${String(el.strokeWidth)}"` +
             ` stroke-linecap="round" stroke-linejoin="round"${opacity}/>`
     })
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
         `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${BACKGROUND}"/>${body.join("")}</svg>\n`
+    return { svg, width: w, height: h }
 }
 
 /*  convert the elements and files of a scene into the scene of a page (the Excalidraw JSON text)
@@ -567,9 +568,8 @@ const scenePage = (elements: Elem[], files: Record<string, FileData>,
         el.index = indexOf(i)
     const excalidraw = `${JSON.stringify({ type: "excalidraw", version: 2, source: "https://sketchbook.tools",
         elements, appState: {}, files }, null, 4)}\n`
-    const svg  = renderSvg(elements, files)
-    const size = new Resvg(svg, { font: { loadSystemFonts: false } })
-    const zoom = Math.min(1, MAX_RENDERING / Math.max(size.width, size.height))
+    const { svg, width, height } = renderSvg(elements, files)
+    const zoom = Math.min(1, MAX_RENDERING / Math.max(width, height))
     const png  = new Resvg(svg, { font: { loadSystemFonts: fonts }, fitTo: { mode: "zoom", value: zoom } }).render().asPng()
     return { excalidraw, png, svg }
 }
