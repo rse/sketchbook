@@ -216,8 +216,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-util-import.ts`: the import `importPage()` of an SVG or PNG file
         into the scene of a page: a PNG as an image element, an SVG (parsed via `@xmldom/xmldom`,
-        flattened via `svgpath`) as polylines (filled outlines closed and filled, their holes with
-        the page background) and image elements, the scene `attachmentPage()` of the preview of an
+        flattened via `svgpath`, its `<style>` sheets cascaded via `css-what` and `css-select`) as
+        polylines (filled outlines closed and filled, their holes with the page background) and
+        image elements, the scene `attachmentPage()` of the preview of an
         attachment (a locked image in a frame `Attachment`, both tagged by `customData`, at the
         size `attachmentSize()`), the tree of the pieces `svgTree()` of an SVG (as cut by the rich
         client), plus the PNG and SVG renderings of the scene (rendered by itself, with SVG images

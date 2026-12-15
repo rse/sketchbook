@@ -9,6 +9,10 @@ ChangeLog
     Opens a book without an explicit page at its last selected page, and shows each page at its last
     canvas position and zoom level, both remembered per browser in its local storage.
 
+-   BUGFIX [code, docs]: Style Sheets of SVG Import
+    Applies the rules of the `<style>` sheets of an imported SVG in the order of the CSS cascade, so
+    shapes styled through CSS classes or selectors no longer get the default colors.
+
 -   BUGFIX [code]: Session Cookie of Rich Client through Tunnel
     Accepts the session cookie of a rich client opened through the tunnel also for its change events
     and its changes, as the tunnel replaces the "Host" header, and marks it secure there again.

@@ -6,8 +6,10 @@
 
 import * as crypto                   from "node:crypto"
 import { DOMParser, XMLSerializer }  from "@xmldom/xmldom"
-import type { Element }              from "@xmldom/xmldom"
+import type { Element, Node }        from "@xmldom/xmldom"
 import svgpath                       from "svgpath"
+import * as cssSelect                from "css-select"
+import * as cssWhat                  from "css-what"
 import { Resvg }                     from "@resvg/resvg-js"
 
 import { ATTACHMENT_TAG,
@@ -38,6 +40,19 @@ interface Style {
     strokeOpacity: number
     opacity:       number
     visible:       boolean
+}
+
+/*  a declaration of a "style" attribute or style sheet rule, and a rule of a style sheet
+    (per single selector, with its matcher and its specificity)  */
+interface Declaration {
+    name:      string
+    value:     string
+    important: boolean
+}
+interface Rule {
+    match:       (el: Element) => boolean
+    specificity: number
+    decls:       Declaration[]
 }
 
 /*  an element and a file of an Excalidraw scene (as far as created here)  */
@@ -71,6 +86,9 @@ const NAMED: Record<string, string> = {
     blue:   "#0000ff", yellow: "#ffff00", orange: "#ffa500", purple: "#800080",
     gray:   "#808080", grey:   "#808080", currentcolor: "#000000"
 }
+
+/*  the presentation properties of an SVG element taken into account  */
+const PROPS = [ "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity", "display", "visibility" ]
 
 /*  the identity matrix, and the product of two matrices (with "m2" applied first)  */
 const IDENTITY: Matrix = [ 1, 0, 0, 1, 0, 0 ]
@@ -151,20 +169,127 @@ const parseColor = (text: string): Color | null => {
     return { hex: "#808080", alpha: 1 }
 }
 
-/*  determine the style of an element from its attributes, its "style" attribute, and the
-    style of its parent (or null for an element not displayed at all)  */
-const styleOf = (el: Element, parent: Style): Style | null => {
+/*  parse the declarations of a "style" attribute or style sheet rule (skipping "inherit")  */
+const declarationsOf = (text: string): Declaration[] => {
+    const decls: Declaration[] = []
+    for (const decl of text.split(";")) {
+        const i = decl.indexOf(":")
+        if (i <= 0)
+            continue
+        const value     = decl.slice(i + 1).trim()
+        const important = /!\s*important$/i.test(value)
+        if (value !== "inherit")
+            decls.push({ name: decl.slice(0, i).trim().toLowerCase(),
+                value: important ? value.replace(/!\s*important$/i, "").trim() : value, important })
+    }
+    return decls
+}
+
+/*  the adapter of the CSS selector matching onto the nodes of "@xmldom/xmldom"  */
+const isElement = (node: Node): node is Element => node.nodeType === node.ELEMENT_NODE
+const selectOptions: cssSelect.Options<Node, Element> = {
+    xmlMode: true,
+    adapter: {
+        isTag:             isElement,
+        getAttributeValue: (el, name) => el.getAttribute(name) ?? undefined,
+        getChildren:       (node) => Array.from(node.childNodes),
+        getName:           (el) => el.localName ?? el.nodeName,
+        getParent:         (el) => el.parentNode,
+        getSiblings:       (node) => node.parentNode !== null ? Array.from(node.parentNode.childNodes) : [ node ],
+        getText:           (node) => node.textContent ?? "",
+        hasAttrib:         (el, name) => el.hasAttribute(name),
+        removeSubsets:     (nodes) => nodes.filter((node, i) => {
+            if (nodes.indexOf(node) !== i)
+                return false
+            for (let p = node.parentNode; p !== null; p = p.parentNode)
+                if (nodes.includes(p))
+                    return false
+            return true
+        })
+    }
+}
+
+/*  determine the specificity of a selector (the counts of its ids, its classes, attributes, and
+    pseudo-classes, and its types, as decimal places)  */
+const specificity = (selector: cssWhat.Selector[]): number => {
+    let sum = 0
+    for (const token of selector) {
+        if (token.type === cssWhat.SelectorType.Attribute)
+            sum += token.name === "id" && token.ignoreCase === "quirks" ? 1000000 : 1000
+        else if (token.type === cssWhat.SelectorType.Pseudo && Array.isArray(token.data))
+            sum += token.name === "where" ? 0 : Math.max(0, ...token.data.map(specificity))
+        else if (token.type === cssWhat.SelectorType.Pseudo)
+            sum += 1000
+        else if (token.type === cssWhat.SelectorType.Tag || token.type === cssWhat.SelectorType.PseudoElement)
+            sum += 1
+    }
+    return sum
+}
+
+/*  parse the style sheets of an SVG into their rules, ordered by their precedence (specificity,
+    then source order), skipping all at-rules (like "@media"), invalid rules, and selectors
+    not supported for matching (like pseudo-elements)  */
+const rulesOf = (root: Element): Rule[] => {
+    const rules: Rule[] = []
+    const sheets = root.getElementsByTagNameNS("*", "style")
+    for (let k = 0; k < sheets.length; k++) {
+        const css = (sheets.item(k)?.textContent ?? "").replace(/\/\*[\s\S]*?\*\/|<!--|-->/g, "")
+        let i = 0
+        while (i < css.length) {
+            const open    = css.indexOf("{", i)
+            const semi    = css.indexOf(";", i)
+            const prelude = css.slice(i, open < 0 ? css.length : open).trim()
+            if (prelude.startsWith("@") && semi >= 0 && (open < 0 || semi < open)) {
+                i = semi + 1
+                continue
+            }
+            if (open < 0)
+                break
+            let close = open
+            for (let depth = 0; close < css.length; close++) {
+                depth += css[close] === "{" ? 1 : css[close] === "}" ? -1 : 0
+                if (depth === 0)
+                    break
+            }
+            const decls = declarationsOf(css.slice(open + 1, close)).filter((decl) => PROPS.includes(decl.name))
+            if (!prelude.startsWith("@") && decls.length > 0) {
+                let selectors: cssWhat.Selector[][] = []
+                try {
+                    selectors = cssWhat.parse(prelude)
+                }
+                catch (_err: unknown) {
+                    /*  skip a rule with an invalid selector  */
+                }
+                for (const selector of selectors) {
+                    try {
+                        rules.push({ match: cssSelect.compile([ selector ], selectOptions),
+                            specificity: specificity(selector), decls })
+                    }
+                    catch (_err: unknown) {
+                        /*  skip a selector not supported for matching  */
+                    }
+                }
+            }
+            i = close + 1
+        }
+    }
+    return rules.sort((a, b) => a.specificity - b.specificity)
+}
+
+/*  determine the style of an element from its attributes, the rules of the style sheets, its
+    "style" attribute (in the order of the CSS cascade), and the style of its parent (or null
+    for an element not displayed at all)  */
+const styleOf = (el: Element, parent: Style, rules: Rule[]): Style | null => {
     const props: Record<string, string> = {}
-    for (const name of [ "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity", "display", "visibility" ]) {
+    for (const name of PROPS) {
         const value = el.getAttribute(name)
         if (value !== null && value.trim() !== "inherit")
             props[name] = value.trim()
     }
-    for (const decl of (el.getAttribute("style") ?? "").split(";")) {
-        const i = decl.indexOf(":")
-        if (i > 0 && decl.slice(i + 1).trim() !== "inherit")
-            props[decl.slice(0, i).trim()] = decl.slice(i + 1).trim()
-    }
+    const decls = [ ...rules.filter((rule) => rule.match(el)).flatMap((rule) => rule.decls),
+        ...declarationsOf(el.getAttribute("style") ?? "") ]
+    for (const decl of [ ...decls.filter((d) => !d.important), ...decls.filter((d) => d.important) ])
+        props[decl.name] = decl.value
     if (props.display === "none")
         return null
     return {
@@ -409,6 +534,9 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             ids.set(id, el)
     }
 
+    /*  parse the style sheets into their rules  */
+    const rules = rulesOf(root)
+
     /*  map the view box of the root onto its width and height (uniformly scaled and centered)  */
     const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
     let ctm  = IDENTITY
@@ -430,7 +558,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
         if (++visits > MAX_ELEMENTS)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
-        const style = styleOf(el, parent)
+        const style = styleOf(el, parent, rules)
         if (style === null || depth > 32)
             return
         const transform = el.getAttribute("transform")
