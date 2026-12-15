@@ -9,6 +9,10 @@ ChangeLog
     Enables the laser pointer tool of Excalidraw again (`K`), also in its view mode (`Alt+R`),
     where it draws its trail instead of panning the canvas.
 
+-   IMPROVEMENT [code]: Sidebar Shadow in Rich Client
+    Casts the island shadow of the sidebar rightwards onto the editor, instead of downwards,
+    where it looked like a plain border.
+
 -   BUGFIX [code]: Quick Page Additions in Rich Client
     Serializes quick consecutive additions of a page (like a double-click), so they no longer pick
     the same page number and miscount the following page changes of other clients.
