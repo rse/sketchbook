@@ -39,6 +39,9 @@ ChangeLog
     Rejects an invalid target position of a combined renaming and moving of a page via "/api"
     before the renaming, so the request no longer fails after having renamed the page.
 
+-   BUGFIX [code]: Precedence of the Tunnel Token
+    Lets "--tunnel-token" replace a given "Authorization" header of any letter case.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 

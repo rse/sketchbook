@@ -52,9 +52,10 @@ export const tunnelTokenOption = (description: string): Option =>
     new Option("--tunnel-token <token>", description).env("SKETCHBOOK_TUNNEL_TOKEN")
 
 /*  the HTTP headers of the tunnel registration: the given ones, plus the
-    tunnel token as bearer token (taking precedence over a given header)  */
+    tunnel token as bearer token (replacing a given "Authorization" header, in any case)  */
 export const tunnelHeaders = (opts: { tunnelHeader?: string[], tunnelToken?: string }): string[] =>
-    [ ...(opts.tunnelHeader ?? []), ...(opts.tunnelToken ? [ `Authorization: Bearer ${opts.tunnelToken}` ] : []) ]
+    [ ...(opts.tunnelHeader ?? []).filter((header) => !opts.tunnelToken || !/^\s*authorization\s*:/i.test(header)),
+        ...(opts.tunnelToken ? [ `Authorization: Bearer ${opts.tunnelToken}` ] : []) ]
 
 /*  write a buffer to a standard stream, awaiting the write callback
     which only fires once the data has been flushed to the underlying
