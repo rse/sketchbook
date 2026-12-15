@@ -178,22 +178,52 @@ const writeAiSettings = (route: Route, settings: AiSettings): void => {
 interface Viewport { x: number, y: number, zoom: number }
 interface BookView { page?: number, viewports: Record<number, Viewport> }
 const viewKey = (route: Route): string => `sketchbook-view:${route.shelf}/${route.book}`
-const readView = (route: Route): BookView => {
+const storedView = (key: string): BookView => {
     try {
-        const stored = JSON.parse(window.localStorage.getItem(viewKey(route)) ?? "{}") as Partial<BookView>
+        const stored = JSON.parse(window.localStorage.getItem(key) ?? "{}") as Partial<BookView>
         return { viewports: {}, ...stored }
     }
     catch {
         return { viewports: {} }
     }
 }
+
+/*  the updates of the views not yet written into the browser (per book), written at most
+    every VIEW_DELAY milliseconds (as the viewport changes on every scroll) and once hidden  */
+const VIEW_DELAY = 500
+const viewUpdates = new Map<string, ((view: BookView) => BookView)[]>()
+let viewTimer: number | null = null
+const pendingView = (key: string): BookView =>
+    (viewUpdates.get(key) ?? []).reduce((view, update) => update(view), storedView(key))
+const writeViews = (): void => {
+    if (viewTimer !== null) {
+        window.clearTimeout(viewTimer)
+        viewTimer = null
+    }
+    for (const key of viewUpdates.keys()) {
+        try {
+            window.localStorage.setItem(key, JSON.stringify(pendingView(key)))
+        }
+        catch {
+            /*  ignore a browser denying the storage  */
+        }
+    }
+    viewUpdates.clear()
+}
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden")
+        writeViews()
+})
+window.addEventListener("pagehide", writeViews)
+const readView = (route: Route): BookView =>
+    pendingView(viewKey(route))
 const updateView = (route: Route, update: (view: BookView) => BookView): void => {
-    try {
-        window.localStorage.setItem(viewKey(route), JSON.stringify(update(readView(route))))
-    }
-    catch {
-        /*  ignore a browser denying the storage  */
-    }
+    const key     = viewKey(route)
+    const updates = viewUpdates.get(key) ?? []
+    updates.push(update)
+    viewUpdates.set(key, updates)
+    if (viewTimer === null)
+        viewTimer = window.setTimeout(writeViews, VIEW_DELAY)
 }
 
 /*  follow a renumbering of the pages by this client in the remembered viewports of the book,

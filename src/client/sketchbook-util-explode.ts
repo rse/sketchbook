@@ -147,6 +147,22 @@ export const explodeSvg = async (text: string, width: number, height: number): P
         frame.remove()
     }
 
+    /*  take all pieces out of the SVG, remembering their places (before the next sibling
+        which is no piece), so each piece is cut out by putting it alone back into the
+        remaining SVG, instead of removing all other pieces from a copy of the whole SVG  */
+    const marked = (node: Node): boolean =>
+        node.nodeType === Node.ELEMENT_NODE && (node as Element).hasAttribute(MARK)
+    const places = pieces.map((el) => {
+        let next = el.nextSibling
+        while (next !== null && marked(next))
+            next = next.nextSibling
+        return { parent: el.parentNode as Node, next }
+    })
+    for (const el of pieces) {
+        el.remove()
+        el.removeAttribute(MARK)
+    }
+
     /*  cut out the pieces, skipping those without any extent  */
     const serializer = new XMLSerializer()
     return leaves.flatMap((leaf, i) => {
@@ -159,13 +175,9 @@ export const explodeSvg = async (text: string, width: number, height: number): P
         const y1 = round(Math.min(height, b.bottom + PADDING))
         if (x1 <= x0 || y1 <= y0)
             return []
+        places[i].parent.insertBefore(leaf.el, places[i].next)
         const clone = root.cloneNode(true) as Element
-        for (const other of Array.from(clone.querySelectorAll(`[${MARK}]`))) {
-            if (other.getAttribute(MARK) !== String(i))
-                other.remove()
-            else
-                other.removeAttribute(MARK)
-        }
+        leaf.el.remove()
         pruneDefs(clone)
         const [ w, h ] = [ round(x1 - x0), round(y1 - y0) ]
         const svg = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +

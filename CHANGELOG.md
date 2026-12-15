@@ -5,6 +5,34 @@ ChangeLog
 0.9.8 (2026-12-16)
 ------------------
 
+-   IMPROVEMENT [code]: Fewer Catalog Listings in Dashboard
+    Lists the books at most once per second on changes, instead of on every change event, like
+    each autosave of a page edited in another client.
+
+-   IMPROVEMENT [code]: Throttled Storing of Viewports in Rich Client
+    Writes the remembered viewports at most every half second and once hidden, instead of on every
+    scroll and zoom event.
+
+-   IMPROVEMENT [code]: No Double Tile Refreshes on Own Page Changes in Rich Client
+    Skips the refresh of all tiles on the change event of an own page addition, removal, move,
+    clone, or paste, as the action itself refreshed them already.
+
+-   IMPROVEMENT [code]: No Re-Downloads after Autosave in Rich Client
+    Skips the re-download of the page list, rendering, and scene on the change event of an own
+    autosave, and caches the saved rendering instead.
+
+-   IMPROVEMENT [code]: Faster Explosion of Large SVG Attachments
+    Cuts each piece out of the SVG stripped of all pieces, instead of removing all other pieces
+    from a copy of the whole SVG.
+
+-   IMPROVEMENT [code]: Faster Index Updates of Books
+    Reuses the hashes of the unchanged page renderings on every update of the index of a book,
+    instead of reading and hashing all of them again.
+
+-   IMPROVEMENT [code]: Concurrent Fetches of Mirrored Renderings
+    Fetches the changed page renderings of a book mirrored from a remote service concurrently,
+    instead of one after another.
+
 -   FEATURE [code, docs]: Laser Pointer in Rich Client
     Enables the laser pointer tool of Excalidraw again (`K`), also in its view mode (`Alt+R`),
     where it draws its trail instead of panning the canvas.

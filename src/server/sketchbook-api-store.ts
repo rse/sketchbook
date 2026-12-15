@@ -106,6 +106,7 @@ const ifExists = <T>(op: Promise<T>): Promise<T | null> =>
 export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     private locks                                = new Map<string, Promise<void>>()
     private projects: Map<string, string> | null = null
+    private hashes                               = new Map<string, Map<string, string>>()
 
     constructor (private dirs: StoreDirs) {
         super()
@@ -259,14 +260,27 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     /*  rewrite the index of a book: its pages with their aliases, the SHA-1 hashes of their
         PNG renderings (null for a page without one), and the formats of their attachments
         (null for a page without one), replacing the legacy "index.txt", plus its copy
-        "index.watch.json", which agents re-write to get notified on changes  */
+        "index.watch.json", which agents re-write to get notified on changes, where the hash of
+        a PNG file unchanged since the last index (same name, inode, size, and modification
+        time) is taken over, instead of reading and hashing it again  */
     private async index (dir: string): Promise<void> {
-        const pages = await this.scan(dir) ?? []
-        const index = await Promise.all(pages.map(async (p) => {
-            const png  = await ifExists(fs.promises.readFile(path.join(dir, `${baseName(p)}.png`)))
-            const hash = png !== null ? crypto.createHash("sha1").update(png).digest("hex") : null
+        const pages  = await this.scan(dir) ?? []
+        const known  = this.hashes.get(dir)
+        const hashes = new Map<string, string>()
+        const index  = await Promise.all(pages.map(async (p) => {
+            const file = path.join(dir, `${baseName(p)}.png`)
+            const stat = await ifExists(fs.promises.stat(file))
+            const key  = stat !== null ? `${file}:${stat.ino}:${stat.size}:${stat.mtimeMs}` : ""
+            let hash   = stat !== null ? known?.get(key) ?? null : null
+            if (stat !== null && hash === null) {
+                const png = await ifExists(fs.promises.readFile(file))
+                hash = png !== null ? crypto.createHash("sha1").update(png).digest("hex") : null
+            }
+            if (hash !== null)
+                hashes.set(key, hash)
             return { page: p.page, alias: p.alias ?? null, hash, attachment: this.attached(dir, p) }
         }))
+        this.hashes.set(dir, hashes)
         const data = `${JSON.stringify({ index }, null, 4)}\n`
         await writeAtomic(path.join(dir, "index.json"),       data)
         await writeAtomic(path.join(dir, "index.watch.json"), data)

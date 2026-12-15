@@ -36,6 +36,10 @@ interface MirrorBook {
     closed:  boolean
 }
 
+/*  the maximum number of concurrent fetches of the renderings of a book (well below the
+    number of connections of a tunnel, see "sketchbook-util-pipenet.ts")  */
+const FETCH_MAX = 4
+
 /*  the page rendering file of an index entry  */
 const pngFile = (entry: IndexEntry): string =>
     entry.alias !== null ? `${entry.page}-${entry.alias}.png` : `${entry.page}.png`
@@ -158,11 +162,12 @@ export class SketchbookMirror {
         const wanted = new Set(remote.filter((entry) => entry.hash !== null).map((entry) => pngFile(entry)))
         await fs.promises.mkdir(b.dir, { recursive: true, mode: 0o700 })
         const present = new Set(await fs.promises.readdir(b.dir))
-        for (const entry of remote) {
-            const name = pngFile(entry)
-            if (entry.hash !== null && (known.get(name) !== entry.hash || !present.has(name)))
+        const changed = remote.map((entry) => pngFile(entry))
+            .filter((name, i) => remote[i].hash !== null && (known.get(name) !== remote[i].hash || !present.has(name)))
+        await Promise.all(Array.from({ length: Math.min(FETCH_MAX, changed.length) }, async () => {
+            for (let name = changed.shift(); name !== undefined; name = changed.shift())
                 await writeAtomic(path.join(b.dir, name), await get(name))
-        }
+        }))
         for (const name of [ "index.json", "index.watch.json" ]) {
             const target  = path.join(b.dir, name)
             const current = await fs.promises.readFile(target).catch(() => null)
