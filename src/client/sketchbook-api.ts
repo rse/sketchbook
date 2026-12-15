@@ -158,6 +158,15 @@ export class Api {
             this.ready = this.request("POST", "login", {}).then(() => {}, () => {})
     }
 
+    /*  determine the error of a failed request of the API  */
+    private static async error (response: Response, path: string): Promise<Error> {
+        if (response.status === 401)
+            return new Error(`${path === "login" ? "invalid or expired ticket" : "invalid or expired session"}: ` +
+                "please re-open the book through a fresh QR-Code or URL")
+        const data = await response.json().catch(() => null) as { error?: string } | null
+        return new Error(data?.error ?? `HTTP ${response.status}`)
+    }
+
     /*  request the API, with a JSON body or a raw one (a blob, of its media type),
         optionally cancelled by an abort signal (else a read times out)  */
     private async request (method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
@@ -168,13 +177,8 @@ export class Api {
             method, headers, cache: "no-store",
             signal: signal ?? (method === "GET" ? AbortSignal.timeout(READ_TIMEOUT) : undefined),
             body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined })
-        if (!response.ok) {
-            if (response.status === 401)
-                throw new Error(`${path === "login" ? "invalid or expired ticket" : "invalid or expired session"}: ` +
-                    "please re-open the book through a fresh QR-Code or URL")
-            const data = await response.json().catch(() => null) as { error?: string } | null
-            throw new Error(data?.error ?? `HTTP ${response.status}`)
-        }
+        if (!response.ok)
+            throw await Api.error(response, path)
         return response
     }
 
@@ -262,7 +266,7 @@ export class Api {
         if (response.status === 404)
             return null
         if (!response.ok)
-            throw new Error(`failed to read attachment: HTTP ${response.status}`)
+            throw await Api.error(response, `${this.book}/${page}@`)
         return response.blob()
     }
 
