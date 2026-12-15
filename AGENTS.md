@@ -129,7 +129,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
         the `service` sub-commands, the report of the MCP endpoints and dashboard URLs of a running service
-        (`SketchbookCmdService.endpoints()`, via `/api/info`), the shared address and
+        (`SketchbookCmdService.endpoints()`, via `/api/info`, after awaiting its tunnel through
+        `SketchbookCmdService.tunneled()`), the shared address and
         port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`), and the agent
         tool of the AI generation (`--agent`, checked once on start via `agentAvailable()`)
 

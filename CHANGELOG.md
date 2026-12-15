@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+0.9.8 (2026-12-15)
+------------------
+
+-   IMPROVEMENT [code]: Awaiting the Tunnel on Service Start
+    Lets "service {start,restart}" await the tunnel up to 10 seconds before reporting the URLs,
+    and notes a tunnel absent from an already running service, to be applied through a restart.
+
 0.9.7 (2026-12-15)
 ------------------
 
