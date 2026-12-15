@@ -409,18 +409,21 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
         elements.push(el)
     }
+    let visits = 0
     const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
+        if (++visits > MAX_ELEMENTS)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
         const style = styleOf(el, parent)
         if (style === null || depth > 32)
             return
         const transform = el.getAttribute("transform")
         if (transform !== null)
             m = multiply(m, parseTransform(transform))
-        const children = (node: Element): void => {
+        const children = (node: Element, level = depth): void => {
             for (let i = 0; i < node.childNodes.length; i++) {
                 const child = node.childNodes.item(i)
                 if (child !== null && child.nodeType === child.ELEMENT_NODE)
-                    walk(child as Element, m, style, depth)
+                    walk(child as Element, m, style, level)
             }
         }
         const tag = el.localName
@@ -431,7 +434,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             const target = href.startsWith("#") ? ids.get(href.slice(1)) : undefined
             m = multiply(m, [ 1, 0, 0, 1, num(el.getAttribute("x"), 0), num(el.getAttribute("y"), 0) ])
             if (target?.localName === "symbol")
-                children(target)
+                children(target, depth + 1)
             else if (target !== undefined)
                 walk(target, m, style, depth + 1)
         }
@@ -537,8 +540,9 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): string =>
             const inline  = inlineSvg(dataURL, el.width, el.height)
             if (inline !== null)
                 return `<g transform="translate(${tx} ${ty}) scale(${sx} ${sy})"${opacity}>${inline}</g>`
+            const href = dataURL.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;")
             return `<image transform="translate(${tx} ${ty}) scale(${sx} ${sy})" width="${el.width}" height="${el.height}"` +
-                ` preserveAspectRatio="none" href="${dataURL}"${opacity}/>`
+                ` preserveAspectRatio="none" href="${href}"${opacity}/>`
         }
         const points = el.points as Point[]
         const closed = points.length > 2 && points[0][0] === points[points.length - 1][0]

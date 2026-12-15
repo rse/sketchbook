@@ -34,6 +34,10 @@ ChangeLog
     Lets `sketchbook await` keep waiting when a page or book returns to its known state (e.g. by
     an undo), instead of reporting this state as a change.
 
+-   BUGFIX [code]: Hardened SVG Import
+    Bounds the references of imported SVGs to symbols and the number of their visited elements,
+    and escapes their image URLs in the rendering, against excessive or malicious content.
+
 0.9.6 (2026-12-14)
 ------------------
 
