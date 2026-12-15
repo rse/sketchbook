@@ -13,13 +13,10 @@ const DB_VERSION = 2
 const DB_STORE   = "tiles"
 const MAX_TILES  = 100
 
-/*  a cached tile: its key, the modification time of its book (if known), its rendering,
-    and the time of its last use  */
+/*  a cached tile: the modification time of its book (if known) and its rendering  */
 export interface Tile {
-    key:   string
     stamp: number | null
     png:   Blob
-    used:  number
 }
 
 /*  a stored tile, holding its rendering as plain bytes, as WebKit discards the data behind
@@ -53,7 +50,11 @@ const open = (): Promise<IDBDatabase | null> => {
                     req.result.deleteObjectStore(DB_STORE)
                 req.result.createObjectStore(DB_STORE, { keyPath: "key" }).createIndex("used", "used")
             }
-            req.onsuccess = () => { resolve(req.result) }
+            req.onsuccess = () => {
+                /*  release the database on its upgrade by another tab, which it would block otherwise  */
+                req.result.onversionchange = () => { req.result.close() }
+                resolve(req.result)
+            }
             req.onerror   = () => { resolve(null) }
             req.onblocked = () => { resolve(null) }
         }
@@ -89,7 +90,7 @@ export const cachedTile = async (key: string): Promise<Tile | null> => {
             return null
         rec.used = Date.now()
         store.put(rec)
-        return { key, stamp: rec.stamp, png: new Blob([ rec.data ], { type: "image/png" }), used: rec.used }
+        return { stamp: rec.stamp, png: new Blob([ rec.data ], { type: "image/png" }) }
     }
     catch {
         return null
@@ -126,3 +127,4 @@ export const cacheTile = async (key: string, png: Blob, stamp: number | null = n
         /*  ignore a failed caching  */
     }
 }
+

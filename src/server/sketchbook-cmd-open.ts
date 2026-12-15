@@ -4,7 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import open                                             from "open"
+import openUrl                                          from "open"
 import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
@@ -85,7 +85,7 @@ export class SketchbookCmdOpen {
         await report(formatSketchbookUri(ref), link,
             tunnel !== null && tunnel !== base ? clientUrl(tunnel, { ...ref, shelf }, ticket) : null)
         if (opts.open)
-            await open(link)
+            await openUrl(link)
     }
 }
 

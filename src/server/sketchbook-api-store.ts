@@ -16,6 +16,7 @@ import type { Page, Change,
     BookEntry, BookInfo }             from "../common/sketchbook-common.js"
 import { NAME }                       from "./sketchbook-api-url.js"
 import type { SketchbookRef }         from "./sketchbook-api-url.js"
+import type { ImportFormat }          from "./sketchbook-util-import.js"
 
 /*  the rendering of an empty page (a white 1x1 PNG)  */
 const BLANK_PNG = Buffer.from(
@@ -100,7 +101,8 @@ const ifExists = <T>(op: Promise<T>): Promise<T | null> =>
     })
 
 /*  the store of the books: each book is the directory "<shelf-dir>/books/<book>/",
-    holding its pages as "<n>[-<alias>].{excalidraw,png,svg}" plus their index in "index.json"  */
+    holding its pages as "<n>[-<alias>].{excalidraw,png,svg}" (plus their attachments
+    "<n>[-<alias>]@.{png,svg}") and their index in "index.json"  */
 export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     private locks                                = new Map<string, Promise<void>>()
     private projects: Map<string, string> | null = null
@@ -250,12 +252,12 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     }
 
     /*  determine the format of the attachment of a page (null for a page without one)  */
-    private attached (dir: string, page: Page): "png" | "svg" | null {
+    private attached (dir: string, page: Page): ImportFormat | null {
         return ATTACHED.find((format) => fs.existsSync(path.join(dir, `${baseName(page)}@.${format}`))) ?? null
     }
 
     /*  rewrite the index of a book: its pages with their aliases, the SHA-1 hashes of their
-        renderings (null for a page without its rendering), and the formats of their attachments
+        PNG renderings (null for a page without one), and the formats of their attachments
         (null for a page without one), replacing the legacy "index.txt", plus its copy
         "index.watch.json", which agents re-write to get notified on changes  */
     private async index (dir: string): Promise<void> {
@@ -272,9 +274,9 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     }
 
     /*  emit a change of a book (optionally also of the attachment of the page)  */
-    private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"], from?: number, to?: string,
-        attachment?: boolean): void {
-        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, from, to, attachment, dir }
+    private changed (ref: SketchbookRef, dir: string, page: number, op: Change["op"],
+        extra: Pick<Change, "from" | "to" | "attachment"> = {}): void {
+        const change: StoreChange = { shelf: ref.shelf, book: ref.book, page, op, ...extra, dir }
         this.emit("change", change)
     }
 
@@ -419,7 +421,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
 
     /*  create or update a page (like a write), or append a new page, together with its
         attachment in a format, replacing an attachment of the other format  */
-    async writeAttachment (ref: SketchbookRef, data: Buffer, format: "png" | "svg",
+    async writeAttachment (ref: SketchbookRef, data: Buffer, format: ImportFormat,
         excalidraw: string, png: Buffer, svg: string, append = false): Promise<Page> {
         if (format === "png" ? !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) : !/<svg[\s>]/.test(data.toString("utf8")))
             throw new SketchBookError("invalid", `invalid ${format.toUpperCase()} attachment`)
@@ -427,7 +429,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
     }
 
     /*  read the attachment of a page, with its format  */
-    async readAttachment (ref: SketchbookRef): Promise<{ data: Buffer, format: "png" | "svg" }> {
+    async readAttachment (ref: SketchbookRef): Promise<{ data: Buffer, format: ImportFormat }> {
         const dir = this.bookDir(ref)
         return this.locked(dir, async () => {
             const page   = this.find(ref, await this.scanExisting(ref, dir))
@@ -448,13 +450,13 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             for (const format of ATTACHED)
                 await fs.promises.rm(path.join(dir, `${baseName(page)}@.${format}`), { force: true })
             await this.index(dir)
-            this.changed(ref, dir, page.page, "update", undefined, undefined, true)
+            this.changed(ref, dir, page.page, "update", { attachment: true })
         })
     }
 
     /*  create or update a page, or append a new page (with an optional attachment)  */
     private async write (ref: SketchbookRef, excalidraw: string, png: Buffer, svg?: string,
-        attachment?: { data: Buffer, format: "png" | "svg" }, append = false): Promise<Page> {
+        attachment?: { data: Buffer, format: ImportFormat }, append = false): Promise<Page> {
         let scene: unknown
         try {
             scene = JSON.parse(excalidraw)
@@ -498,8 +500,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
                 await writeAtomic(path.join(dir, `${baseName(page)}@.${attachment.format}`), attachment.data)
             }
             await this.index(dir)
-            this.changed(ref, dir, page.page, create ? "create" : "update", undefined, undefined,
-                attachment !== undefined ? true : undefined)
+            this.changed(ref, dir, page.page, create ? "create" : "update",
+                attachment !== undefined ? { attachment: true } : {})
             return page
         })
     }
@@ -551,7 +553,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             if (fs.existsSync(to))
                 throw new SketchBookError("conflict", `book "${name}" already exists`)
             await fs.promises.rename(dir, to)
-            this.changed(ref, dir, 0, "remove", undefined, name)
+            this.changed(ref, dir, 0, "remove", { to: name })
         }))
     }
 
@@ -656,7 +658,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             order.splice(to - 1, 0, page)
             const result = await this.relayout(dir, order.map((p) => ({ from: p, alias: p.alias })))
             await this.index(dir)
-            this.changed(ref, dir, to, "move", page.page)
+            this.changed(ref, dir, to, "move", { from: page.page })
             return result[to - 1]
         })
     }

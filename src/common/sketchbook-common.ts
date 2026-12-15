@@ -39,6 +39,14 @@ export interface Page {
 /*  the formats of a page: its scene, its renderings, and its export (generated from the SVG rendering)  */
 export type PageFormat = "excalidraw" | "png" | "svg" | "pdf"
 
+/*  the media types of the page formats  */
+export const MEDIA_TYPE: Record<PageFormat, string> = {
+    excalidraw: "application/json",
+    png:        "image/png",
+    svg:        "image/svg+xml",
+    pdf:        "application/pdf"
+}
+
 /*  the tag ("customData") of the elements of the preview of an attachment of a page  */
 export const ATTACHMENT_TAG = { sketchbook: "attachment" } as const
 

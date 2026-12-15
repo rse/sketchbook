@@ -25,6 +25,7 @@ import { svgRoot, svgTree,
     attachmentSize }            from "./sketchbook-util-import.js"
 import type { ImportFormat,
     SvgNode }                   from "./sketchbook-util-import.js"
+import { errorMessage }         from "./sketchbook-util-log.js"
 
 /*  the maximum duration of a generation by the agent (in milliseconds)  */
 const TIMEOUT = 15 * 60 * 1000
@@ -117,10 +118,10 @@ const layoutChanges = (svg: string, scene: string): string | null => {
         return null
     }
     const pieces = elements.flatMap((el) => {
-        const tag  = el.customData
-        const path = typeof tag?.index === "number" ? [ tag.index ] : tag?.index
-        return !el.isDeleted && tag?.sketchbook === ATTACHMENT_TAG.sketchbook && Array.isArray(path)
-            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag, key: path.join(".") } ] : []
+        const tag   = el.customData
+        const index = typeof tag?.index === "number" ? [ tag.index ] : tag?.index
+        return !el.isDeleted && tag?.sketchbook === ATTACHMENT_TAG.sketchbook && Array.isArray(index)
+            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag, key: index.join(".") } ] : []
     })
     if (pieces.length === 0)
         return null
@@ -232,7 +233,7 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
         theme = themeText(inputs.theme)
     }
     catch (err: unknown) {
-        throw new SketchBookError("invalid", `invalid theme: ${err instanceof Error ? err.message : String(err)}`)
+        throw new SketchBookError("invalid", `invalid theme: ${errorMessage(err)}`)
     }
     const example = "data" in style ? style : { label: style.label, format: "svg" as const,
         data: await fs.promises.readFile(fileURLToPath(new URL(`../client/sketchbook-style-${style.id}.svg`, import.meta.url))) }
@@ -258,7 +259,7 @@ export const generateSvg = async (agent: { tool: AgentTool, model?: string, effo
             { label: example.label, svg: example.data.toString("utf8") }, theme, inputs.prompt.trim(), layout)
         const reply = await runAgent({ ...agent, effort: effort !== "auto" ? effort as AgentEffort : undefined },
             prompt, dir, images, TIMEOUT, signal).catch((err: unknown) => {
-            throw new SketchBookError("failed", err instanceof Error ? err.message : String(err))
+            throw new SketchBookError("failed", errorMessage(err))
         })
         const result = /<svg[\s>][\s\S]*<\/svg>/.exec(reply)
         if (result === null)

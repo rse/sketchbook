@@ -27,8 +27,9 @@ const timestamp = (time: number): string => {
 }
 
 /*  the sidebar next to the editor: the logo, the info about the book (with the popup of its
-    creation and modification times and its numbers of pages and attachments), the page tiles (selected by a click, renamed in place, cloned, copied, removed, and moved by
-    drag and drop), the add tab (plus the paste tab of a copied page), and the footer  */
+    creation and modification times and its numbers of pages and attachments), the page tiles
+    (selected by a click, renamed in place, cloned, copied, removed, and moved by drag and drop),
+    the add tab (plus the paste tab of a copied page), and the footer  */
 export const Sidebar = (props: {
     shelf:        string
     book:         string
@@ -240,23 +241,27 @@ export const Sidebar = (props: {
                                 <button
                                     title="rename"
                                     onClick={() => { editAlias(p.page) }}
-                                >✎
+                                >
+                                    ✎
                                 </button>
                                 <button
                                     title="clone"
                                     onClick={() => { props.run(() => props.onClone(p.page)) }}
-                                >{CLONE_ICON}
+                                >
+                                    {CLONE_ICON}
                                 </button>
                                 <button
                                     title="copy"
                                     onClick={() => { props.onCopy(p.page) }}
-                                >{COPY_ICON}
+                                >
+                                    {COPY_ICON}
                                 </button>
                                 <button
                                     title="remove"
                                     disabled={props.pages.length === 1}
                                     onClick={() => { props.onRemove(p) }}
-                                >✕
+                                >
+                                    ✕
                                 </button>
                             </div>
                         )}

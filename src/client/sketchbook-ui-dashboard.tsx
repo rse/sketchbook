@@ -87,7 +87,6 @@ export const Dashboard = (): ReactElement => {
     const [ books,    setBooks    ] = useState<BookEntry[]>(initialBooks)
     const [ previews, setPreviews ] = useState<Record<string, string>>({})
     const [ tab,      setTab      ] = useState<Kind>(initialTab)
-    const [ version,  setVersion  ] = useState("")
     const [ error,    setError    ] = useState("")
     const [ editing,  setEditing  ] = useState<string | null>(null)
     const [ removal,  setRemoval  ] = useState<BookEntry | null>(null)
@@ -178,12 +177,10 @@ export const Dashboard = (): ReactElement => {
         already), and release the ones of the books gone meanwhile  */
     useEffect(() => {
         const keys = new Set(books.map((entry) => previewKey(entry)))
-        for (const key of [ ...stamps.current.keys() ]) {
-            if (!keys.has(key)) {
-                stamps.current.delete(key)
-                pngs.current.delete(key)
-            }
-        }
+        for (const map of [ stamps.current, pngs.current ])
+            for (const key of [ ...map.keys() ])
+                if (!keys.has(key))
+                    map.delete(key)
         setPreviews((old) => {
             const next: Record<string, string> = {}
             for (const [ key, url ] of Object.entries(old)) {
@@ -207,9 +204,7 @@ export const Dashboard = (): ReactElement => {
     useEffect(() => {
         run(async () => {
             await relist()
-            const latest = await api.info()
-            setInfo(latest)
-            setVersion(latest.version)
+            setInfo(await api.info())
         })
         const unsubscribe = api.events(() => { run(relist) }, () => { run(relist) })
         const onRoute = (): void => { window.location.reload() }
@@ -416,7 +411,7 @@ export const Dashboard = (): ReactElement => {
                 </div>
             </div>
             <div className="dashboard-footer">
-                <b>SketchBook</b> {version}<br />
+                <b>SketchBook</b> {info?.version}<br />
                 Copyright &copy; 2026 Dr. Ralf S. Engelschall<br />
                 Licensed under Apache-2.0
             </div>

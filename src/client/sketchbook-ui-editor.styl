@@ -71,12 +71,12 @@ excalidraw-dark-theme()
     .App-mobile-menu, .App-menu__left
         --button-hover-bg:             var(--color-accent-7)
 
-/*  the buttons in the corners of Excalidraw (our export menu toggle and clear button, our pressure,
-    QR-Code, and theme toggles, its zoom and undo/redo groups, and its help button) like its
-    toolbar island: with the island background and the island shadow, instead of a grey
-    background, and without a border, even on hover (but not the extra tools trigger inside the
-    toolbar island, excluded without raising the specificity above the one of the focus marking
-    below)  */
+/*  the buttons in the corners of Excalidraw (our export menu toggle, our import, attachment, AI,
+    and clear buttons, our pressure, zoom-to-fit, QR-Code, and theme toggles, its zoom and
+    undo/redo groups, and its help button) like its toolbar island: with the island background
+    and the island shadow, instead of a grey background, and without a border, even on hover (but
+    not the extra tools trigger inside the toolbar island, excluded without raising the
+    specificity above the one of the focus marking below)  */
 :root .excalidraw, :root .excalidraw.theme--dark
     .dropdown-menu-button:where(:not(.App-toolbar__extra-tools-trigger))
         --background:                  var(--island-bg-color)
@@ -221,8 +221,8 @@ excalidraw-dark-theme()
                     flex:              0 0 auto
 
     /*  the attachment popup: the preview of the attachment (288px high, three times as large as
-        a tile of the sidebar), in the colors of the tiles, and the download and upload buttons
-        (bottom left) and the remove button (bottom right)  */
+        a tile of the sidebar), in the colors of the tiles, the download, upload, and explode
+        buttons (bottom left), and the remove button (bottom right)  */
     .bubble.attachment
         .actions
             justify-content:           flex-start
@@ -453,8 +453,9 @@ excalidraw-dark-theme()
     to
         transform:                     rotate(360deg)
 
-/*  the hover color of the menu buttons of Excalidraw (our export menu toggle, our clear
-    button, and our pressure, QR-Code, and theme toggles), which it defines on its own, too  */
+/*  the hover color of the menu buttons of Excalidraw (our export menu toggle, our import,
+    attachment, AI, and clear buttons, and our pressure, zoom-to-fit, QR-Code, and theme
+    toggles), which it defines on its own, too  */
 :root .excalidraw, :root .excalidraw.theme--dark
     .dropdown-menu-button:hover
         --background:                  var(--button-hover-bg)

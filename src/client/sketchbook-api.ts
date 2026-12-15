@@ -39,7 +39,7 @@ export const parseRoute = (hash: string): Route => {
     const segments = hash.replace(/^#\/?/, "").split("/").map((segment) => decodeSegment(segment))
     if (segments.length === 1 && segments[0].startsWith("X-"))
         return { shelf: DEFAULT_SHELF, book: DEFAULT_BOOK, page: 1, ticket: segments[0], dashboard: true }
-    const page     = segments[2] || "1"
+    const page = segments[2] || "1"
     return {
         shelf: segments[0] || DEFAULT_SHELF,
         book:  segments[1] || DEFAULT_BOOK,
@@ -329,7 +329,7 @@ export class Api {
         by the missing heartbeat of the service), but not on a rejection by the access guard
         (where the session cookie authenticates the WebSocket, as it carries no headers)  */
     events (onChange: (change: Change) => void, onConnect: () => void): () => void {
-        let ws     = null as WebSocket | null
+        let ws: WebSocket | null = null
         let closed = false
         let seen   = 0
         const connect = (): void => {

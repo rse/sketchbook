@@ -17,7 +17,7 @@ export const ENV_FILE = path.join(os.homedir(), ".sketchbook", ".env")
 /*  the environment variable with the default options of a command
     "sketchbook <xxx> [<yyy>]": "SKETCHBOOK_<XXX>[_<YYY>]_FLAGS"  */
 export const flagsVar = (names: string[]): string =>
-    `SKETCHBOOK_${names.join("_").toUpperCase().replace(/-/g, "_")}_FLAGS`
+    `SKETCHBOOK_${names.join("_").toUpperCase().replaceAll("-", "_")}_FLAGS`
 
 /*  load the "SKETCHBOOK_*" variables of the (optionally dotenvx-encrypted) environment
     file, without overriding already set ones, and without any of the dotenvx extras  */

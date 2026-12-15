@@ -173,7 +173,7 @@ const writeAiSettings = (route: Route, settings: AiSettings): void => {
     }
 }
 
-/*  the tag of the elements of the preview of an attachment  */
+/*  determine whether an element is part of the preview of an attachment (by its tag)  */
 const isAttachment = (el: ExcalidrawElement): boolean =>
     (el.customData as { sketchbook?: unknown } | undefined)?.sketchbook === ATTACHMENT_TAG.sketchbook
 
@@ -220,6 +220,7 @@ const cutPreview = async (elements: readonly ExcalidrawElement[], attachment: Bl
     })
     const groupIds = new Map([ ...members ].filter(([ , n ]) => n > 1).map(([ group ]) => [ group, randomId() ]))
 
+    /*  the pieces as images (each with its own file) at the place of the preview  */
     const files: BinaryFileData[] = []
     const parts = pieces.map((p, i): ExcalidrawImageElement => {
         const fileId = randomId() as FileId
@@ -346,9 +347,9 @@ export const Panel = (): ReactElement => {
 
     /*  show the cached tiles of the pages at once, unless refreshed from the service already  */
     const cachedTiles = async (list: Page[]): Promise<void> => {
-        const tiles = await Promise.all(list.map((p) => cachedTile(tileKey(route.shelf, route.book, p.page))))
+        const cached = await Promise.all(list.map((p) => cachedTile(tileKey(route.shelf, route.book, p.page))))
         if (!refreshed.current)
-            showTiles(list.flatMap((p, i) => tiles[i] !== null ? [ [ p.page, tiles[i].png ] as const ] : []))
+            showTiles(list.flatMap((p, i) => cached[i] !== null ? [ [ p.page, cached[i].png ] as const ] : []))
     }
 
     /*  refresh the tiles of some or all pages (caching them, but replacing only the changed ones
@@ -359,7 +360,9 @@ export const Panel = (): ReactElement => {
             list = list.filter((p) => p.page !== currentRef.current)
         const pngs = await Promise.all(list.map((p) => api.png(p.page)))
         for (const [ i, p ] of list.entries())
-            cacheTile(tileKey(route.shelf, route.book, p.page), pngs[i]).catch(() => {})
+            cacheTile(tileKey(route.shelf, route.book, p.page), pngs[i]).catch(() => {
+                /*  ignore a failing cache, as it only speeds up the display  */
+            })
         const same = await Promise.all(list.map((p, i) => {
             const shown = shownPngs.current.get(p.page)
             return shown !== undefined ? samePng(shown, pngs[i]) : Promise.resolve(false)
@@ -500,11 +503,11 @@ export const Panel = (): ReactElement => {
     }
 
     /*  perform a creation, deletion, or move of a page, counting it as caused by this client
-        (unless it fails, as then no change event follows)  */
-    const perform = async (action: () => Promise<unknown>): Promise<void> => {
+        (unless it fails, as then no change event follows), reporting its result  */
+    const perform = async <T,>(action: () => Promise<T>): Promise<T> => {
         local.current++
         try {
-            await action()
+            return await action()
         }
         catch (err: unknown) {
             local.current--
@@ -569,8 +572,7 @@ export const Panel = (): ReactElement => {
     /*  clone a page (directly after it) and select the copy  */
     const clone = async (page: number): Promise<void> => {
         await save()
-        let cloned = page
-        await perform(async () => { cloned = (await api.clone(page)).page ?? page })
+        const cloned = (await perform(() => api.clone(page))).page ?? page
         await refreshTiles(await refreshPages())
         show(cloned, await api.scene(cloned))
     }
@@ -589,10 +591,7 @@ export const Panel = (): ReactElement => {
         const source = api.of(from.shelf, from.book)
         const page   = from.page
         await save()
-        let pasted = 0
-        await perform(async () => {
-            pasted = (await source.clone(page, { shelf: route.shelf, book: route.book })).page ?? 0
-        })
+        const pasted = (await perform(() => source.clone(page, { shelf: route.shelf, book: route.book }))).page ?? 0
         await refreshTiles(await refreshPages())
         show(pasted, await api.scene(pasted))
     }
@@ -691,7 +690,7 @@ export const Panel = (): ReactElement => {
         const elements = editor.getSceneElementsIncludingDeleted()
         const frames   = new Set(elements.filter((el) => el.type === "frame" && isAttachment(el)).map((el) => el.id))
         editor.updateScene({
-            elements: elements.map((el) => isAttachment(el) ? newElementWith(el, { isDeleted: true }) :
+            elements:      elements.map((el) => isAttachment(el) ? newElementWith(el, { isDeleted: true }) :
                 el.frameId !== null && frames.has(el.frameId) ? newElementWith(el, { frameId: null }) : el),
             captureUpdate: CaptureUpdateAction.IMMEDIATELY
         })
@@ -709,8 +708,9 @@ export const Panel = (): ReactElement => {
         const content  = elements.filter((el) => !el.isDeleted && pieceOf(el) === "content")
         const outer    = content[0]?.groupIds[content[0].groupIds.length - 1]
         if (outer !== undefined && content.every((el) => el.groupIds[el.groupIds.length - 1] === outer)) {
+            const shared = new Set(content)
             editor.updateScene({
-                elements: elements.map((el) => content.includes(el) ? newElementWith(el, { groupIds: el.groupIds.slice(0, -1) }) : el),
+                elements:      elements.map((el) => shared.has(el) ? newElementWith(el, { groupIds: el.groupIds.slice(0, -1) }) : el),
                 captureUpdate: CaptureUpdateAction.IMMEDIATELY
             })
             return
@@ -734,13 +734,12 @@ export const Panel = (): ReactElement => {
             files: { ...data.files, ...Object.fromEntries(cut.files.map((f) => [ f.id, f ])) } })
     }
 
-    /*  generate a new content of the current page (saved first) by the AI agent of the service,
-        in the selected built-in or own style (else the first built-in one),
-        into the page itself or a new page appended to the book (whose creation is caused by this
-        client, so it never shifts the shown page), and show this page with the
-        preview of the generated attachment assembled from its pieces (saved soon), where the
-        generated content supersedes a local edit of the page made meanwhile, and a cancellation
-        is no failure  */
+    /*  generate the new content of the current page (saved first) by the AI agent of the service,
+        in the selected built-in or own style (else the first built-in one), into the page itself
+        or a new page appended to the book (whose creation is caused by this client, so it never
+        shifts the shown page), and show this page with the preview of the generated attachment
+        assembled from its pieces (saved soon), where the generated content supersedes a local
+        edit of the page made meanwhile, and a cancellation is no failure  */
     const generate = async (append: boolean): Promise<void> => {
         await save()
         const controller = new AbortController()
@@ -751,18 +750,15 @@ export const Panel = (): ReactElement => {
             const own     = readStyles().find((s) => s.id === aiConfig.style)
             const style   = own !== undefined ? { label: own.label, format: own.format, data: own.data } :
                 STYLES.some((s) => s.id === aiConfig.style) ? aiConfig.style : STYLES[0].id
-            let page      = currentRef.current
-            const request = async (): Promise<void> => {
-                ({ page } = await api.generate(currentRef.current, {
-                    style,
-                    theme:  aiConfig.theme,
-                    prompt: aiConfig.prompt,
-                    append,
-                    ...(model !== "" ? { model } : {}),
-                    effort: aiConfig.effort
-                }, controller.signal))
-            }
-            await (append ? perform(request) : request())
+            const request = (): Promise<Page> => api.generate(currentRef.current, {
+                style,
+                theme:  aiConfig.theme,
+                prompt: aiConfig.prompt,
+                append,
+                ...(model !== "" ? { model } : {}),
+                effort: aiConfig.effort
+            }, controller.signal)
+            const { page } = await (append ? perform(request) : request())
             if (append)
                 await refreshTiles(await refreshPages())
             else {
@@ -811,10 +807,11 @@ export const Panel = (): ReactElement => {
     }
 
     /*  process a change of the book (also caused by this client): refresh the tiles, follow a
-        foreign deletion or move shifting the current page, and reload a foreign change of the current page,
-        but only if no local edit is pending (otherwise the next autosave overwrites it),
-        follow a renaming of the book (dropping a pending local edit, as its save would re-create
-        the book under its old name), and ignore all changes once the book is removed  */
+        foreign creation, deletion, or move shifting the current page, and reload a foreign change
+        of the current page, but only if no local edit is pending (otherwise the next autosave
+        overwrites it), follow a renaming of the book (dropping a pending local edit, as its save
+        would re-create the book under its old name), and ignore all changes once the book is
+        removed  */
     const onEvent = async (change: Change | null): Promise<void> => {
         if (change?.op === "remove" && change.to !== undefined && !removed.current) {
             removed.current = true
@@ -848,6 +845,9 @@ export const Panel = (): ReactElement => {
             currentRef.current++
             setCurrent(currentRef.current)
         }
+
+        /*  await a save in progress, as a reload during it would show a scene the save then overwrites  */
+        await saving.current.catch(() => { /*  failure already reported by the caller of the save  */ })
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
         const cur  = currentRef.current
@@ -872,6 +872,8 @@ export const Panel = (): ReactElement => {
             await refreshTiles(list)
             setInfo(await api.info())
         })
+
+        /*  process the change events strictly one after another, reporting their failures  */
         const enqueue = (change: Change | null): void => {
             queue.current = queue.current.then(() => onEvent(change)).catch((err: unknown) => {
                 setError(err instanceof Error ? err.message : String(err))

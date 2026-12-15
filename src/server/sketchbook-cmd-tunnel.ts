@@ -120,52 +120,16 @@ export class SketchbookCmdTunnel {
         })
     }
 
-    /*  serve the pipenet tunnel server, which (unlike the one of pipenet) requires the token on
-        the registration of a tunnel and accepts only the tunnel connections of the registrant,
-        as it hands out a secret tunnel id "<name>:<hmac>" on registration, which the (unchanged)
-        pipenet client sends on its tunnel connections, instead of the public tunnel name  */
-    static async serve (opts: TunnelOptions): Promise<void> {
-        /*  reject an empty token, which no registration could reliably present  */
-        if (opts.token === "")
-            throw new Error("token must not be empty")
-
-        /*  serve over HTTPS if both TLS certificate and key are given  */
-        if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
-            throw new Error("TLS requires both certificate and key")
-        const tls = opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
-            { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } : undefined
-        const port    = opts.port ?? (tls !== undefined ? 443 : 80)
-        const scheme  = tls !== undefined || opts.secure ? "https" : "http"
-        const domains = opts.domain.map((domain) => domain.toLowerCase())
-
-        /*  the secret of a tunnel name (keyed per process, so a restart invalidates all tunnels)  */
-        const key    = crypto.randomBytes(32)
-        const secret = (name: string): Buffer => crypto.createHmac("sha256", key).update(name).digest()
-
+    /*  create the handler of a request of the tunnel server itself: redirect to the landing page, or
+        (with the token only) register a tunnel ("/?new" or "/<name>") or report the status ("/api/status")  */
+    private static controlHandler (opts: TunnelOptions, manager: ClientManager, domains: string[], scheme: string,
+        secret: (name: string) => Buffer): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
         /*  the token, compared through hashes in constant time  */
         const digest      = (data: string): Buffer => crypto.createHash("sha256").update(data).digest()
         const tokenDigest = digest(`Bearer ${opts.token}`)
 
-        /*  the handlers of the tunnel connections per tunnel name, registered by the
-            tunnels of the client manager (as a stand-in for the shared tunnel server of pipenet)  */
-        const handlers = new Map<string, (socket: net.Socket) => void>()
-        const registry = {
-            registerHandler:   (name: string, handler: (socket: net.Socket) => void) => { handlers.set(name, handler) },
-            unregisterHandler: (name: string) => { handlers.delete(name) }
-        }
-        const manager = new ClientManager({
-            maxTcpSockets:   10,
-            tunnelServer:    registry as unknown as TunnelServer,
-            onTunnelCreated: (tunnel) => { log.write("info", `tunnel: created: ${tunnel.id}`) },
-            onTunnelClosed:  (tunnel) => { log.write("info", `tunnel: closed: ${tunnel.id}`) }
-        })
-
-        /*  accept the tunnel connections of the registered tunnels only  */
-        const tunnels = SketchbookCmdTunnel.connectionServer(handlers, secret)
-
-        /*  answer a request of the tunnel server itself: redirect to the landing page, or (with the
-            token only) register a tunnel ("/?new" or "/<name>") or report the status ("/api/status")  */
-        const control = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+        /*  answer the request  */
+        return async (req, res) => {
             const url  = new URL(req.url ?? "/", "http://localhost")
             const json = (status: number, body: unknown): void => {
                 res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body))
@@ -194,6 +158,49 @@ export class SketchbookCmdTunnel {
             json(200, { id: `${info.id}:${secret(info.id).toString("base64url")}`, url: link,
                 port: opts.tunnelPort, maxConnCount: info.maxConnCount, sharedTunnel: true })
         }
+    }
+
+    /*  serve the pipenet tunnel server, which (unlike the one of pipenet) requires the token on
+        the registration of a tunnel and accepts only the tunnel connections of the registrant,
+        as it hands out a secret tunnel id "<name>:<hmac>" on registration, which the (unchanged)
+        pipenet client sends on its tunnel connections, instead of the public tunnel name  */
+    static async serve (opts: TunnelOptions): Promise<void> {
+        /*  reject an empty token, which no registration could reliably present  */
+        if (opts.token === "")
+            throw new Error("token must not be empty")
+
+        /*  serve over HTTPS if both TLS certificate and key are given  */
+        if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
+            throw new Error("TLS requires both certificate and key")
+        const tls = opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
+            { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } : undefined
+        const port    = opts.port ?? (tls !== undefined ? 443 : 80)
+        const scheme  = tls !== undefined || opts.secure ? "https" : "http"
+        const domains = opts.domain.map((domain) => domain.toLowerCase())
+
+        /*  the secret of a tunnel name (keyed per process, so a restart invalidates all tunnels)  */
+        const key    = crypto.randomBytes(32)
+        const secret = (name: string): Buffer => crypto.createHmac("sha256", key).update(name).digest()
+
+        /*  the handlers of the tunnel connections per tunnel name, registered by the
+            tunnels of the client manager (as a stand-in for the shared tunnel server of pipenet)  */
+        const handlers = new Map<string, (socket: net.Socket) => void>()
+        const registry = {
+            registerHandler:   (name: string, handler: (socket: net.Socket) => void) => { handlers.set(name, handler) },
+            unregisterHandler: (name: string) => { handlers.delete(name) }
+        }
+        const manager = new ClientManager({
+            maxTcpSockets:   10,
+            tunnelServer:    registry as unknown as TunnelServer,
+            onTunnelCreated: (tunnel) => { log.write("info", `tunnel: created: ${tunnel.id}`) },
+            onTunnelClosed:  (tunnel) => { log.write("info", `tunnel: closed: ${tunnel.id}`) }
+        })
+
+        /*  accept the tunnel connections of the registered tunnels only  */
+        const tunnels = SketchbookCmdTunnel.connectionServer(handlers, secret)
+
+        /*  answer a request of the tunnel server itself  */
+        const control = SketchbookCmdTunnel.controlHandler(opts, manager, domains, scheme, secret)
 
         /*  route a request through its tunnel, or else to the tunnel server itself  */
         const server = tls !== undefined ? https.createServer(tls) : http.createServer()

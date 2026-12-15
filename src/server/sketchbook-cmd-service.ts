@@ -8,7 +8,6 @@ import * as fs                           from "node:fs"
 import * as https                        from "node:https"
 import * as os                           from "node:os"
 import * as path                         from "node:path"
-import type { Server as TLSServer }      from "node:tls"
 import { spawn }                         from "node:child_process"
 import type { ChildProcess }             from "node:child_process"
 import { fileURLToPath }                 from "node:url"
@@ -167,7 +166,7 @@ const serviceTls = async (opts: ServiceOptions): Promise<{ certificate: Certific
 
 /*  renew a Let's Encrypt certificate at its renewal time (retrying hourly on failure)
     and swap it into a running TLS listener, which keeps the existing connections  */
-const renewCertificate = (listener: TLSServer, addr: string, domains: string[], at: Date): void => {
+const renewCertificate = (listener: https.Server, addr: string, domains: string[], at: Date): void => {
     setTimeout(() => {
         /*  re-arm the timer until the renewal time, as its delay is limited to about 24.8 days  */
         if (Date.now() < at.getTime()) {
@@ -466,7 +465,7 @@ export class SketchbookCmdService {
 
         /*  renew the Let's Encrypt certificate in the running listener  */
         if (certificate !== null)
-            renewCertificate(server.listener as unknown as TLSServer, opts.addr, domains, certificate.renewAt)
+            renewCertificate(server.listener as https.Server, opts.addr, domains, certificate.renewAt)
 
         /*  stop the service after the idle timeout  */
         if (opts.timeout > 0) {
@@ -509,6 +508,7 @@ export class SketchbookCmdService {
         const info = response?.ok ? await response.json().catch(() => null) as Info | null : null
         if (info === null)
             return ""
+
         /*  let the dashboard URLs carry a fresh ticket of a service with a token  */
         const minted = await fetch(serviceUrl(opts, "/api/ticket"), { method: "POST", headers, signal: AbortSignal.timeout(2000) })
             .then((res) => res.ok ? res.json() as Promise<{ ticket: string | null }> : null).catch(() => null)

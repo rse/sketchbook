@@ -108,9 +108,9 @@ export class SketchbookCmdAwait {
         }
 
         return new Promise<AwaitResult>((resolve, reject) => {
-            let known: string | null           = opts.hash ?? null
-            let last:  string | null           = null
-            let ws:    WebSocket | null        = null
+            let known: string | null                        = opts.hash ?? null
+            let last:  string | null                        = null
+            let ws:    WebSocket | null                     = null
             let quiet: ReturnType<typeof setTimeout> | null = null
             let retry: ReturnType<typeof setTimeout> | null = null
             let done     = false

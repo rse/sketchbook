@@ -81,7 +81,7 @@ export const pagesToPdf = async (renderings: { svg: Buffer | null, png: Buffer |
     const pages = await Promise.all(renderings.map(({ svg, png }, n) =>
         svg !== null ? svgPage(svg.toString("utf8"), n) : png !== null ? pngPage(png) : svgPage(BLANK_SVG, n)))
     return new Promise((resolve, reject) => {
-        const doc    = new PDFDocument({ autoFirstPage: false,
+        const doc = new PDFDocument({ autoFirstPage: false,
             info: { Creator: "SketchBook", Producer: "SketchBook" } })
         const chunks: Buffer[] = []
         doc.on("data",  (chunk: Buffer) => { chunks.push(chunk) })
@@ -99,3 +99,4 @@ export const pagesToPdf = async (renderings: { svg: Buffer | null, png: Buffer |
         }
     })
 }
+

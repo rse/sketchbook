@@ -11,12 +11,11 @@ import { McpServer }                     from "@modelcontextprotocol/sdk/server/
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
 import { z }                             from "zod"
 
-import { DEFAULT_SHELF }                 from "../common/sketchbook-common.js"
+import { DEFAULT_SHELF, MEDIA_TYPE }     from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
 import { parseSketchbookUri,
     formatSketchbookUri, noAttachment }  from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
-import { MEDIA_TYPE }                    from "./sketchbook-service-rest.js"
 import { clientUrl }                     from "./sketchbook-service-session.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
@@ -268,8 +267,8 @@ export const registerMcp = (server: Hapi.Server, ctx: McpContext): void => {
 
         /*  release the transport and the MCP server with the connection (errors are irrelevant, as it is gone)  */
         request.raw.res.on("close", () => {
-            transport.close().catch(() => {})
             mcp.close().catch(() => {})
+            transport.close().catch(() => {})
         })
         try {
             await mcp.connect(transport)

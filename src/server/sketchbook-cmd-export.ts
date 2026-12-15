@@ -48,7 +48,7 @@ export class SketchbookCmdExport {
                 "and \"@\" exports the attachment of the page (in its own format)")
             .option("-f, --format <format>", "export format: \"png\", \"svg\", or \"pdf\"", parseFormat, "pdf")
             .option("-o, --output <file>", "output file, or \"-\" for stdout " +
-                "(default: \"<book>[-<page>].<format>\" in the working directory)")
+                "(default: \"<book>[-<page>[@]].<format>\" in the working directory)")
             .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
@@ -78,8 +78,8 @@ export class SketchbookCmdExport {
                 `api/${ref.shelf}/${ref.book}/${page}.${opts.format}`
         const response = await fetch(new URL(path, base), { headers, signal: AbortSignal.timeout(120 * 1000) })
         if (!response.ok) {
-            const data = await response.json().catch(() => null) as { error?: string } | null
-            throw new Error(`failed to export book "${ref.book}": ${data?.error ?? `HTTP ${response.status}`}`)
+            const result = await response.json().catch(() => null) as { error?: string } | null
+            throw new Error(`failed to export book "${ref.book}": ${result?.error ?? `HTTP ${response.status}`}`)
         }
         const data   = Buffer.from(await response.arrayBuffer())
         const format = ref.attachment ? (response.headers.get("Content-Type")?.startsWith("image/svg") ? "svg" : "png") : opts.format
@@ -91,3 +91,4 @@ export class SketchbookCmdExport {
         return { canonical: formatSketchbookUri(ref), output, format }
     }
 }
+

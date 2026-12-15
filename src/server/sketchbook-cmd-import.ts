@@ -8,6 +8,7 @@ import * as fs                                          from "node:fs"
 import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
+import { MEDIA_TYPE }                                   from "../common/sketchbook-common.js"
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
 import { projectDirOf }                                 from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
@@ -22,12 +23,6 @@ export interface ImportOptions {
     token?:  string
     addr:    string
     port:    number
-}
-
-/*  the media types of the import formats  */
-const MEDIA_TYPE: Record<ImportFormat, string> = {
-    png: "image/png",
-    svg: "image/svg+xml"
 }
 
 /*  the import command of SketchBook  */
@@ -77,3 +72,4 @@ export class SketchbookCmdImport {
         return { canonical: formatSketchbookUri(ref), format }
     }
 }
+

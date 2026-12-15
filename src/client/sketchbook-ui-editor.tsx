@@ -116,7 +116,8 @@ export const MOON_ICON = (
     </svg>
 )
 
-/*  the icons of the exit, add, clone, copy, and paste buttons of the sidebar and dashboard  */
+/*  the icons of the exit, add, clone, copy, and paste buttons of the sidebar and dashboard,
+    the add one also of the style upload of the AI popup  */
 export const EXIT_ICON = (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M8 7l-5 5 5 5M3 12h12" />
@@ -186,7 +187,7 @@ const AI_ICON = (
 )
 
 /*  the icons of the download, upload, explode, and remove buttons of the attachment popup, and
-    of the prompt clear, re-generate, and generate buttons of the AI popup  */
+    of the prompt clear, re-generate, and generate buttons and settings toggle of the AI popup  */
 const CLEAR_ICON = (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M18 6 6 18M6 6l12 12" />
@@ -354,8 +355,8 @@ const PressureField = (): ReactElement => {
     )
 }
 
-/*  the popup of the attachment of the current page: its preview (twice as large as a tile of the
-    sidebar) and the buttons downloading, uploading (through a hidden file picker), exploding
+/*  the popup of the attachment of the current page: its preview (three times as large as a tile
+    of the sidebar) and the buttons downloading, uploading (through a hidden file picker), exploding
     (an SVG one into its pieces on the page), and removing it  */
 const AttachmentPopup = (props: {
     attachment: Blob | null
@@ -501,6 +502,9 @@ const AiPopup = (props: {
         const top = item.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
         list.scrollTop = top - (list.clientHeight - item.offsetHeight) / 2
     }, [ expanded ])
+
+    /*  the color ramps of the theme (or its error), the pre-defined theme matching it (if any),
+        and whether generating is disabled  */
     const theme = useMemo(() => {
         try {
             return { ramps: themeRamps(settings.theme), error: "" }
@@ -509,6 +513,7 @@ const AiPopup = (props: {
             return { ramps: [], error: err instanceof Error ? err.message : String(err) }
         }
     }, [ settings.theme ])
+    const preset   = THEMES.find((t) => t.spec === settings.theme.trim())
     const disabled = props.generating || theme.error !== "" || (!props.content && settings.prompt.trim() === "")
     return (
         <div className={`bubble ai${expanded ? " expanded" : ""}`}>
@@ -523,7 +528,7 @@ const AiPopup = (props: {
                 {!expanded && (
                     <span className="summary">
                         {style.label}
-                        {" · "}{THEMES.find((t) => t.spec === settings.theme.trim())?.label ?? "custom"}
+                        {" · "}{preset?.label ?? "custom"}
                         {" · "}{(settings.models[props.agent] ?? "") !== "" ? settings.models[props.agent] : "auto"}
                         {" · "}{settings.effort}
                     </span>
@@ -602,7 +607,7 @@ const AiPopup = (props: {
                     <div className="area theme">
                         <div className="title">Theme</div>
                         <select
-                            value={THEMES.find((t) => t.spec === settings.theme.trim())?.spec ?? ""}
+                            value={preset?.spec ?? ""}
                             onChange={(ev) => { if (ev.target.value !== "") props.onSettings({ ...settings, theme: ev.target.value }) }}
                         >
                             <option value="" disabled>custom</option>
@@ -646,7 +651,7 @@ const AiPopup = (props: {
                                 <button
                                     key={effort}
                                     type="button"
-                                    className={settings.effort === effort ? "active" : ""}
+                                    className={settings.effort === effort ? "active" : undefined}
                                     onClick={() => { props.onSettings({ ...settings, effort }) }}
                                 >
                                     {effort}
@@ -728,7 +733,7 @@ export const Editor = (props: {
     onUploadAttachment:   (file: File) => void
     onRemoveAttachment:   () => void
     onExplodeAttachment:  () => void
-    onGenerate:          (opts: { append: boolean }) => void
+    onGenerate:           (opts: { append: boolean }) => void
     onCancelGenerate:     () => void
 }): ReactElement => {
     /*  the Excalidraw API, the open export menu, attachment popup, and AI popup with their
@@ -883,7 +888,8 @@ export const Editor = (props: {
         return () => { window.removeEventListener("keydown", onKey, true) }
     }, [])
 
-    /*  render the canvas with its toggles and the button clearing it, and the export menu toggle  */
+    /*  render the canvas with its toggles and the button clearing it, the export menu toggle,
+        the import button, and the attachment and AI buttons  */
     return (
         <div className="editor" ref={editor}>
             {props.scene !== null && (

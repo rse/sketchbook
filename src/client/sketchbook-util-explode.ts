@@ -86,7 +86,7 @@ const pruneDefs = (svg: Element): void => {
     it is nested in among their drawn siblings, where a sole drawn group is skipped) and with the
     paths of these groups (outermost first)  */
 const svgLeaves = (root: Element): { el: Element, path: number[], groups: string[] }[] => {
-    const drawn = (el: Element): Element[] =>
+    const drawn  = (el: Element): Element[] =>
         Array.from(el.children).filter((child) => child.namespaceURI === SVG_NS && !SVG_UNDRAWN.includes(child.localName))
     const group  = (el: Element): boolean => el.localName === "g" || el.localName === "a"
     const leaves: { el: Element, path: number[], groups: string[] }[] = []
@@ -95,10 +95,11 @@ const svgLeaves = (root: Element): { el: Element, path: number[], groups: string
         while (children.length === 1 && group(children[0]))
             children = drawn(children[0])
         children.forEach((child, i) => {
+            const at = [ ...path, i ]
             if (group(child))
-                walk(child, [ ...path, i ], [ ...groups, [ ...path, i ].join(".") ])
+                walk(child, at, [ ...groups, at.join(".") ])
             else
-                leaves.push({ el: child, path: [ ...path, i ], groups })
+                leaves.push({ el: child, path: at, groups })
         })
     }
     walk(root, [], [])
@@ -148,7 +149,7 @@ export const explodeSvg = async (text: string, width: number, height: number): P
 
     /*  cut out the pieces, skipping those without any extent  */
     const serializer = new XMLSerializer()
-    return pieces.flatMap((_el, i) => {
+    return leaves.flatMap((leaf, i) => {
         const b = boxes[i]
         if (b.width <= 0 && b.height <= 0)
             return []
@@ -169,7 +170,7 @@ export const explodeSvg = async (text: string, width: number, height: number): P
         const [ w, h ] = [ round(x1 - x0), round(y1 - y0) ]
         const svg = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">` +
             `${serializer.serializeToString(clone)}</svg>`
-        return [ { path: leaves[i].path, groups: leaves[i].groups, x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
+        return [ { path: leaf.path, groups: leaf.groups, x: x0, y: y0, width: w, height: h, dataURL: dataUrl(svg) } ]
     })
 }
 

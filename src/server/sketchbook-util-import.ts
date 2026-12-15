@@ -14,6 +14,7 @@ import { ATTACHMENT_TAG,
     SVG_UNDRAWN }                    from "../common/sketchbook-common.js"
 import { SketchBookError,
     PNG_SIGNATURE }                  from "./sketchbook-api-store.js"
+import { errorMessage }              from "./sketchbook-util-log.js"
 
 /*  the formats of an import  */
 export type ImportFormat = "png" | "svg"
@@ -123,7 +124,7 @@ const parseColor = (text: string): Color | null => {
     const s = text.trim().toLowerCase()
     if (s === "none" || s === "transparent")
         return null
-    if (NAMED[s] !== undefined)
+    if (Object.hasOwn(NAMED, s))
         return { hex: NAMED[s], alpha: 1 }
     let m = s.match(/^#([0-9a-f]{3,8})$/)
     if (m !== null) {
@@ -216,7 +217,7 @@ const pathOf = (el: Element): string | null => {
     one ends at its start), sampling the Bezier curves (after converting the arcs into them)  */
 const contoursOf = (d: string, m: Matrix): Point[][] => {
     const contours: Point[][] = []
-    let cur:   Point[] = []
+    let cur: Point[] = []
     const flush = (): void => {
         if (cur.length > 1)
             contours.push(cur)
@@ -293,7 +294,7 @@ const inside = ([ x, y ]: Point, poly: Point[]): boolean => {
 /*  the fractional index of the n-th element of a scene (the keys "a0" to "az", "b00" to "bzz",
     etc. of the fractional indexing of Excalidraw, in ascending order)  */
 const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-const indexOf = (n: number): string => {
+const fractionalIndex = (n: number): string => {
     let len = 1
     while (n >= DIGITS.length ** len) {
         n -= DIGITS.length ** len
@@ -360,7 +361,7 @@ const lineElement = (points: Point[], stroke: string, background: string, stroke
 const imageElement = (dataURL: string, files: Record<string, FileData>,
     x: number, y: number, width: number, height: number, scale: Point, opacity: number): Elem => {
     const id = crypto.createHash("sha1").update(dataURL).digest("hex")
-    files[id] = { mimeType: dataURL.slice(5, dataURL.indexOf(";")), id, dataURL, created: Date.now(), lastRetrieved: Date.now() }
+    files[id] = { mimeType: dataURL.slice(5).split(/[;,]/)[0], id, dataURL, created: Date.now(), lastRetrieved: Date.now() }
     return { ...element("image", x, y, width, height, opacity), fileId: id, status: "saved", scale, crop: null }
 }
 
@@ -374,7 +375,7 @@ export const svgRoot = (text: string): Element => {
         } }).parseFromString(text, "image/svg+xml").documentElement
     }
     catch (err: unknown) {
-        throw new SketchBookError("invalid", `invalid SVG: ${err instanceof Error ? err.message : String(err)}`)
+        throw new SketchBookError("invalid", `invalid SVG: ${errorMessage(err)}`)
     }
     if (root?.localName !== "svg")
         throw new SketchBookError("invalid", "invalid SVG: no root element \"svg\"")
@@ -492,17 +493,16 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
 
 /*  convert a PNG into the image element and file of an Excalidraw scene (at its natural size)  */
 const pngToElements = (data: Buffer): { elements: Elem[], files: Record<string, FileData> } => {
-    if (data.length < 24 || !data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
-        throw new SketchBookError("invalid", "invalid PNG")
+    const [ width, height ] = attachmentSize(data, "png")
     const files: Record<string, FileData> = {}
     const image = imageElement(`data:image/png;base64,${data.toString("base64")}`, files,
-        0, 0, data.readUInt32BE(16), data.readUInt32BE(20), [ 1, 1 ], 1)
+        0, 0, width, height, [ 1, 1 ], 1)
     return { elements: [ image ], files }
 }
 
 /*  inline an SVG image (given as Base64 data URL) as a nested SVG element of a size, as the
-    renderers of the PNG and the PDF render no text (resp. nothing) of an SVG image otherwise
-    (null for any other image, or an SVG not parseable)  */
+    renderers of the PNG and the PDF render no text (the PDF one nothing at all) of an SVG
+    image otherwise (null for any other image, or an SVG not parseable)  */
 const inlineSvg = (dataURL: string, width: number, height: number): string | null => {
     const m = dataURL.match(/^data:image\/svg\+xml;base64,(.*)$/s)
     if (m === null)
@@ -533,17 +533,18 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): { svg: st
         return [ el.x + Math.min(...points.map((p) => p[0])), el.y + Math.min(...points.map((p) => p[1])),
             el.x + Math.max(...points.map((p) => p[0])), el.y + Math.max(...points.map((p) => p[1])) ]
     })
-    const x0 = round((boxes.length > 0 ? Math.min(...boxes.map((b) => b[0])) : 0) - PADDING)
-    const y0 = round((boxes.length > 0 ? Math.min(...boxes.map((b) => b[1])) : 0) - PADDING)
-    const w  = round(Math.max(1, (boxes.length > 0 ? Math.max(...boxes.map((b) => b[2])) : 0) + PADDING - x0))
-    const h  = round(Math.max(1, (boxes.length > 0 ? Math.max(...boxes.map((b) => b[3])) : 0) + PADDING - y0))
-    const color = (c: unknown): string => c === "transparent" ? "none" : String(c)
-    const body  = elements.map((el) => {
+    const bounds = boxes.length > 0 ? boxes : [ [ 0, 0, 0, 0 ] ]
+    const x0     = round(Math.min(...bounds.map((b) => b[0])) - PADDING)
+    const y0     = round(Math.min(...bounds.map((b) => b[1])) - PADDING)
+    const w      = round(Math.max(1, Math.max(...bounds.map((b) => b[2])) + PADDING - x0))
+    const h      = round(Math.max(1, Math.max(...bounds.map((b) => b[3])) + PADDING - y0))
+    const color  = (c: unknown): string => c === "transparent" ? "none" : String(c)
+    const body   = elements.map((el) => {
         const opacity = el.opacity !== 100 ? ` opacity="${Number(el.opacity) / 100}"` : ""
         if (el.type === "image") {
             const [ sx, sy ] = el.scale as Point
-            const tx = round(el.x + (sx < 0 ? el.width : 0))
-            const ty = round(el.y + (sy < 0 ? el.height : 0))
+            const tx      = round(el.x + (sx < 0 ? el.width : 0))
+            const ty      = round(el.y + (sy < 0 ? el.height : 0))
             const dataURL = files[el.fileId as string].dataURL
             const inline  = inlineSvg(dataURL, el.width, el.height)
             if (inline !== null)
@@ -571,7 +572,7 @@ const renderSvg = (elements: Elem[], files: Record<string, FileData>): { svg: st
 const scenePage = (elements: Elem[], files: Record<string, FileData>,
     fonts = false): { excalidraw: string, png: Buffer, svg: string } => {
     for (const [ i, el ] of elements.entries())
-        el.index = indexOf(i)
+        el.index = fractionalIndex(i)
     const excalidraw = `${JSON.stringify({ type: "excalidraw", version: 2, source: "https://sketchbook.tools",
         elements, appState: {}, files }, null, 4)}\n`
     const { svg, width, height } = renderSvg(elements, files)

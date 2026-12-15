@@ -18,10 +18,13 @@ import { Dashboard }                from "./sketchbook-ui-dashboard"
 import { applyRamps, applyPalette,
     applyTheme, initialTheme }      from "./sketchbook-util-theme"
 
-/*  the base URL of the Excalidraw assets (fonts)  */
+/*  the base URL of the Excalidraw assets (fonts), and the Home Screen web app flag of iOS/iPadOS  */
 declare global {
     interface Window {
         EXCALIDRAW_ASSET_PATH?: string | string[]
+    }
+    interface Navigator {
+        standalone?: boolean
     }
 }
 
@@ -38,7 +41,7 @@ applyTheme(initialTheme())
 /*  mark a Home Screen web app, for its opaque top strip (see stylesheet), where iOS/iPadOS
     signals it through "navigator.standalone" only (as the client has no web app manifest)  */
 if (window.matchMedia("(display-mode: standalone)").matches
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true)
+    || navigator.standalone === true)
     document.documentElement.dataset.standalone = "true"
 
 /*  mark the document while its pointer can hover (a mouse, or a pen like the Apple Pencil

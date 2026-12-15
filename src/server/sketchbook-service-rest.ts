@@ -8,6 +8,7 @@ import { Readable }                      from "node:stream"
 
 import type Hapi                         from "@hapi/hapi"
 
+import { MEDIA_TYPE }                    from "../common/sketchbook-common.js"
 import type { Page, Change, Info,
     PageFormat, StyleImage }             from "../common/sketchbook-common.js"
 import type { SketchBook }               from "./sketchbook-api.js"
@@ -20,14 +21,6 @@ import { log, errorMessage }             from "./sketchbook-util-log.js"
 
 /*  the HTTP status codes of the store (and generation) errors  */
 const STATUS = { invalid: 400, missing: 404, conflict: 409, failed: 502 } as const
-
-/*  the media types of the page formats  */
-export const MEDIA_TYPE: Record<PageFormat, string> = {
-    excalidraw: "application/json",
-    png:        "image/png",
-    svg:        "image/svg+xml",
-    pdf:        "application/pdf"
-}
 
 /*  the context of the REST endpoints: the shared SketchBook instance, the default project
     directory, the session determination, the direct base URL of the service, its tunnel base
@@ -61,7 +54,7 @@ const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promis
     }
 
 /*  register the REST endpoints "/api" (CRUD API of the books and pages)
-    and the WebSocket endpoint "/api/events" (change events of a book)  */
+    and the WebSocket endpoint "/api/events" (change events of a book or of all books)  */
 export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     const { sketchbook, sessionOf } = ctx
 
@@ -136,11 +129,10 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     })
 
     /*  generate a new content of a page by the agent tool (in the style of a built-in style id, or
-        of an own style image), stored as the attachment of the page
-        itself or of a new page appended to the book, reporting the target page or the failure
-        as JSON, streamed after a space every 10 seconds, so no idle timeout (like the 30 seconds
-        of a tunnel) cuts the long-running request (where a disconnect of the client cancels the
-        generation)  */
+        of an own style image), stored as the attachment of the page itself or of a new page
+        appended to the book, reporting the target page or the failure as JSON, streamed after a
+        space every 10 seconds, so no idle timeout (like the 30 seconds of a tunnel) cuts the
+        long-running request (where a disconnect of the client cancels the generation)  */
     server.route({
         method:  "POST",
         path:    "/api/generate",
@@ -160,15 +152,7 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 throw new SketchBookError("invalid", "expected { shelf, book, page, style, theme, prompt, append, model?, effort? }")
             if (ctx.agent === null)
                 throw new SketchBookError("conflict", "no agent tool available for the AI generation")
-            let ref: SketchbookRef = { shelf: await shelfOf(request, body.shelf), book: body.book }
-            try {
-                ref = { ...ref, ...parsePage(String(body.page)) }
-            }
-            catch (err: unknown) {
-                throw new SketchBookError("invalid", errorMessage(err))
-            }
-            if (ref.attachment)
-                throw new SketchBookError("invalid", "attachment not supported by this operation")
+            const ref   = await refOf(request, String(body.page), false, body)
             const abort = new AbortController()
             request.raw.res.once("close", () => {
                 if (!request.raw.res.writableFinished)
@@ -190,10 +174,9 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             const style = typeof body.style === "string" ? body.style :
                 { label: own.label, format: own.format, data: Buffer.from(own.data, "base64") }
             sketchbook.generate(ref, { agent: ctx.agent, model: body.model, effort: body.effort, style,
-                theme: body.theme, prompt: body.prompt, append: body.append, signal: abort.signal }).then((page) =>
-                pageOf(page), (err: unknown) => {
+                theme: body.theme, prompt: body.prompt, append: body.append, signal: abort.signal }).then(pageOf, (err: unknown) => {
                 log.write("warning", `service: generate: ${errorMessage(err)}`)
-                return { error: err instanceof SketchBookError ? err.message : errorMessage(err) }
+                return { error: errorMessage(err) }
             }).then((result) => {
                 clearInterval(timer)
                 emit(JSON.stringify(result))

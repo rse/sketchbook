@@ -22,36 +22,6 @@
     button, input
         font-family: inherit
 
-/*  the actions of a box (hidden until revealed), as plain buttons with a slight border,
-    in a size of 22px (for fingers on touch devices), on hover in the colors
-    of the selected tool in the toolbar of Excalidraw  */
-actions()
-    position:       absolute
-    right:          4px
-    display:        none
-    gap:            4px
-    button
-        box-sizing:     border-box
-        display:        grid
-        place-items:    center
-        width:          22px
-        height:         22px
-        padding:        0
-        border:         1px solid var(--c-button-border)
-        border-radius:  4px
-        background:     var(--c-island)
-        font-size:      13px
-        font-weight:    normal
-        line-height:    1
-        color:          var(--c-text)
-        cursor:         pointer
-        &:hover:not(:disabled)
-            background:     var(--c-select)
-            color:          var(--c-select-text)
-        &:disabled
-            opacity:        0.4
-            cursor:         default
-
 /*  the preview tiles of the pages and the add tab  */
 .tiles
     flex:           1 1 auto
@@ -111,10 +81,36 @@ actions()
                 background:     var(--c-focus)
                 color:          var(--c-select-text)
 
-    /*  the actions of a tile  */
+    /*  the actions of a tile (hidden until revealed), as plain buttons with a slight border,
+        in a size of 22px (for fingers on touch devices), on hover in the colors of the
+        selected tool in the toolbar of Excalidraw  */
     .actions
-        actions()
+        position:       absolute
+        right:          4px
         bottom:         4px
+        display:        none
+        gap:            4px
+        button
+            box-sizing:     border-box
+            display:        grid
+            place-items:    center
+            width:          22px
+            height:         22px
+            padding:        0
+            border:         1px solid var(--c-button-border)
+            border-radius:  4px
+            background:     var(--c-island)
+            font-size:      13px
+            font-weight:    normal
+            line-height:    1
+            color:          var(--c-text)
+            cursor:         pointer
+            &:hover:not(:disabled)
+                background:     var(--c-select)
+                color:          var(--c-select-text)
+            &:disabled
+                opacity:        0.4
+                cursor:         default
     &.current .actions
         display:        flex
     @media (hover: hover)
