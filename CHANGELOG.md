@@ -13,6 +13,9 @@ ChangeLog
     Blocks the disabled laser pointer also on Caps-Lock "K" and on focused radio inputs, and stops
     the hover of the sidebar buttons and tabs from sticking after a finger tap.
 
+-   BUGFIX [code]: Laser Pointer Entry in Help Dialog
+    Removes the shortcut of the disabled laser pointer tool from the help dialog of Excalidraw.
+
 -   BUGFIX [code]: Cancellation of Early Disconnected AI Generation
     Cancels the AI generation also for a client disconnecting before its page is resolved.
 

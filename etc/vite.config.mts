@@ -21,8 +21,9 @@ const fonts  = path.join(path.dirname(createRequire(import.meta.url).resolve("@e
     the pressure of the freedraw tool, real or simulated only if "SKETCHBOOK_PRESSURE" of the
     client is set, else a constant one (for a uniform stroke width), with the field of it from
     "SKETCHBOOK_PRESSURE_FIELD" of the client in the properties panel (at the place of the
-    "changeStrokeShape" action, which Excalidraw renders, but does not define), and its "unload"
-    listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide"  */
+    "changeStrokeShape" action, which Excalidraw renders, but does not define), its "unload"
+    listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide", and the
+    shortcut of the disabled laser pointer tool in its help dialog, removed  */
 const patches = [
     {
         type:  "elementStroke/elementBackground picker",
@@ -59,6 +60,12 @@ const patches = [
         match: /\(window,(\s*)"unload"(?:\s*\/\*\s*UNLOAD\s*\*\/)?,(\s*)this\.onUnload,/g,
         patch: (_m: string, ...g: string[]) =>
             `(window,${g[0]}"pagehide",${g[1]}this.onUnload,`
+    },
+    {
+        type:  "laser pointer help shortcut",
+        count: 1,
+        match: /(?:\/\*\s*@__PURE__\s*\*\/\s*)?[\w$]+\(\s*[\w$]+,\s*\{\s*label:\s*[\w$]+\("toolBar\.laser"\),\s*shortcuts:\s*\[\s*[\w$]+\.K\s*\]\s*\}\s*\),/g,
+        patch: () => ""
     }
 ]
 

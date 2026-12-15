@@ -328,7 +328,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         (with their URIs flattened) and the style examples `sketchbook-style-*.svg`, and patching the
         Excalidraw color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`, and its freedraw tool to use the real or
         simulated pressure only with `window.SKETCHBOOK_PRESSURE`, else a constant one, and to
-        render `window.SKETCHBOOK_PRESSURE_FIELD` in its properties panel
+        render `window.SKETCHBOOK_PRESSURE_FIELD` in its properties panel, and its help dialog to
+        omit the shortcut of the disabled laser pointer tool
 
     -   `etc/eslint.mjs`: the ESLint configuration of `src/`
 
