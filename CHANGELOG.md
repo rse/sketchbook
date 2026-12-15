@@ -21,6 +21,9 @@ ChangeLog
     Stores the generated content into the very page it was generated for, even if other pages were
     removed, inserted, or moved meanwhile, and fails if the page itself was removed.
 
+-   BUGFIX [code]: Large Prompts of AI Generation with Copilot
+    Passes the prompt to Copilot on stdin instead of as one argument, which failed for large pages.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 

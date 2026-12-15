@@ -101,10 +101,9 @@ const toolArgs: Record<AgentTool, (prompt: string, images: AgentImage[], agent: 
             "--disable-builtin-mcps",
             "--no-color",
             "--silent",
-            ...images.flatMap((image) => [ "--attachment", image.file ]),
-            "-p",
-            prompt
+            ...images.flatMap((image) => [ "--attachment", image.file ])
         ],
+        input: prompt,
         reply: async (stdout) => stdout
     })
 }
