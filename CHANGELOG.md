@@ -30,6 +30,10 @@ ChangeLog
     Determines the number of a page appended by an AI generation under the lock of the book, so
     a page appended concurrently by another client is no longer overwritten.
 
+-   BUGFIX [code]: Reverted Change Ending the Await Command
+    Lets `sketchbook await` keep waiting when a page or book returns to its known state (e.g. by
+    an undo), instead of reporting this state as a change.
+
 0.9.6 (2026-12-14)
 ------------------
 

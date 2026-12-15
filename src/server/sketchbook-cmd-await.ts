@@ -164,7 +164,7 @@ export class SketchbookCmdAwait {
                             last = current
                             if (quiet !== null)
                                 clearTimeout(quiet)
-                            quiet = setTimeout(() => {
+                            quiet = current === known ? null : setTimeout(() => {
                                 finish(null, { canonical, removed: false, hash: current })
                             }, opts.delay * 1000)
                         }
