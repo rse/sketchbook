@@ -276,6 +276,17 @@ const serviceOptions = (command: Command): Command => command
     .addOption(new Option("--agent <tool>", "agent tool of the AI generation of the rich client (enabled if found in \"$PATH\")")
         .choices(AGENT_TOOLS).default("claude"))
 
+/*  add the CLI option of a command controlling the service to print only errors, where its
+    reports are skipped and its log level is lowered (not the one of a detached service)  */
+const quietOptions = (command: Command): Command => command
+    .option("-q, --quiet", "print only errors, no informational outputs", false)
+    .option("--no-quiet", "print also informational outputs")
+const quietly = (opts: { quiet: boolean }): boolean => {
+    if (opts.quiet)
+        log.logLevel("error")
+    return opts.quiet
+}
+
 /*  the service command of SketchBook  */
 export class SketchbookCmdService {
     /*  register the CLI sub-commands "start", "stop", "restart", and "status" of command "service"  */
@@ -283,11 +294,12 @@ export class SketchbookCmdService {
         /*  the start command starts the backing service detached (or runs it in the foreground),
             serving HTTP endpoints for the web and the MCP tools over HTTP, where the
             detached service is this command again, marked through the environment  */
-        serviceOptions(command.command("start")
+        quietOptions(serviceOptions(command.command("start")
             .description("start the SketchBook backing service over HTTP (or run it in the foreground)")
             .option("-f, --foreground", "run the service in the foreground, logging to the terminal", false)
-            .option("--no-foreground", "start the service detached, logging into its log file"))
-            .action(async (opts: ServiceOptions & { foreground: boolean }) => {
+            .option("--no-foreground", "start the service detached, logging into its log file")))
+            .action(async (opts: ServiceOptions & { foreground: boolean, quiet: boolean }) => {
+                const quiet = quietly(opts)
                 if (opts.foreground || process.env[SERVE_ENV] === "1") {
                     Reflect.deleteProperty(process.env, SERVE_ENV)
                     await SketchbookCmdService.serve(opts)
@@ -295,6 +307,8 @@ export class SketchbookCmdService {
                 else {
                     process.env[START_FLAGS] = ""
                     const started  = await SketchbookCmdService.start(opts)
+                    if (quiet)
+                        return
                     const tunneled = !opts.tunnel || await SketchbookCmdService.tunneled(opts, started ? TUNNEL_WAIT : 0)
                     await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n` +
                         await SketchbookCmdService.endpoints(opts, true) +
@@ -303,22 +317,27 @@ export class SketchbookCmdService {
             })
 
         /*  the stop command stops a running backing service  */
-        command.command("stop")
+        quietOptions(command.command("stop")
             .description("stop the running SketchBook backing service")
             .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .action(async (opts: Pick<ServiceOptions, "addr" | "port">) => {
+            .addOption(portOption("TCP port of the service")))
+            .action(async (opts: Pick<ServiceOptions, "addr" | "port"> & { quiet: boolean }) => {
+                const quiet   = quietly(opts)
                 const stopped = await SketchbookCmdService.stop(opts)
-                await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
+                if (!quiet)
+                    await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "stopped" : "not running"}\n`)
             })
 
         /*  the restart command stops a running backing service and starts it detached again,
             with the given options (as the options of the running service are not known)  */
-        serviceOptions(command.command("restart")
-            .description("restart the SketchBook backing service over HTTP (detached)"))
-            .action(async (opts: ServiceOptions) => {
+        quietOptions(serviceOptions(command.command("restart")
+            .description("restart the SketchBook backing service over HTTP (detached)")))
+            .action(async (opts: ServiceOptions & { quiet: boolean }) => {
+                const quiet = quietly(opts)
                 process.env[START_FLAGS] = ""
                 const stopped  = await SketchbookCmdService.restart(opts)
+                if (quiet)
+                    return
                 const tunneled = !opts.tunnel || await SketchbookCmdService.tunneled(opts, TUNNEL_WAIT)
                 await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n` +
                     await SketchbookCmdService.endpoints(opts, true) +

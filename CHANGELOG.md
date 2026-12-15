@@ -5,6 +5,9 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   IMPROVEMENT [code]: Quiet Service Control
+    Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
+
 -   BUGFIX [code]: Robust Import of SVG Images
     Sizes an SVG with relative "width"/"height" (like "100%") by its view box, rejects too long
     contours cleanly, and renders the text of embedded SVG images also on an import.

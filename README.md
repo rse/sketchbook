@@ -220,7 +220,7 @@ current through `/api/events`, lets `sketchbook_open` return the mirrored
 `index.json`, and removes the mirror of a removed book, and all of it on exit.
 
 ```bash
-$ sketchbook service start [-f|--[no-]foreground]
+$ sketchbook service start [-f|--[no-]foreground] [-q|--[no-]quiet]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-H|--tunnel-header <header>] [--tunnel-token <token>]
@@ -249,6 +249,10 @@ where a connected rich client counts as activity. It records its process ID in
 dashboard of the rich client (carrying a fresh ticket with a token) and of the MCP endpoint locally,
 directly (unless through a loopback address), and through the tunnel (while established), but
 never the token.
+
+With `--quiet`, `service start`, `service restart`, and `service stop` print only errors: neither
+their status line, URLs, QR-Codes, and tunnel notes, nor (in the foreground) the log messages
+below errors, while a detached service still logs fully into its log file.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
 temporary shelves (default: a unique temporary directory, removed when the service stops), of
@@ -319,14 +323,14 @@ validated through a temporary listener on `<addr>:80`, cached in
 `~/.sketchbook/acme/`, and renewed automatically while running.
 
 ```bash
-$ sketchbook service stop [-a|--addr <addr>] [-p|--port <port>]
+$ sketchbook service stop [-q|--[no-]quiet] [-a|--addr <addr>] [-p|--port <port>]
 ```
 
 The `service stop` command stops the local service on `<addr>:<port>` by signaling the process
 of its PID file, and succeeds also if no service is running.
 
 ```bash
-$ sketchbook service restart
+$ sketchbook service restart [-q|--[no-]quiet]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-H|--tunnel-header <header>] [--tunnel-token <token>]

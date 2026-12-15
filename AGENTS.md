@@ -40,7 +40,8 @@ refinements), and a prompt.
 The MCP tools are served over HTTP by the backing service `sketchbook service start` (which
 detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
 by `sketchbook service {stop,restart,status}` through its PID file
-`~/.sketchbook/service-<port>.pid`), and `sketchbook mcp` bridges them to stdio, starting the
+`~/.sketchbook/service-<port>.pid`, where `service {start,restart,stop}` print only errors with
+`--quiet`/`-q`), and `sketchbook mcp` bridges them to stdio, starting the
 service detached on the fly and passing through `--addr`/`-a` and `--port`/`-p` (or
 `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT`, in all commands).
 
