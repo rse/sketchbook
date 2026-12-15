@@ -96,18 +96,28 @@ export const Dashboard = (): ReactElement => {
     const [ theme,    setTheme    ] = useState<Theme>(initialTheme)
     const [ clip,     setClip     ] = useState<BookRef | null>(readClip)
 
-    /*  the input field of the name of a book during its in-place editing, whether the books
-        are listed or, after that, have to be listed again, and the modification times and
-        renderings of the books whose previews are shown or loaded  */
+    /*  the input field of the name of a book during its in-place editing, its rename in flight,
+        whether the reported failure is the one of a user action, whether the books are listed
+        or, after that, have to be listed again, and the modification times and renderings of
+        the books whose previews are shown or loaded  */
     const nameInput = useRef<HTMLInputElement | null>(null)
+    const renaming  = useRef<Promise<void> | null>(null)
+    const failed    = useRef(false)
     const listing   = useRef(false)
     const relisting = useRef(false)
     const stamps    = useRef(new Map<string, number>())
     const pngs      = useRef(new Map<string, Blob>())
 
-    /*  run an action, reporting its failure  */
-    const run = (action: () => Promise<void>): void => {
-        action().then(() => { setError("") }).catch((err: unknown) => {
+    /*  run an action, reporting its failure, where the success of a background action (listing
+        the books, loading their previews) keeps the reported failure of a user action  */
+    const run = (action: () => Promise<void>, background = false): void => {
+        action().then(() => {
+            if (!background || !failed.current) {
+                failed.current = false
+                setError("")
+            }
+        }).catch((err: unknown) => {
+            failed.current = !background
             setError(err instanceof Error ? err.message : String(err))
         })
     }
@@ -128,7 +138,7 @@ export const Dashboard = (): ReactElement => {
             listing.current = false
             if (relisting.current) {
                 relisting.current = false
-                run(relist)
+                run(relist, true)
             }
         }
     }
@@ -196,17 +206,15 @@ export const Dashboard = (): ReactElement => {
             if (stamps.current.get(key) === entry.modified)
                 continue
             stamps.current.set(key, entry.modified)
-            run(() => loadPreview(entry, key))
+            run(() => loadPreview(entry, key), true)
         }
     }, [ books ])
 
     /*  list the books, subscribe to the changes of all books, and reload on a changed route  */
     useEffect(() => {
-        run(async () => {
-            await relist()
-            setInfo(await api.info())
-        })
-        const unsubscribe = api.events(() => { run(relist) }, () => { run(relist) })
+        run(relist, true)
+        run(async () => { setInfo(await api.info()) }, true)
+        const unsubscribe = api.events(() => { run(relist, true) }, () => { run(relist, true) })
         const onRoute = (): void => { window.location.reload() }
         window.addEventListener("hashchange", onRoute)
         const unwatch = watchClip(setClip)
@@ -343,7 +351,14 @@ export const Dashboard = (): ReactElement => {
                     const key     = `${entry.shelf}/${entry.book}`
                     const preview = previews[previewKey(entry)]
                     return (
-                        <div key={key} className="book-tile" onClick={() => { openBook(entry.shelf, entry.book) }}>
+                        <div
+                            key={key}
+                            className="book-tile"
+                            onClick={() => {
+                                if (renaming.current === null)
+                                    openBook(entry.shelf, entry.book)
+                            }}
+                        >
                             {preview !== undefined ?
                                 <img src={preview} alt={`book ${entry.book}`} draggable={false} /> :
                                 <div className="loading"><div className="spinner" /></div>}
@@ -366,7 +381,13 @@ export const Dashboard = (): ReactElement => {
                                         onBlur={(ev) => {
                                             const to = ev.currentTarget.value.trim()
                                             setEditing(null)
-                                            run(() => rename(entry, to))
+
+                                            /*  ignore the opening of books until renamed (as the
+                                                click on a tile which blurred the field would open
+                                                the book under its old name)  */
+                                            const pending = rename(entry, to).finally(() => { renaming.current = null })
+                                            renaming.current = pending
+                                            run(() => pending)
                                         }}
                                     />
                                 </div>

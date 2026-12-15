@@ -9,6 +9,10 @@ ChangeLog
     Accepts the session cookie of a rich client opened through the tunnel also for its change events
     and its changes, as the tunnel replaces the "Host" header, and marks it secure there again.
 
+-   BUGFIX [code]: Renaming and Error Reporting in Dashboard
+    Opens no book while its renaming is in flight, keeps the error of a failed user action across
+    background listings, and fetches the service information also after a failed first listing.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 
