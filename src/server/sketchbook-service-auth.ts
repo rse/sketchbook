@@ -30,8 +30,9 @@ export class ServiceAuth {
 
     /*  create the authentication for the token of the service on a port, where the session
         cookie is named after the port (as cookies are shared across the ports of a host)
-        and marked as secure if the request reached the service through HTTPS  */
-    constructor (token: string, port: number, private secure: (request: Hapi.Request) => boolean) {
+        and marked as secure if the browser reached the service through HTTPS (directly with
+        TLS, or through the tunnel of the current tunnel host)  */
+    constructor (token: string, port: number, private tls: boolean, private tunnelHost: () => string | null) {
         this.tokenDigest  = digest(token)
         this.bearerDigest = digest(`Bearer ${token}`)
         this.sessionKey   = crypto.createHmac("sha256", token).update("sketchbook-session").digest()
@@ -64,12 +65,14 @@ export class ServiceAuth {
     }
 
     /*  check whether a request carries a valid session cookie, sent by a page of the service
-        itself (as "SameSite" ignores the port and WebSockets are not subject to CORS)  */
+        itself (as "SameSite" ignores the port and WebSockets are not subject to CORS), where
+        the page of the tunnel host is accepted, too (as the tunnel replaces the "Host" header)  */
     private session (request: Hapi.Request): boolean {
         const site   = request.headers["sec-fetch-site"] as string | undefined
         const origin = request.headers.origin as string | undefined
+        const host   = origin !== undefined ? URL.parse(origin)?.host : undefined
         if ((site !== undefined && site !== "same-origin")
-            || (origin !== undefined && URL.parse(origin)?.host !== request.headers.host))
+            || (origin !== undefined && host !== request.headers.host && host !== this.tunnelHost()))
             return false
         const cookie = ((request.headers.cookie as string | undefined) ?? "").split(/;\s*/)
             .find((pair) => pair.startsWith(`${this.cookie}=`))?.slice(this.cookie.length + 1)
@@ -103,8 +106,11 @@ export class ServiceAuth {
                     return h.response({ error: "invalid or expired ticket" }).code(401)
                 const data    = `${Math.floor(Date.now() / 1000) + SESSION_TTL}.${crypto.randomBytes(16).toString("base64url")}`
                 const session = `${data}.${this.sign(data).toString("base64url")}`
+                const origin  = request.headers.origin as string | undefined
+                const host    = origin !== undefined ? URL.parse(origin)?.host : request.headers.host
+                const secure  = this.tls || (host !== undefined && host === this.tunnelHost())
                 return h.response().code(204).header("Set-Cookie", `${this.cookie}=${session}; Path=/; ` +
-                    `Max-Age=${SESSION_TTL}; HttpOnly; SameSite=Strict${this.secure(request) ? "; Secure" : ""}`)
+                    `Max-Age=${SESSION_TTL}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`)
             }
         })
         server.route({

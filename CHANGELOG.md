@@ -5,6 +5,10 @@ ChangeLog
 0.9.8 (2026-12-15)
 ------------------
 
+-   BUGFIX [code]: Session Cookie of Rich Client through Tunnel
+    Accepts the session cookie of a rich client opened through the tunnel also for its change events
+    and its changes, as the tunnel replaces the "Host" header, and marks it secure there again.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 

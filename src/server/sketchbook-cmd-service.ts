@@ -406,9 +406,9 @@ export class SketchbookCmdService {
         /*  with a token, instead accept any "Host" header on the MCP and API endpoints, but require
             the token as a bearer token or (on the API endpoints) the session cookie of a browser
             (where the cookie is secure if the browser reached the service through HTTPS)  */
-        const auth = opts.token ? new ServiceAuth(opts.token, opts.port, (request) => {
+        const auth = opts.token ? new ServiceAuth(opts.token, opts.port, tls !== undefined, () => {
             const tunnel = tunnelUrl()
-            return tls !== undefined || (tunnel !== null && new URL(tunnel).host === request.headers.host)
+            return tunnel !== null ? new URL(tunnel).host : null
         }) : null
 
         /*  track the requests in flight (except the WebSocket messages injected as requests,
