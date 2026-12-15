@@ -213,7 +213,6 @@ export class PipenetTunnel {
                 return
             }
             this.tunnel = established
-            this.delay  = 1000
             this.settle()
 
             /*  drop the tunnel once it has no connection for 5 seconds, as pipenet loses them
@@ -235,7 +234,8 @@ export class PipenetTunnel {
                 restart the tunnel server answers a re-registered name with 404), as its traffic keeps
                 the tunnel server (behind a proxy dropping idle connections unnoticed) from forgetting
                 it, and drop it after a 404 (only the tunnel server answers it) or two other failed
-                probes in a row, as pipenet misses the tunnel server forgetting it  */
+                probes in a row, as pipenet misses the tunnel server forgetting it, where only a
+                successful probe resets the delay of re-establishing it (as it proves it usable)  */
             let failures = 0
             const probe  = new URL("/probe", established.url ?? this.host)
             const check  = (delay: number): void => {
@@ -246,6 +246,8 @@ export class PipenetTunnel {
                         return response.ok ? null : `HTTP ${response.status}`
                     }).catch((err: unknown) => errorMessage(err)).then((error) => {
                         failures = error === null ? 0 : failures + 1
+                        if (error === null)
+                            this.delay = 1000
                         if (failures >= 2 || error === "HTTP 404")
                             this.drop(established, `probe failed: ${error}`)
                         else if (this.tunnel === established)

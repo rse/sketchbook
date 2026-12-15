@@ -46,6 +46,10 @@ ChangeLog
     Converts embedded images with percent-encoded data URLs into Base64 ones on an import of an
     SVG, instead of corrupting them, so also their text is rendered.
 
+-   BUGFIX [code]: Increasing Delay of Re-Establishing the Tunnel
+    Resets the delay of re-establishing the tunnel only after a successful probe, so a tunnel
+    failing right after its registration backs off instead of re-registering every second.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 
