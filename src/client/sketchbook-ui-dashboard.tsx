@@ -29,6 +29,10 @@ import logoDark                                  from "../../etc/sketchbook-logo
 const KINDS = [ "temp", "user", "project" ] as const
 type Kind = typeof KINDS[number]
 
+/*  the delay (in milliseconds) of a listing of the books after a change, collecting the
+    further changes until then (like the autosaves of the pages being edited)  */
+const RELIST_DELAY = 1000
+
 /*  the storage key of the last chosen tab, and its storage, if the browser grants access to it  */
 const TAB_KEY = "sketchbook-tab"
 const storage = ((): Storage | null => {
@@ -214,11 +218,22 @@ export const Dashboard = (): ReactElement => {
     useEffect(() => {
         run(relist, true)
         run(async () => { setInfo(await api.info()) }, true)
-        const unsubscribe = api.events(() => { run(relist, true) }, () => { run(relist, true) })
+        let timer: ReturnType<typeof setTimeout> | null = null
+        const onChange = (): void => {
+            if (timer === null) {
+                timer = setTimeout(() => {
+                    timer = null
+                    run(relist, true)
+                }, RELIST_DELAY)
+            }
+        }
+        const unsubscribe = api.events(onChange, () => { run(relist, true) })
         const onRoute = (): void => { window.location.reload() }
         window.addEventListener("hashchange", onRoute)
         const unwatch = watchClip(setClip)
         return () => {
+            if (timer !== null)
+                clearTimeout(timer)
             unsubscribe()
             unwatch()
             window.removeEventListener("hashchange", onRoute)

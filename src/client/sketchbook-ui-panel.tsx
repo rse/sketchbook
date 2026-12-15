@@ -317,7 +317,8 @@ export const Panel = (): ReactElement => {
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
         a local edit is pending, the number of creations, deletions, and moves of pages caused
-        by this client (which it already followed itself), the queues of the change events and
+        by this client (which it already followed itself), the pages of the saves by this client
+        (whose updates it shows already), the queues of the change events and
         of the saves, the time of the last start and the timer of a local preview, whether
         it is rendering or, after that, has to be rendered again, whether the book is removed,
         the renderings shown in the tiles (unless a local preview), whether they were
@@ -331,6 +332,7 @@ export const Panel = (): ReactElement => {
     const timer      = useRef<number | null>(null)
     const dirty      = useRef(false)
     const local      = useRef(0)
+    const echoes     = useRef<number[]>([])
     const queue      = useRef(Promise.resolve())
     const saving     = useRef(Promise.resolve())
     const adding     = useRef(Promise.resolve())
@@ -454,10 +456,20 @@ export const Panel = (): ReactElement => {
             const svg  = await renderSvg(editor)
 
             /*  determine the page only after the renderings, as a change by another client
-                may have shifted it meanwhile  */
+                may have shifted it meanwhile, and expect the change event of its update
+                (which may arrive before the save completes)  */
             const page = currentRef.current
             lastJson.current = json
-            await api.save(page, json, png, svg)
+            echoes.current.push(page)
+            await api.save(page, json, png, svg).catch((err: unknown) => {
+                const i = echoes.current.lastIndexOf(page)
+                if (i >= 0)
+                    echoes.current.splice(i, 1)
+                throw err
+            })
+            cacheTile(tileKey(route.shelf, route.book, page), png).catch(() => {
+                /*  ignore a failing cache, as it only speeds up the display  */
+            })
         }
         catch (err: unknown) {
             dirty.current = true
@@ -894,7 +906,7 @@ export const Panel = (): ReactElement => {
         setTheme(next)
     }
 
-    /*  process a change of the book (also caused by this client): refresh the tiles, follow a
+    /*  process a change of the book (unless caused by this client): refresh the tiles, follow a
         foreign creation, deletion, or move shifting the current page, and reload a foreign change
         of the current page, but only if no local edit is pending (otherwise the next autosave
         overwrites it), follow a renaming of the book (dropping a pending local edit, as its save
@@ -913,12 +925,21 @@ export const Panel = (): ReactElement => {
         if (change === null || change.op !== "update" || (change.attachment === true && change.page === currentRef.current))
             setStamp((old) => old + 1)
 
+        /*  skip the update of a save and the creation, deletion, or move of a page by this client,
+            as it shows the saved page and refreshed the pages and tiles after its change already  */
+        const echo = change?.op === "update" && change.attachment !== true ? echoes.current.indexOf(change.page) : -1
+        if (echo >= 0) {
+            echoes.current.splice(echo, 1)
+            return
+        }
+        if (change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0) {
+            local.current--
+            return
+        }
+
         /*  follow a shift of the current page at once, before any refreshing, as the service
             has renumbered the pages already (so no autosave meanwhile writes into another page)  */
-        const own = change !== null && change.op !== "update" && change.op !== "rename" && local.current > 0
-        if (own)
-            local.current--
-        else if (change?.op === "delete" && change.page < currentRef.current) {
+        if (change?.op === "delete" && change.page < currentRef.current) {
             currentRef.current--
             setCurrent(currentRef.current)
         }
@@ -935,8 +956,6 @@ export const Panel = (): ReactElement => {
         const list = await refreshPages()
         if (change?.op !== "rename")
             await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
-        if (own)
-            return
 
         /*  await a save in progress, as a reload during it would show a scene the save then overwrites  */
         await saving.current.catch(() => { /*  failure already reported by the caller of the save  */ })
@@ -973,7 +992,8 @@ export const Panel = (): ReactElement => {
             })
         }
         const unsubscribe = api.events((change) => { enqueue(change) }, () => {
-            local.current = 0
+            local.current  = 0
+            echoes.current = []
             if (currentRef.current > 0)
                 enqueue(null)
         })

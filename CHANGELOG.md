@@ -5,6 +5,10 @@ ChangeLog
 0.9.8 (2026-12-16)
 ------------------
 
+-   FEATURE [code, docs]: Laser Pointer in Rich Client
+    Enables the laser pointer tool of Excalidraw again (`K`), also in its view mode (`Alt+R`),
+    where it draws its trail instead of panning the canvas.
+
 -   BUGFIX [code]: Quick Page Additions in Rich Client
     Serializes quick consecutive additions of a page (like a double-click), so they no longer pick
     the same page number and miscount the following page changes of other clients.

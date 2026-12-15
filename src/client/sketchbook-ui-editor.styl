@@ -499,12 +499,10 @@ excalidraw-dark-theme()
         cursor:     default
 
 /*  the disabled Mermaid-to-Excalidraw tool of Excalidraw: the heading of its group and its entry
-    in the extra tools menu (the second one carrying the test id of the embeddable tool),
-    and the disabled laser pointer tool (whose shortcut "K" is blocked in the client)  */
+    in the extra tools menu (the second one carrying the test id of the embeddable tool)  */
 .excalidraw .App-toolbar__extra-tools-dropdown .dropdown-menu-container
     & > div:not([class]),
-    & > [data-testid="toolbar-embeddable"] ~ [data-testid="toolbar-embeddable"],
-    & > [data-testid="toolbar-laser"]
+    & > [data-testid="toolbar-embeddable"] ~ [data-testid="toolbar-embeddable"]
         display:        none
 
 /*  the hidden external links (documentation, blog, issues, and YouTube)

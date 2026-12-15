@@ -22,8 +22,8 @@ const fonts  = path.join(path.dirname(createRequire(import.meta.url).resolve("@e
     client is set, else a constant one (for a uniform stroke width), with the field of it from
     "SKETCHBOOK_PRESSURE_FIELD" of the client in the properties panel (at the place of the
     "changeStrokeShape" action, which Excalidraw renders, but does not define), its "unload"
-    listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide", and the
-    shortcut of the disabled laser pointer tool in its help dialog, removed  */
+    listener (forbidden by the Permissions Policy of Chrome), moved to "pagehide", and the laser
+    pointer tool in its view mode, drawing instead of panning and keeping its cursor  */
 const patches = [
     {
         type:  "elementStroke/elementBackground picker",
@@ -62,10 +62,18 @@ const patches = [
             `(window,${g[0]}"pagehide",${g[1]}this.onUnload,`
     },
     {
-        type:  "laser pointer help shortcut",
+        type:  "view mode laser pointer cursor",
+        count: 2,
+        match: /this\.state\.viewModeEnabled(\)\s*\{\s*|\?)([\w$]+\(\s*this\.interactiveCanvas,\s*[\w$]+\.GRAB\s*\))/g,
+        patch: (_m: string, ...g: string[]) =>
+            `(this.state.viewModeEnabled && this.state.activeTool.type !== "laser")${g[0]}${g[1]}`
+    },
+    {
+        type:  "view mode laser pointer panning",
         count: 1,
-        match: /(?:\/\*\s*@__PURE__\s*\*\/\s*)?[\w$]+\(\s*[\w$]+,\s*\{\s*label:\s*[\w$]+\("toolBar\.laser"\),\s*shortcuts:\s*\[\s*[\w$]+\.K\s*\]\s*\}\s*\),/g,
-        patch: () => ""
+        match: /(\|\|\s*)this\.state\.viewModeEnabled(\s*\)\s*\)\s*\)?\s*(?:\{|return\s*!1))/g,
+        patch: (_m: string, ...g: string[]) =>
+            `${g[0]}(this.state.viewModeEnabled && this.state.activeTool.type !== "laser")${g[1]}`
     }
 ]
 

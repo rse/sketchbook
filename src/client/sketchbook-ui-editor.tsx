@@ -895,10 +895,10 @@ export const Editor = (props: {
         </Footer>
     ), [ viewMode ])
 
-    /*  block the shortcut of the disabled laser pointer tool of Excalidraw ("K", as it provides
-        no option to disable this tool), and let the Zen mode of Excalidraw follow the key labeled
-        "Z" of the keyboard layout (as Excalidraw takes the physical key of "Alt+Z", e.g., the
-        "Y" of a German layout), before it reaches Excalidraw  */
+    /*  toggle the laser pointer tool of Excalidraw by its shortcut "K" also in its view mode
+        (where Excalidraw ignores the tool shortcuts), and let the Zen mode of Excalidraw
+        follow the key labeled "Z" of the keyboard layout (as Excalidraw takes the physical key
+        of "Alt+Z", e.g., the "Y" of a German layout), before it reaches Excalidraw  */
     useEffect(() => {
         let layout: ReadonlyMap<string, string> | null = null
         const keyboard = (navigator as Navigator & {
@@ -909,16 +909,18 @@ export const Editor = (props: {
             if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
                 || (el instanceof HTMLInputElement && [ "text", "number", "password" ].includes(el.type)))
                 return
-            if (ev.key.toLowerCase() === "k" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+            const editor = excalidraw.current
+            if (ev.key.toLowerCase() === "k" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey
+                && editor !== null && editor.getAppState().viewModeEnabled) {
                 ev.preventDefault()
                 ev.stopImmediatePropagation()
+                editor.setActiveTool({ type: editor.getAppState().activeTool.type === "laser" ? "selection" : "laser" })
             }
             else if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) {
                 const key = (layout?.get(ev.code) ?? ev.key).toLowerCase()
                 if (key === "z" ? ev.code !== "KeyZ" : (ev.code === "KeyZ" && /^[a-z]$/.test(key))) {
                     ev.preventDefault()
                     ev.stopImmediatePropagation()
-                    const editor = excalidraw.current
                     if (key === "z" && editor !== null)
                         editor.updateScene({ appState: { zenModeEnabled: !editor.getAppState().zenModeEnabled } })
                 }
