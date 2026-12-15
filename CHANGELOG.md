@@ -5,6 +5,10 @@ ChangeLog
 0.9.8 (2026-12-16)
 ------------------
 
+-   BUGFIX [code]: Saving of Grid and Background Changes in Rich Client
+    Saves a page also on a sole change of its grid or canvas background, and on changes through
+    the context menu, which Excalidraw reported as a still pressed pointer, deferring the save.
+
 -   IMPROVEMENT [code]: Fewer Catalog Listings in Dashboard
     Lists the books at most once per second on changes, instead of on every change event, like
     each autosave of a page edited in another client.

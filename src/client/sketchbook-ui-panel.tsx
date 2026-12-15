@@ -9,7 +9,7 @@ import type { CSSProperties,
     ReactElement, ReactNode }                    from "react"
 import { CaptureUpdateAction,
     hashElementsVersion, newElementWith,
-    serializeAsJSON }                            from "@excalidraw/excalidraw"
+    restoreAppState, serializeAsJSON }           from "@excalidraw/excalidraw"
 import type { AppState, BinaryFiles,
     BinaryFileData, DataURL,
     ExcalidrawImperativeAPI,
@@ -236,6 +236,13 @@ const renumberView = (route: Route, renumber: (page: number) => number): void =>
         })) }))
 }
 
+/*  the version of a scene: of its elements and of the canvas settings stored with it (grid and
+    background), so that a change of these settings alone is saved, too  */
+const sceneVersion = (elements: readonly ExcalidrawElement[],
+    appState: Pick<AppState, "gridModeEnabled" | "gridSize" | "gridStep" | "viewBackgroundColor">): string =>
+    [ hashElementsVersion(elements), appState.gridModeEnabled, appState.gridSize,
+        appState.gridStep, appState.viewBackgroundColor ].join(":")
+
 /*  determine whether an element is part of the preview of an attachment (by its tag)  */
 const isAttachment = (el: ExcalidrawElement): boolean =>
     (el.customData as { sketchbook?: unknown } | undefined)?.sketchbook === ATTACHMENT_TAG.sketchbook
@@ -346,7 +353,8 @@ export const Panel = (): ReactElement => {
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
-        a local edit is pending, the number of creations, deletions, and moves of pages caused
+        a local edit is pending, whether a pointer is pressed (other than by its secondary
+        button), the number of creations, deletions, and moves of pages caused
         by this client (which it already followed itself), the pages of the saves by this client
         (whose updates it shows already), the queues of the change events and
         of the saves, the time of the last start and the timer of a local preview, whether
@@ -357,10 +365,11 @@ export const Panel = (): ReactElement => {
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
-    const version    = useRef(0)
+    const version    = useRef("")
     const lastJson   = useRef("")
     const timer      = useRef<number | null>(null)
     const dirty      = useRef(false)
+    const pressed    = useRef(false)
     const local      = useRef(0)
     const echoes     = useRef<number[]>([])
     const queue      = useRef(Promise.resolve())
@@ -451,7 +460,7 @@ export const Panel = (): ReactElement => {
         const viewport = !fit ? readView(route).viewports[page] : undefined
         const restored = viewport !== undefined ? { scrollX: viewport.x, scrollY: viewport.y,
             zoom: { value: viewport.zoom } as AppState["zoom"] } : {}
-        version.current    = hashElementsVersion(data.elements ?? [])
+        version.current    = sceneVersion(data.elements ?? [], restoreAppState(data.appState, null))
         lastJson.current   = json
         currentRef.current = page
         setCurrent(page)
@@ -558,14 +567,16 @@ export const Panel = (): ReactElement => {
 
     /*  track the changes of the canvas, previewing them throttled and saving after the inactivity
         delay, but during a stroke or drag of the pointer only at its end, to keep the pointer
-        events (especially those of a pen) free of the costly renderings, and follow the view
-        and Zen modes of Excalidraw, which slide the sidebar out  */
+        events (especially those of a pen) free of the costly renderings (where the pressed
+        pointer is tracked by itself, as Excalidraw keeps it "down" after a secondary button
+        press, i.e., during its context menu), and follow the view and Zen modes of Excalidraw,
+        which slide the sidebar out  */
     const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
         setBare(appState.viewModeEnabled || appState.zenModeEnabled)
-        const v = hashElementsVersion(elements)
+        const v = sceneVersion(elements, appState)
         if (v === version.current)
             return
-        if (appState.cursorButton === "down" || appState.newElement !== null) {
+        if ((appState.cursorButton === "down" && pressed.current) || appState.newElement !== null) {
             dirty.current = true
             if (timer.current !== null) {
                 window.clearTimeout(timer.current)
@@ -1052,14 +1063,26 @@ export const Panel = (): ReactElement => {
                     window.history.replaceState(null, "", pageHash(page))
             })
         }
+
+        /*  track the pressed pointer (in the capture phase, i.e., before Excalidraw)  */
+        const onPress   = (ev: PointerEvent): void => { pressed.current = ev.button !== 2 }
+        const onRelease = (): void => { pressed.current = false }
         document.addEventListener("visibilitychange", onHide)
         window.addEventListener("hashchange", onRoute)
+        window.addEventListener("pointerdown", onPress, true)
+        window.addEventListener("pointerup", onRelease, true)
+        window.addEventListener("pointercancel", onRelease, true)
+        window.addEventListener("blur", onRelease, true)
         const unwatch = watchClip(setClip)
         return () => {
             unsubscribe()
             unwatch()
             document.removeEventListener("visibilitychange", onHide)
             window.removeEventListener("hashchange", onRoute)
+            window.removeEventListener("pointerdown", onPress, true)
+            window.removeEventListener("pointerup", onRelease, true)
+            window.removeEventListener("pointercancel", onRelease, true)
+            window.removeEventListener("blur", onRelease, true)
         }
     }, [])
 
