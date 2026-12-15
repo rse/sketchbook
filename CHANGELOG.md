@@ -28,6 +28,9 @@ ChangeLog
     Lets "await" retry on a 404 or gateway error of a tunnel or proxy, instead of reporting the
     book or page as removed or failing, and also on a failed reading of the index.
 
+-   BUGFIX [code]: Timeout of PDF Export in Rich Client
+    Exempts the PDF exports of a page or book from the read timeout of 60 seconds.
+
 -   IMPROVEMENT [code]: Quiet Service Control
     Adds option "--quiet"/"-q" to "service {start,restart,stop}", printing only errors.
 

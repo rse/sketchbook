@@ -233,14 +233,17 @@ export class Api {
         return this.file(page, "png")
     }
 
-    /*  read a rendering or the PDF export of a page  */
+    /*  read a rendering or the PDF export of a page (without the read timeout, as the service
+        renders the PDF on the fly)  */
     async file (page: number, format: Exclude<PageFormat, "excalidraw">): Promise<Blob> {
-        return (await this.call("GET", `${this.book}/${page}.${format}`)).blob()
+        return (await this.call("GET", `${this.book}/${page}.${format}`, undefined,
+            format === "pdf" ? new AbortController().signal : undefined)).blob()
     }
 
-    /*  read the PDF export of all pages of the book  */
+    /*  read the PDF export of all pages of the book (without the read timeout, as the service
+        renders the PDF on the fly)  */
     async pdf (): Promise<Blob> {
-        return (await this.call("GET", `${this.book}.pdf`)).blob()
+        return (await this.call("GET", `${this.book}.pdf`, undefined, new AbortController().signal)).blob()
     }
 
     /*  create or update a page  */
