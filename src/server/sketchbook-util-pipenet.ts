@@ -263,13 +263,13 @@ export class PipenetTunnel {
                 the tunnel server (behind a proxy dropping idle connections unnoticed) from forgetting
                 it, and drop it after a 404 (only the tunnel server answers it) or two other failed
                 probes in a row, as pipenet misses the tunnel server forgetting it, where only a
-                successful probe resets the delay of re-establishing it (as it proves it usable)  */
+                successful probe resets the delay of re-establishing it (as it proves it usable),
+                like any external client, i.e., without the credentials of its registration  */
             let failures = 0
             const probe  = new URL("/probe", established.url ?? this.host)
             const check  = (delay: number): void => {
                 this.prober = setTimeout(() => {
-                    fetch(probe, { headers: this.headers,
-                        redirect: "manual", signal: AbortSignal.timeout(5 * 1000) }).then((response) => {
+                    fetch(probe, { redirect: "manual", signal: AbortSignal.timeout(5 * 1000) }).then((response) => {
                         response.body?.cancel().catch(() => {})
                         return response.ok ? null : `HTTP ${response.status}`
                     }).catch((err: unknown) => errorMessage(err)).then((error) => {
