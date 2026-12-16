@@ -127,8 +127,8 @@ export class SketchbookCmdTunnel {
     }
 
     /*  create the handler of a request of the tunnel server itself: redirect to the landing page, or
-        (with the token only, throttled on failures) register a tunnel ("/?new" or "/<name>") or
-        report the status ("/api/status")  */
+        (with the token only, throttled on failures of a presented one) register a tunnel ("/?new"
+        or "/<name>") or report the status ("/api/status")  */
     private static controlHandler (opts: TunnelOptions, manager: ClientManager, domains: string[], scheme: string,
         secret: (name: string) => Buffer): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
         /*  the token, compared through hashes in constant time  */
@@ -158,6 +158,13 @@ export class SketchbookCmdTunnel {
             }
             if (url.pathname === "/" && !url.searchParams.has("new")) {
                 res.writeHead(302, { Location: opts.landing }).end()
+                return
+            }
+
+            /*  reject a request without any token unthrottled, so scanner noise never locks out
+                the registrations, as only a presented token can be a guess  */
+            if (req.headers.authorization === undefined) {
+                json(401, { message: "missing token" })
                 return
             }
             if (!available()) {

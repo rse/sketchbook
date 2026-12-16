@@ -226,7 +226,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cmd-tunnel.ts`: the own pipenet tunnel server of the `tunnel` command
         (`SketchbookCmdTunnel.serve()`, on the `ClientManager` of `pipenet/server`), requiring the
-        token on the tunnel registration (throttling failed ones globally, HTTP `429`) and
+        token on the tunnel registration (throttling failed ones with a wrong token globally, HTTP
+        `429`, but never ones without any token) and
         accepting on its shared tunnel port only connections with the secret tunnel id
         `<name>:<hmac>`
 

@@ -420,7 +420,8 @@ for the tunnel connections on `<addr>:<tunnel-port>` (default: `41235`). With `-
 announces HTTPS tunnel URLs behind a TLS-terminating reverse proxy. Unlike the pipenet
 server, it requires the token `<token>` (default: environment variable
 `SKETCHBOOK_TUNNEL_TOKEN`) as `Authorization: Bearer <token>` on the tunnel registration
-(throttling failed ones to 10 per minute, after a burst of 20), and accepts only the tunnel
+(throttling failed ones with a wrong token to 10 per minute, after a burst of 20, but never
+ones without any token, so scanner noise cannot lock out registrations), and accepts only the tunnel
 connections of the registrant, through a secret tunnel id handed out on registration. Its tunnel connections are unencrypted TCP (as the pipenet client has no TLS).
 
 ```bash

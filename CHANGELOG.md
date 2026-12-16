@@ -13,6 +13,10 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No Lockout of Tunnel Registrations by Scanner Noise
+    Throttles only requests with a wrong token on the tunnel server of `tunnel`, as requests without
+    any token, like those of scanners, otherwise locked out all valid registrations (HTTP `429`).
+
 -   BUGFIX [code]: No Foreign Websites on Service without Token
     Rejects requests to `/api` and `/mcp` with a foreign `Origin`, as any website could otherwise
     subscribe to the change events of all books over the WebSocket `/api/events` of the service.
