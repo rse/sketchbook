@@ -704,6 +704,14 @@ const inlineSvg = (dataURL: string, width: number, height: number): string | nul
         return null
     try {
         const root = svgRoot(Buffer.from(m[1], "base64").toString("utf8"))
+
+        /*  drop all external references (neither fragment nor data URL), as the PNG renderer
+            would load them from the local disk  */
+        const all = [ root, ...Array.from(root.getElementsByTagName("*")) ]
+        for (const el of all)
+            for (const attr of Array.from(el.attributes))
+                if ((attr.localName ?? attr.name) === "href" && !/^(?:#|data:)/.test(attr.value))
+                    el.removeAttributeNode(attr)
         if (!root.hasAttribute("viewBox") && root.hasAttribute("width") && root.hasAttribute("height"))
             root.setAttribute("viewBox", `0 0 ${pixels(root.getAttribute("width"), width)} ${pixels(root.getAttribute("height"), height)}`)
         root.setAttribute("width",  String(width))

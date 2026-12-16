@@ -17,6 +17,10 @@ ChangeLog
     Generates a persistent token for a service exposed via tunnel or non-loopback address without
     `--token`, lets local clients authenticate by the local key, and throttles failed logins.
 
+-   BUGFIX [code]: No Local Image Files in PNG Rendering
+    Drops the external references of an SVG attachment or embedded SVG image from the renderings
+    of a page, instead of letting the PNG renderer read a referenced local file, like `/dev/zero`.
+
 -   BUGFIX [code]: No Local Image Files in PDF Export
     Embeds only data URL images of a page SVG into its PDF export, instead of reading any local
     file referenced by an image of the untrusted SVG, like a PNG of the host or `/dev/zero`.
