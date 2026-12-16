@@ -551,11 +551,25 @@ export class SketchbookCmdService {
         /*  serve the management of the shares of the books (with a token only)  */
         shares.register(server, { sketchbook, sessionOf, enabled: auth !== null })
 
-        /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix)  */
+        /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix),
+            and which no foreign website may frame (against clickjacking through its passing "/api" calls)  */
         server.route({
             method:  "GET",
             path:    "/{file*}",
-            handler: { directory: { path: fileURLToPath(new URL("../client/", import.meta.url)), index: true } }
+            handler: { directory: { path: fileURLToPath(new URL("../client/", import.meta.url)), index: true } },
+            options: {
+                ext: {
+                    onPreResponse: {
+                        method: (request, h) => {
+                            const response = request.response
+                            if (!("isBoom" in response))
+                                response.header("X-Frame-Options", "SAMEORIGIN")
+                                    .header("Content-Security-Policy", "frame-ancestors 'self'")
+                            return h.continue
+                        }
+                    }
+                }
+            }
         })
 
         /*  stop the service once, removing its PID file only

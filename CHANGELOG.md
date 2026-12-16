@@ -49,6 +49,10 @@ ChangeLog
     Writes the `output` file of `sketchbook_export` only as a PNG, SVG, or PDF file inside the
     working directory, never through a symbolic link, instead of overwriting any file of the user.
 
+-   BUGFIX [code]: No Framing of Rich Client by Foreign Websites
+    Serves the rich client with `X-Frame-Options` and CSP `frame-ancestors`, as a foreign website
+    could otherwise frame it and trick the user into removing books or pages (clickjacking).
+
 -   BUGFIX [code]: No Service Freeze by Crafted Fonts in PDF Export
     Extracts the inlined fonts of a page SVG in linear time, instead of letting a crafted
     `@font-face` rule block the service for minutes by catastrophic regex backtracking (ReDoS).

@@ -151,7 +151,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `/mcp` and `/api` (local `Host` and no foreign `Origin` only, or token, session cookie, or
         local key, where an exposed service without `--token` generates one into
         `service-<port>.token`), the endpoints
-        `GET /probe` (the identity probe, without token) and `/` (rich client), the registration of
+        `GET /probe` (the identity probe, without token) and `/` (rich client, framable only by its
+        own origin), the registration of
         the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
