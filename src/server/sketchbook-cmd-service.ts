@@ -408,9 +408,10 @@ export class SketchbookCmdService {
 
         /*  with a token, instead accept any "Host" header on the MCP and API endpoints, but require
             the token as a bearer token or (on the API endpoints) the session cookie of a browser
-            (where the cookie is secure if the browser reached the service through HTTPS)  */
+            (where the cookie is secure if the browser reached the service through HTTPS, and where
+            only a given token is guessable and hence throttled on failures, unlike a generated one)  */
         const shares = new ServiceShares(serviceFile(opts.port, "shares"), sketchbook)
-        const auth   = token ? new ServiceAuth(token, opts.port, tls !== undefined, () => {
+        const auth   = token ? new ServiceAuth(token, token === opts.token, opts.port, tls !== undefined, () => {
             const tunnel = tunnelUrl()
             return tunnel !== null ? new URL(tunnel).host : null
         }, shares) : null

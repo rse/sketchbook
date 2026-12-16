@@ -339,10 +339,11 @@ one generates a token once into `~/.sketchbook/service-<port>.token` (readable o
 and reports this file with its URLs, for configuring remote MCP clients. Local clients of the
 user (CLI and bridge) instead authenticate with the local key of the service.
 
-Failed authentications by token or ticket are throttled globally (as all tunnel requests come
-from a loopback address): after a burst of 20, only 10 per minute are checked, the others are
-rejected with HTTP status `429`, which limits guessing a token, but meanwhile also rejects valid
-tokens (not session cookies and the local key).
+Failed authentications by a token given with `--token` are throttled globally (as all tunnel
+requests come from a loopback address): after a burst of 20, only 10 per minute are checked, the
+others are rejected with HTTP status `429`, which limits guessing the token, but meanwhile also
+rejects the valid token (not tickets, session cookies, and the local key). A generated token is
+never throttled, as it cannot be guessed, so its use cannot be locked out by bogus attempts.
 
 A service with a token also offers shares of single books, created (with mode, AI grant, and
 label), shown (QR-Codes, link copied), and revoked in the book information popup of the rich

@@ -18,9 +18,10 @@ const TICKET_TTL = 10 * 60 * 1000
 /*  the validity of a session in seconds  */
 const SESSION_TTL = 30 * 24 * 60 * 60
 
-/*  the bucket of failed authentication attempts (by token or ticket), refilled by one every
+/*  the bucket of failed authentication attempts on a guessable token, refilled by one every
     6 seconds, globally (as all tunnel requests come from a loopback address), so guessing
-    is limited to a burst of 20 and then 10 attempts per minute  */
+    is limited to a burst of 20 and then 10 attempts per minute, while valid tickets and an
+    unguessable token are never throttled (so bogus attempts cannot lock them out)  */
 const ATTEMPTS_MAX    = 20
 const ATTEMPTS_REFILL = 6 * 1000
 
@@ -44,12 +45,12 @@ export class ServiceAuth {
     private attempts = ATTEMPTS_MAX
     private refilled = Date.now()
 
-    /*  create the authentication for the token of the service on a port, where the session
-        cookie is named after the port (as cookies are shared across the ports of a host)
-        and marked as secure if the browser reached the service through HTTPS (directly with
-        TLS, or through the tunnel of the current tunnel host)  */
-    constructor (token: string, port: number, private tls: boolean, private tunnelHost: () => string | null,
-        private shares: ServiceShares | null = null) {
+    /*  create the authentication for the token of the service on a port (guessable if given,
+        unlike a generated one), where the session cookie is named after the port (as cookies are
+        shared across the ports of a host) and marked as secure if the browser reached the service
+        through HTTPS (directly with TLS, or through the tunnel of the current tunnel host)  */
+    constructor (token: string, private guessable: boolean, port: number, private tls: boolean,
+        private tunnelHost: () => string | null, private shares: ServiceShares | null = null) {
         this.tokenDigest  = digest(token)
         this.bearerDigest = digest(`Bearer ${token}`)
         this.sessionKey   = crypto.createHmac("sha256", token).update("sketchbook-session").digest()
@@ -75,8 +76,11 @@ export class ServiceAuth {
         return ticket
     }
 
-    /*  determine whether failed authentication attempts are left, after refilling the bucket  */
+    /*  determine whether failed authentication attempts are left, after refilling the bucket
+        (always for an unguessable token)  */
     private available (): boolean {
+        if (!this.guessable)
+            return true
         const now = Date.now()
         if (this.attempts >= ATTEMPTS_MAX)
             this.refilled = now
@@ -90,7 +94,7 @@ export class ServiceAuth {
 
     /*  consume a failed authentication attempt, warning once the bucket is empty  */
     private failed (): void {
-        if (--this.attempts === 0)
+        if (this.guessable && --this.attempts === 0)
             log.write("warning", "service: auth: too many failed authentications, throttling")
     }
 
@@ -145,7 +149,7 @@ export class ServiceAuth {
 
     /*  check whether a request is authenticated (by the session cookie of the owner or the share
         cookie of a share, both on "/api" only and not guessable, or else by a bearer
-        token, which is throttled on failures), determining the share of a share session  */
+        token, which is throttled on failures if guessable), determining the share of a share session  */
     check (request: Hapi.Request): AuthVerdict {
         if (request.path.startsWith("/api/")) {
             if (this.session(request))
@@ -164,11 +168,11 @@ export class ServiceAuth {
         return "invalid"
     }
 
-    /*  register the endpoints "/api/login" (redeeming a ticket or the token for a session cookie,
-        or renewing a still valid one, so a session in use never expires, or redeeming the ticket
-        of a share for a share cookie, valid while the share, unless the owner already
-        has a session, which takes precedence) and "/api/ticket" (minting a ticket for the
-        QR-Codes)  */
+    /*  register the endpoints "/api/login" (redeeming a ticket or the token, throttled on failures
+        only if no valid ticket, for a session cookie, or renewing a still valid one, so a session in
+        use never expires, or redeeming the ticket of a share for a share cookie, valid while the
+        share, unless the owner already has a session, which takes precedence) and "/api/ticket"
+        (minting a ticket for the QR-Codes)  */
     register (server: Hapi.Server): void {
         server.route({
             method:  "POST",
@@ -179,9 +183,6 @@ export class ServiceAuth {
                 const ticket  = typeof body.ticket === "string" ? body.ticket : ""
                 const expires = this.tickets.get(ticket)
                 if (!this.session(request)) {
-                    if (ticket !== "" && !this.available())
-                        return h.response({ error: "too many failed authentications" }).code(429)
-                            .header("Retry-After", String(ATTEMPTS_REFILL / 1000))
                     const share = ticket.startsWith("S-") && this.shares !== null ? this.shares.lookup(ticket) : null
                     if (share !== null) {
                         log.write("info", `service: share ${share.id} ("${share.label}"): redeemed (${share.mode})`)
@@ -189,8 +190,11 @@ export class ServiceAuth {
                         return h.response().code(204).header("Set-Cookie", this.cookieOf(request,
                             `${this.cookie}-share`, "share:", `${until}.${share.id}`, until - Math.floor(Date.now() / 1000)))
                     }
-                    if (!((expires !== undefined && expires > Date.now())
-                        || crypto.timingSafeEqual(digest(ticket), this.tokenDigest))) {
+                    const valid = expires !== undefined && expires > Date.now()
+                    if (!valid && ticket !== "" && !this.available())
+                        return h.response({ error: "too many failed authentications" }).code(429)
+                            .header("Retry-After", String(ATTEMPTS_REFILL / 1000))
+                    if (!(valid || crypto.timingSafeEqual(digest(ticket), this.tokenDigest))) {
                         if (ticket !== "")
                             this.failed()
                         return h.response({ error: "invalid or expired ticket" }).code(401)

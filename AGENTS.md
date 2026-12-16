@@ -189,10 +189,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an
         HMAC of the token, valid for 30 days, and hence surviving restarts), the tickets of the rich
         client URLs (reusable for 10 minutes), the global throttling of failed authentications by
-        token or ticket (HTTP `429`), the share cookie of a share (signed apart from the
-        session cookie, valid while the share), and the endpoints `POST /api/login` (redeeming a
-        ticket for the cookie, or a share ticket `S-<id>` for the share cookie, or renewing a
-        still valid cookie on every load of the rich client) and `POST /api/ticket`
+        a given (guessable) token, never of valid tickets or a generated token (HTTP `429`), the
+        share cookie of a share (signed apart from the session cookie, valid while the share), and
+        the endpoints `POST /api/login` (redeeming a ticket for the cookie, or a share ticket
+        `S-<id>` for the share cookie, or renewing a still valid cookie on every load of the rich
+        client) and `POST /api/ticket`
 
     -   `src/server/sketchbook-service-share.ts`: the shares `ServiceShares` of books (mode
         `read-only` or `read-write`, grant `ai`, label, kept in

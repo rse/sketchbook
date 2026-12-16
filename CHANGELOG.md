@@ -29,6 +29,10 @@ ChangeLog
     Rejects a book whose `books` directory, book directory, or files are symbolic links, as those
     of an untrusted project shelf could redirect reads, writes, and deletes outside the shelf.
 
+-   BUGFIX [code]: No Lockout of Valid Tickets and Generated Token by Throttling
+    Throttles failed authentications of the service only for a token given by `--token`, so bogus
+    attempts can no longer lock out valid tickets, share tickets, and a generated token.
+
 -   BUGFIX [code]: Throttled Token Guessing on Tunnel Server
     Throttles failed token authentications on the registration and status of the `tunnel` server
     (HTTP `429`), instead of allowing an unlimited online brute-force of its token.
