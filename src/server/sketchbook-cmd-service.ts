@@ -401,6 +401,15 @@ export class SketchbookCmdService {
         const isLocal = (request: Hapi.Request): boolean =>
             allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
 
+        /*  accept only requests without "Origin" header (non-browser clients) or from a page of the
+            service itself, as foreign browser pages otherwise pass the "Host" check, especially on
+            the WebSocket "/api/events", which is not subject to CORS  */
+        const isSameOrigin = (request: Hapi.Request): boolean => {
+            const origin = request.headers.origin as string | undefined
+            return origin === undefined
+                || URL.parse(origin)?.host === ((request.headers.host as string | undefined) ?? "").toLowerCase()
+        }
+
         /*  require a token while the service is exposed (through the tunnel, or on an address other
             than a loopback one), generating a persistent one if none is given  */
         const loopback = /^127\./.test(opts.addr) || opts.addr === "::1" || opts.addr === "localhost"
@@ -457,6 +466,8 @@ export class SketchbookCmdService {
                     .header("WWW-Authenticate", "Bearer").takeover()
             else if (guarded && auth === null && !isLocal(request))
                 return h.response({ error: "invalid Host header" }).code(421).takeover()
+            else if (guarded && auth === null && !isSameOrigin(request))
+                return h.response({ error: "invalid Origin header" }).code(403).takeover()
             else if (typeof verdict === "object")
                 Object.assign(request.plugins, { sketchbook: { share: verdict } })
             return h.continue

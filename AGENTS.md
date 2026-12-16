@@ -148,8 +148,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cmd-service.ts`: the Hapi-based HTTP backing service
         (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access guard of
-        `/mcp` and `/api` (local `Host` only, or token, session cookie, or local key, where an
-        exposed service without `--token` generates one into `service-<port>.token`), the endpoints
+        `/mcp` and `/api` (local `Host` and no foreign `Origin` only, or token, session cookie, or
+        local key, where an exposed service without `--token` generates one into
+        `service-<port>.token`), the endpoints
         `GET /probe` (the identity probe, without token) and `/` (rich client), the registration of
         the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
