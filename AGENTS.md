@@ -137,10 +137,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cmd-mcp.ts`: the stdio-to-HTTP MCP bridge of the `mcp` command
         (`SketchbookCmdMcp.serve()`), which starts the service detached on demand, and for a remote
         service lets `sketchbook_open` return the `index.json` of a local mirror of the book, and
-        which writes the export of `sketchbook_export` into its local `output` file (confined to
-        the working directory, never following a symbolic link, by default in the format of its
-        extension) and passes the content of the local `input` file of
-        `sketchbook_import` on as its `data`
+        which writes the export of `sketchbook_export` into its local `output` file (by default in
+        the format of its extension) and passes the content of the local `input` file of
+        `sketchbook_import` on as its `data` (both files confined to the working directory, never
+        following a symbolic link)
 
     -   `src/server/sketchbook-util-mirror.ts`: the local mirror `SketchbookMirror` of the books of
         a remote service (`index.json` and page PNGs, copied verbatim through `/api`, kept current

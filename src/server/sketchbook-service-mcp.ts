@@ -202,7 +202,7 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
                 "or a short form \"<book>#<page>[@]\", \"<shelf>/<book>#<page>[@]\", or \"#<page>[@]\", " +
                 "where the page is required and its content is replaced"),
             input: z.string().optional().describe("path of the local SVG or PNG file to import " +
-                "(\"*.svg\" or \"*.png\"), relative to the working directory of the agent tool"),
+                "(\"*.svg\" or \"*.png\"), inside the working directory of the agent tool"),
             data: z.string().optional().describe("image to import, instead of \"input\": " +
                 "SVG as text, or PNG as Base64"),
             format: z.enum([ "svg", "png" ]).optional().describe("format of \"data\"")

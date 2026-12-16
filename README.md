@@ -580,8 +580,9 @@ Tools:
 -   `sketchbook_import(uri, input? | data?, format?)`:
     Irreversibly replace the content of a page by an SVG or PNG image (or, for `#<page>@`, by the
     preview of it as the attachment of the page), like `sketchbook import`,
-    read from the local file `input` (by the stdio bridge `sketchbook mcp`), or else given as
-    `data` (SVG as text, PNG as Base64) plus `format`.
+    read from the local file `input` (a `*.svg` or `*.png` file inside the working directory,
+    read by the stdio bridge `sketchbook mcp`), or else given as `data` (SVG as text, PNG as
+    Base64) plus `format`.
 
 -   `sketchbook_remove(uri)`:
     Irreversibly remove a page (except the only one of a book), or, without a page, the entire

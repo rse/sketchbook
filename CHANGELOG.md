@@ -41,6 +41,10 @@ ChangeLog
     Throttles failed token authentications on the registration and status of the `tunnel` server
     (HTTP `429`), instead of allowing an unlimited online brute-force of its token.
 
+-   BUGFIX [code]: Import of MCP Bridge Confined to Working Directory
+    Reads the `input` file of `sketchbook_import` only inside the working directory, never through
+    a symbolic link, instead of passing any SVG or PNG file of the user on to the service.
+
 -   BUGFIX [code]: Export of MCP Bridge Confined to Working Directory
     Writes the `output` file of `sketchbook_export` only as a PNG, SVG, or PDF file inside the
     working directory, never through a symbolic link, instead of overwriting any file of the user.

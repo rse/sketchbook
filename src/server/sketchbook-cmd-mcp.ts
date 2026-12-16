@@ -83,6 +83,17 @@ const writeExportResult = async (output: string, msg: JSONRPCResultResponse): Pr
     }
 }
 
+/*  confine a local file to the working directory (also behind symbolic links of its directory),
+    as the agent must neither read nor overwrite arbitrary files of the user  */
+const confined = async (file: string): Promise<string> => {
+    const abs = path.resolve(file)
+    const dir = await fs.promises.realpath(path.dirname(abs))
+    const rel = path.relative(await fs.promises.realpath(process.cwd()), dir)
+    if (rel.startsWith("..") || path.isAbsolute(rel))
+        throw new Error(`invalid file "${file}": expected a file inside the working directory`)
+    return path.join(dir, path.basename(abs))
+}
+
 /*  the mcp command of SketchBook  */
 export class SketchbookCmdMcp {
     /*  register the CLI command "mcp", bridging the MCP tools of the
@@ -202,7 +213,7 @@ export class SketchbookCmdMcp {
         /*  prepare a tool call: track a call of "sketchbook_open" for mirroring, take the local
             output file (inside the working directory) off a call of "sketchbook_export" (by
             default exporting in the format of its extension), and pass on the content of the
-            local input file of a call of "sketchbook_import" instead  */
+            local input file (inside the working directory) of a call of "sketchbook_import"  */
         const prepare = async (msg: JSONRPCRequest): Promise<JSONRPCRequest> => {
             const name = msg.params?.name
             const args = msg.params?.arguments as Record<string, unknown> | undefined
@@ -213,15 +224,7 @@ export class SketchbookCmdMcp {
                 const m = output.match(/\.(png|svg|pdf)$/i)
                 if (m === null)
                     throw new Error(`unsupported file "${output}": expected "*.png", "*.svg", or "*.pdf"`)
-
-                /*  confine the file to the working directory (also behind symbolic links of its
-                    directory), as the agent must not overwrite arbitrary files of the user  */
-                const file = path.resolve(output)
-                const dir  = await fs.promises.realpath(path.dirname(file))
-                const rel  = path.relative(await fs.promises.realpath(process.cwd()), dir)
-                if (rel.startsWith("..") || path.isAbsolute(rel))
-                    throw new Error(`invalid file "${output}": expected a file inside the working directory`)
-                outputs.set(msg.id, path.join(dir, path.basename(file)))
+                outputs.set(msg.id, await confined(output))
                 const format = rest.format ?? m[1].toLowerCase()
                 return { ...msg, params: { ...msg.params, arguments: { ...rest, format } } }
             }
@@ -231,7 +234,8 @@ export class SketchbookCmdMcp {
                 if (m === null)
                     throw new Error(`unsupported file "${input}": expected "*.svg" or "*.png"`)
                 const format = m[1].toLowerCase()
-                const data   = await fs.promises.readFile(path.resolve(input))
+                const flag   = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
+                const data   = await fs.promises.readFile(await confined(input), { flag })
                 const text   = format === "svg" ? data.toString("utf8") : data.toString("base64")
                 return { ...msg, params: { ...msg.params, arguments: { ...rest, format, data: text } } }
             }
