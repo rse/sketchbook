@@ -352,7 +352,7 @@ client, through the `share` command, or at `/api/shares`, and kept in
 cookie, valid while the share (an owner session takes precedence). A share session reads its book
 and subscribes to its change events, and in the mode `read-write` also changes its pages (saving,
 adding, removing, moving, renaming, cloning within the book, importing, attachments), plus with
-the grant `ai` their AI generation. Everything else (removing or renaming the book, other books,
+the grant `ai` their AI generation (one at a time). Everything else (removing or renaming the book, other books,
 catalog, tickets, shares, `/mcp`) is rejected with HTTP status `403` (or `401`). Its rich client
 never reaches the dashboard, and a read-only one stays in view mode without editing actions. The
 redemption and the changes of a share session are logged under its label. A renamed book keeps
@@ -543,7 +543,8 @@ local clients carrying the local key of the service in the header `Sketchbook-Ke
     a model (else the default of the agent) and an effort (`low`, the default, `medium`, `high`, or `auto` for the
     default of the agent), stored as the attachment of the
     page itself or (with `append`) of a new page appended to the book, reporting this page as
-    `{ page, alias? }`, where a disconnect of the client cancels the generation.
+    `{ page, alias? }`, where a disconnect of the client cancels the generation (for a share
+    session at most one at a time, else `429`).
 -   `GET /api/info`: determine `{ version, projectDir, directUrl, tunnelUrl, agent }`.
 -   `POST /api/ticket`: mint a ticket for the rich client URLs as `{ ticket }` (`null` without
     a token).
@@ -556,8 +557,8 @@ local clients carrying the local key of the service in the header `Sketchbook-Ke
     a heartbeat message `{}` every 20 seconds (so a client can detect a dead connection).
 
 Errors are reported as `400` (invalid name), `404` (missing, or unknown project shelf),
-`409` (shelf `project` unavailable, alias already used, book already existing, or last page), and
-`502` (failed AI generation).
+`409` (shelf `project` unavailable, alias already used, book already existing, or last page),
+`429` (AI generation of a share session already running), and `502` (failed AI generation).
 
 ### MCP
 

@@ -29,7 +29,8 @@ import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
 import { registerRest }                  from "./sketchbook-service-rest.js"
 import { ServiceAuth }                   from "./sketchbook-service-auth.js"
-import { ServiceShares, shareOf }        from "./sketchbook-service-share.js"
+import { ServiceShares, shareOf,
+    shareTag }                           from "./sketchbook-service-share.js"
 import { sessionResolver, sessionId }    from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
@@ -482,7 +483,7 @@ export class SketchbookCmdService {
             if (!ServiceShares.permits(request, share))
                 return h.response({ error: `not permitted for a ${share.mode} share` }).code(403).takeover()
             if (request.method !== "get" && request.route.path !== "/api/events")
-                log.write(request.method === "put" ? "debug" : "info", `service: share ${share.id} ` +
+                log.write(request.method === "put" ? "debug" : "info", `service: share ${shareTag(share.id)} ` +
                     `("${share.label}"): ${request.method.toUpperCase()} ${request.path}`)
             return h.continue
         })
@@ -729,10 +730,11 @@ export class SketchbookCmdService {
         if (state === "unresponsive")
             throw new Error(`service on ${opts.addr}:${opts.port} not responding`)
 
-        /*  spawn the service detached, logging into its log file  */
+        /*  spawn the service detached, logging into its log file (readable only by the user)  */
         const logFile = serviceFile(opts.port, "log")
-        fs.mkdirSync(path.dirname(logFile), { recursive: true })
-        const fd    = fs.openSync(logFile, "a")
+        fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 })
+        const fd    = fs.openSync(logFile, "a", 0o600)
+        fs.fchmodSync(fd, 0o600)
         const entry = fileURLToPath(new URL("./sketchbook-cli.js", import.meta.url))
         const args  = [ entry, "service", "start",
             "--addr", opts.addr, "--port", String(opts.port), "--timeout", String(opts.timeout ?? IDLE_TIMEOUT) ]

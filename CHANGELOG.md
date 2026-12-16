@@ -13,6 +13,18 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No Share Tickets in Readable Service Log
+    Creates the service log readable only by the user and logs share ids only truncated, as other
+    local users otherwise could take over the shares through their tickets in the log.
+
+-   BUGFIX [code]: No Scripts of Attachment SVGs in Service Origin
+    Shows the attachment preview of a page through a `data:` instead of a `blob:` URL, as an SVG
+    opened from it as a document otherwise ran its scripts with the session of the owner.
+
+-   BUGFIX [code]: No Unbounded Agent Runs by AI Generations of Shares
+    Allows a share session only one running AI generation at a time (else HTTP `429`), as a leaked
+    share link otherwise spawned any number of agent processes in parallel.
+
 -   BUGFIX [code]: No Service Freeze by Crafted PNG Images in PDF Export
     Skips PNG images above 256 MiB decoded or inflating beyond their size in the PDF export, as
     stored PNG renderings or SVG-embedded PNGs otherwise blocked or crashed the service.

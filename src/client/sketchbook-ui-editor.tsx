@@ -367,11 +367,22 @@ const AttachmentPopup = (props: {
     onRemove:   () => void
 }): ReactElement => {
     const picker = useRef<HTMLInputElement | null>(null)
-    const url    = useMemo(() => props.attachment !== null ? URL.createObjectURL(props.attachment) : null, [ props.attachment ])
-    useEffect(() => () => {
-        if (url !== null)
-            URL.revokeObjectURL(url)
-    }, [ url ])
+
+    /*  show the preview through a data URL, as a blob URL would let an SVG opened as a document
+        (e.g. "Open image in new tab") run its scripts in the origin of the service  */
+    const [ url, setUrl ] = useState<string | null>(null)
+    useEffect(() => {
+        setUrl(null)
+        if (props.attachment === null)
+            return
+        const reader = new FileReader()
+        reader.onload = () => { setUrl(reader.result as string) }
+        reader.readAsDataURL(props.attachment)
+        return () => {
+            reader.onload = null
+            reader.abort()
+        }
+    }, [ props.attachment ])
     return (
         <div className="bubble attachment">
             <div className="preview">

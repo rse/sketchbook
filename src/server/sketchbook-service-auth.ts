@@ -10,6 +10,7 @@ import type Hapi                         from "@hapi/hapi"
 
 import type { Share }                    from "../common/sketchbook-common.js"
 import type { ServiceShares }            from "./sketchbook-service-share.js"
+import { shareTag }                      from "./sketchbook-service-share.js"
 import { log }                           from "./sketchbook-util-log.js"
 
 /*  the validity of a ticket in milliseconds  */
@@ -185,7 +186,7 @@ export class ServiceAuth {
                 if (!this.session(request)) {
                     const share = ticket.startsWith("S-") && this.shares !== null ? this.shares.lookup(ticket) : null
                     if (share !== null) {
-                        log.write("info", `service: share ${share.id} ("${share.label}"): redeemed (${share.mode})`)
+                        log.write("info", `service: share ${shareTag(share.id)} ("${share.label}"): redeemed (${share.mode})`)
                         const until = Math.floor(Math.min(share.expires, Date.now() + SESSION_TTL * 1000) / 1000)
                         return h.response().code(204).header("Set-Cookie", this.cookieOf(request,
                             `${this.cookie}-share`, "share:", `${until}.${share.id}`, until - Math.floor(Date.now() / 1000)))

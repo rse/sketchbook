@@ -141,7 +141,9 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         of an own style image), stored as the attachment of the page itself or of a new page
         appended to the book, reporting the target page or the failure as JSON, streamed after a
         space every 10 seconds, so no idle timeout (like the 30 seconds of a tunnel) cuts the
-        long-running request (where a disconnect of the client cancels the generation)  */
+        long-running request (where a disconnect of the client cancels the generation), and with
+        at most one running generation per share, as each one spawns an agent process  */
+    const generating = new Set<string>()
     server.route({
         method:  "POST",
         path:    "/api/generate",
@@ -166,7 +168,13 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 if (!request.raw.res.writableFinished)
                     abort.abort()
             })
-            const ref = await refOf(request, String(body.page), false, body)
+            const ref   = await refOf(request, String(body.page), false, body)
+            const share = shareOf(request)
+            if (share !== null) {
+                if (generating.has(share.id))
+                    return h.response({ error: "another AI generation of this share is still running" }).code(429)
+                generating.add(share.id)
+            }
 
             /*  stream the response, flushing a compressor (if any) after each chunk  */
             let compressor: { flush: () => void } | null = null
@@ -187,6 +195,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
                 log.write("warning", `service: generate: ${errorMessage(err)}`)
                 return { error: errorMessage(err) }
             }).then((result) => {
+                if (share !== null)
+                    generating.delete(share.id)
                 clearInterval(timer)
                 emit(JSON.stringify(result))
                 stream.push(null)

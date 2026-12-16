@@ -171,7 +171,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `{GET,POST,DELETE} /api/{shelf}/{book}/{page}@`, the book information via
         `GET /api/{shelf}/{book}/info` (with its resolved shelf id), the AI generation via
         `POST /api/generate` (its JSON result streamed after heartbeat spaces against idle
-        timeouts, and cancelled by a client disconnect), and the cloning of a page or book
+        timeouts, cancelled by a client disconnect, and for a share at most one at a time, else
+        HTTP `429`), and the cloning of a page or book
         via `POST /api/clone`) and the WebSocket `/api/events` (change events of a book
         or of all books, plus heartbeat messages), registered by `registerRest()`
 
@@ -203,9 +204,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         of their books), the allow-list `ServiceShares.permits()` of a share session (reading its
         own book and subscribing to its change events, plus for `read-write` changing its pages,
         cloning a page within it, and with `ai` generating, else HTTP `403`, applied on
-        `onPreHandler`, which logs the changes under the label), `shareOf()` of a request, and
-        the owner endpoints `{GET,POST} /api/shares` and `DELETE /api/shares/{id}` (with a token
-        only)
+        `onPreHandler`, which logs the changes under the label), `shareOf()` of a request, the
+        truncated share id `shareTag()` of the log (never the redeemable full id), and the owner
+        endpoints `{GET,POST} /api/shares` and `DELETE /api/shares/{id}` (with a token only)
 
     -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via `acme-client`)
         certificate issuing for the service (`acme()`), with HTTP-01 challenge on port 80 and

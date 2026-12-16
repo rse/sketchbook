@@ -36,6 +36,10 @@ const WRITABLE = new Set([ "POST /api/{shelf}/{book}", "PUT /api/{shelf}/{book}/
 export const shareOf = (request: Hapi.Request): Share | null =>
     (request.plugins as { sketchbook?: { share?: Share } }).sketchbook?.share ?? null
 
+/*  the redacted form of a share id for the log, as the full id is a redeemable ticket  */
+export const shareTag = (id: string): string =>
+    `${id.slice(0, 6)}…`
+
 /*  the shares of books, kept in a file (readable only by the user), following the renaming and
     dropped on the removal of their books  */
 export class ServiceShares {
@@ -93,7 +97,7 @@ export class ServiceShares {
             created, expires: created + opts.ttl * 1000 }
         this.shares.set(id, share)
         this.save()
-        log.write("info", `service: shares: created ${id} (${opts.mode}${opts.grants.map((grant) => `+${grant}`).join("")}, ` +
+        log.write("info", `service: shares: created ${shareTag(id)} (${opts.mode}${opts.grants.map((grant) => `+${grant}`).join("")}, ` +
             `"${opts.label}") of book "${book}" on shelf "${shelf}"`)
         return share
     }
@@ -123,7 +127,7 @@ export class ServiceShares {
         if (!this.shares.delete(id))
             return false
         this.save()
-        log.write("info", `service: shares: revoked ${id}`)
+        log.write("info", `service: shares: revoked ${shareTag(id)}`)
         return true
     }
 
