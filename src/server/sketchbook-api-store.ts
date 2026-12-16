@@ -220,14 +220,21 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         }
     }
 
-    /*  scan the pages of a book, ordered by position (null if the book is missing)  */
+    /*  scan the pages of a book, ordered by position (null if the book is missing), where neither
+        its "books" directory, nor its directory, nor any of its files may be a symbolic link, as
+        it could lead outside the shelf, unseen by the path containment check of bookDir()  */
     private async scan (dir: string): Promise<Page[] | null> {
-        const files = await ifExists(fs.promises.readdir(dir))
+        for (const d of [ path.dirname(dir), dir ])
+            if ((await ifExists(fs.promises.lstat(d)))?.isSymbolicLink() === true)
+                throw new SketchBookError("invalid", `book "${path.basename(dir)}" is behind a symbolic link`)
+        const files = await ifExists(fs.promises.readdir(dir, { withFileTypes: true }))
         if (files === null)
             return null
         const pages: Page[] = []
-        for (const file of files) {
-            const m = file.match(PAGE_FILE)
+        for (const entry of files) {
+            if (entry.isSymbolicLink())
+                throw new SketchBookError("invalid", `file "${entry.name}" of book "${path.basename(dir)}" is a symbolic link`)
+            const m = entry.name.match(PAGE_FILE)
             if (m !== null)
                 pages.push(m[2] !== undefined ? { page: Number(m[1]), alias: m[2] } : { page: Number(m[1]) })
         }

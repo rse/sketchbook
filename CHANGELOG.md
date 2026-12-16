@@ -21,6 +21,10 @@ ChangeLog
     Embeds only data URL images of a page SVG into its PDF export, instead of reading any local
     file referenced by an image of the untrusted SVG, like a PNG of the host or `/dev/zero`.
 
+-   BUGFIX [code]: No Symbolic Links in Books
+    Rejects a book whose `books` directory, book directory, or files are symbolic links, as those
+    of an untrusted project shelf could redirect reads, writes, and deletes outside the shelf.
+
 0.9.8 (2026-12-16)
 ------------------
 
