@@ -38,6 +38,13 @@ interface PdfPage {
     draw:   (doc: PDFKit.PDFDocument) => void
 }
 
+/*  the image reference of an SVG image passed to PDFKit: only a data URL, as PDFKit reads any
+    other one as a local file (where an empty data URL fails as an unknown image format)  */
+const imageLink = (href: string): string => {
+    const link = href.replace(/\s+/g, "")
+    return /^data:.+?;base64,/.test(link) ? link : "data:image/none;base64,"
+}
+
 /*  the names of a list of font families  */
 const familyNames = (list: string): string[] =>
     list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, ""))
@@ -122,6 +129,7 @@ const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
                     names.map((name) => families.get(name)?.[0].face).find((face) => face !== undefined) ??
                     "Helvetica"
             },
+            imageCallback:   imageLink,
             warningCallback: (warning) => { log.write("debug", `pdf: ${warning}`) }
         })
     } }
