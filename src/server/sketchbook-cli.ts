@@ -14,6 +14,7 @@ import { SketchbookCmdImport }         from "./sketchbook-cmd-import.js"
 import { SketchbookCmdRemove }         from "./sketchbook-cmd-remove.js"
 import { SketchbookCmdAwait }          from "./sketchbook-cmd-await.js"
 import { SketchbookCmdShare }          from "./sketchbook-cmd-share.js"
+import { SketchbookCmdAccess }         from "./sketchbook-cmd-access.js"
 import { SketchbookCmdService }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdSetup }          from "./sketchbook-cmd-setup.js"
 import { SketchbookCmdTunnel }         from "./sketchbook-cmd-tunnel.js"
@@ -62,6 +63,8 @@ try {
         .description("remove a page, or an entire book with all its pages"))
     SketchbookCmdShare.register(program.command("share")
         .description("share a book (read-only or read-write), list its shares, or revoke a share"))
+    SketchbookCmdAccess.register(program.command("access")
+        .description("report the access URLs of the service (dashboard, MCP, and of a book its editor and shares)"))
     SketchbookCmdAwait.register(program.command("await")
         .description("await a change of a page or book, followed by a delay without further changes"))
     SketchbookCmdMcp.register(program.command("mcp")

@@ -29,8 +29,10 @@ where `mcp` and the CLI commands warn about their options `--tunnel` and `--toke
 an already running service. The CLI command `open`
 opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
 replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, `share`
-creates (read-only or read-write, optionally with AI generation, under a label), lists, or
-revokes the shares of a book (links with a ticket `S-<id>`), and
+creates (read-only or read-write, optionally with AI generation, under a label) or revokes the
+shares of a book (links with a ticket `S-<id>`), `access` reports the access URLs of the running
+local or remote service (dashboard, MCP, and of a book its editor URLs and its shares with their
+links, per scope local, direct, and tunnel, plus QR-Codes), and
 `await` waits for a change of a page or a book, followed by a delay without further changes.
 
 The *AI mode* of the rich client lets the agent tool of `sketchbook service start --agent <tool>`
@@ -43,7 +45,8 @@ The MCP tools are served over HTTP by the backing service `sketchbook service st
 detaches, unless `--foreground`/`-f`, also serves the web, i.e., the rich client, and is controlled
 by `sketchbook service {stop,restart,status}` through its PID file
 `~/.sketchbook/service-<port>.pid`, where `service {start,restart,stop}` print only errors with
-`--quiet`/`-q`), and `sketchbook mcp` bridges them to stdio, starting the
+`--quiet`/`-q`, and `service {start,restart}` only their status line, unless `--verbose`/`-v`
+adds the access information of `access`), and `sketchbook mcp` bridges them to stdio, starting the
 service detached on the fly and passing through `--addr`/`-a` and `--port`/`-p` (or
 `SKETCHBOOK_ADDR` and `SKETCHBOOK_PORT`, in all commands).
 
@@ -88,7 +91,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
         browser), `export` (exporting a page or book), `import` (importing an image into a page),
-        `remove` (removing a page or book), `share` (sharing a book), `await` (awaiting
+        `remove` (removing a page or book), `share` (sharing a book), `access` (reporting the
+        access URLs of the service), `await` (awaiting
         a change of a page or book), `version`, `mcp`,
         `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each command module
@@ -112,10 +116,18 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         (started on demand) or remote service
 
     -   `src/server/sketchbook-cmd-share.ts`: the creation (with its links below the direct and
-        tunnel URLs, and with mode, grants, and label), listing, and revocation of the shares of a
-        book for the `share`
-        command (`SketchbookCmdShare.share()`), through `/api/shares` of a local (started on
-        demand) or remote service
+        tunnel URLs, and with mode, grants, and label) and revocation of the shares of a book for
+        the `share` command (`SketchbookCmdShare.share()`), through `/api/shares` of a local
+        (started on demand) or remote service, plus the description `describeShare()` and the links
+        `shareLinks()` of a share
+
+    -   `src/server/sketchbook-cmd-access.ts`: the report of the access information of a running
+        local (never started on demand) or remote service for the `access` command and for
+        `service {start,restart} --verbose` and `service status` (`SketchbookCmdAccess.access()`):
+        its dashboard URLs and MCP endpoints, and of a book its canonical URI, its editor URLs, and
+        its shares with their links (on the shelf id resolved through
+        `GET /api/{shelf}/{book}/info`), followed by the QR-Codes of the direct and tunnel
+        dashboard (or editor) URLs, if the terminal supports them
 
     -   `src/server/sketchbook-cmd-await.ts`: the awaiting of a change of a page or book (relative
         to a known state hash, or the one at its start), followed by a delay without further
@@ -143,10 +155,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         file, probing into a `ServiceState` of `running`, `foreign`, `unresponsive`, or `absent`) of
         the `service` sub-commands, the local key of the service (`serviceKey()`, sent by
         `localHeaders()`), the warning about options unhonored by a running service
-        (`SketchbookCmdService.unhonored()`), the report of the MCP endpoints and dashboard URLs of a running service
-        (`SketchbookCmdService.endpoints()`, via `/api/info`, after awaiting its tunnel through
-        `SketchbookCmdService.tunneled()`, on `service {start,restart}` followed by the QR-Codes of
-        the direct and tunnel dashboard URLs, if the terminal supports them), the shared address and
+        (`SketchbookCmdService.unhonored()`), the report of the access information of a running
+        service (`SketchbookCmdService.endpoints()`, through `SketchbookCmdAccess.access()`, after
+        awaiting its tunnel through `SketchbookCmdService.tunneled()` on
+        `service {start,restart} --verbose`), the shared address and
         port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`), and the agent
         tool of the AI generation (`--agent`, checked once on start via `agentAvailable()`)
 
@@ -154,7 +166,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         pages, thin wrapper over the API, including the raw SVG or PNG import into a page via
         `POST /api/{shelf}/{book}/{page}`, the attachment of a page via
         `{GET,POST,DELETE} /api/{shelf}/{book}/{page}@`, the book information via
-        `GET /api/{shelf}/{book}/info`, the AI generation via
+        `GET /api/{shelf}/{book}/info` (with its resolved shelf id), the AI generation via
         `POST /api/generate` (its JSON result streamed after heartbeat spaces against idle
         timeouts, and cancelled by a client disconnect), and the cloning of a page or book
         via `POST /api/clone`) and the WebSocket `/api/events` (change events of a book

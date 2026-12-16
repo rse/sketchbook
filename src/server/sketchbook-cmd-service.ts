@@ -19,14 +19,12 @@ import Hapi                              from "@hapi/hapi"
 import Inert                             from "@hapi/inert"
 import HAPIWebSocket                     from "hapi-plugin-websocket"
 import tmp                               from "tmp"
-import chalk                             from "chalk"
-import QRCode                            from "qrcode"
 import { Option }                        from "commander"
 import type { Command }                  from "commander"
 
-import { clientHash }                    from "../common/sketchbook-common.js"
 import type { Info }                     from "../common/sketchbook-common.js"
 import { SketchBook }                    from "./sketchbook-api.js"
+import { SketchbookCmdAccess }           from "./sketchbook-cmd-access.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
 import { registerRest }                  from "./sketchbook-service-rest.js"
@@ -116,53 +114,6 @@ const TUNNEL_PENDING = "sketchbook: service tunnel: not established yet (still t
 const TUNNEL_ABSENT  = "sketchbook: service tunnel: not established (if the running service was started " +
     "without option \"--tunnel\", apply it with \"sketchbook service restart\")\n"
 
-/*  determine whether the terminal of stdout can show QR-Codes: an interactive one with colors
-    (for dark modules on a light background in any theme) and the Unicode block characters
-    (not the Linux console, and no explicitly set locale other than UTF-8)  */
-const terminalQr = (): boolean =>
-    process.stdout.isTTY === true && chalk.level > 0 && (process.platform !== "win32" ?
-        process.env.TERM !== "linux"
-        && /^$|utf-?8/i.test(process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || "") :
-        process.env.WT_SESSION !== undefined
-        || process.env.TERM_PROGRAM === "vscode"
-        || process.env.TERMINAL_EMULATOR === "JetBrains-JediTerm"
-        || [ "xterm-256color", "alacritty" ].includes(process.env.TERM ?? ""))
-
-/*  render QR-Codes for the terminal, each with its label above, side by side if they fit
-    its width, else among each other, else not at all (also if one exceeds its height), where two
-    vertically adjacent modules share one character (the upper half block, colored as both)  */
-const terminalQrCodes = (codes: { label: string, url: string }[]): string => {
-    const quiet  = 2
-    const blocks = codes.map(({ label, url }) => {
-        const modules = QRCode.create(url, { errorCorrectionLevel: "L" }).modules
-        const width   = modules.size + 2 * quiet
-        const dark    = (row: number, col: number): boolean =>
-            row >= 0 && row < modules.size && col >= 0 && col < modules.size && modules.get(row, col) === 1
-        const lines   = [ chalk.bold(label.padStart(Math.floor((width + label.length) / 2)).padEnd(width)), " ".repeat(width) ]
-        for (let row = -quiet; row < modules.size + quiet; row += 2) {
-            let line = ""
-            for (let col = -quiet; col < modules.size + quiet; col++)
-                line += (dark(row, col) ? chalk.black : chalk.whiteBright)[dark(row + 1, col) ? "bgBlack" : "bgWhiteBright"]("▀")
-            lines.push(line)
-        }
-        return { width, lines }
-    })
-    const gap     = 4
-    const columns = process.stdout.columns
-    const height  = Math.max(...blocks.map((block) => block.lines.length))
-    if (blocks.length === 0 || !(height < process.stdout.rows))
-        return ""
-    else if (blocks.reduce((sum, block) => sum + block.width, gap * (blocks.length - 1)) <= columns) {
-        const lines = Array.from({ length: height }, (_, i) =>
-            blocks.map((block) => block.lines[i] ?? " ".repeat(block.width)).join(" ".repeat(gap)))
-        return "\n" + lines.join("\n") + "\n\n"
-    }
-    else if (Math.max(...blocks.map((block) => block.width)) <= columns)
-        return blocks.map((block) => "\n" + block.lines.join("\n") + "\n").join("") + "\n"
-    else
-        return ""
-}
-
 /*  the environment variable marking the detached "sketchbook service start" to serve itself  */
 const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
 
@@ -180,7 +131,7 @@ export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint
 }
 
 /*  the log file, the PID file, the key file, the token file, or the shares file of the service on a port  */
-const serviceFile = (port: number, kind: "log" | "pid" | "key" | "token" | "shares"): string =>
+export const serviceFile = (port: number, kind: "log" | "pid" | "key" | "token" | "shares"): string =>
     path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
 
 /*  the local key of the service on a port (null if not yet created), readable only by its user,
@@ -318,6 +269,12 @@ const quietly = (opts: { quiet: boolean }): boolean => {
     return opts.quiet
 }
 
+/*  add the CLI option of a command starting the service to print also its access information
+    (as of "sketchbook access", unless quiet)  */
+const verboseOptions = (command: Command): Command => command
+    .option("-v, --verbose", "print also the access information of the service (unless quiet)", false)
+    .option("--no-verbose", "print only the process information of the service")
+
 /*  the service command of SketchBook  */
 export class SketchbookCmdService {
     /*  register the CLI sub-commands "start", "stop", "restart", and "status" of command "service"  */
@@ -325,11 +282,11 @@ export class SketchbookCmdService {
         /*  the start command starts the backing service detached (or runs it in the foreground),
             serving HTTP endpoints for the web and the MCP tools over HTTP, where the
             detached service is this command again, marked through the environment  */
-        quietOptions(serviceOptions(command.command("start")
+        verboseOptions(quietOptions(serviceOptions(command.command("start")
             .description("start the SketchBook backing service over HTTP (or run it in the foreground)")
             .option("-f, --foreground", "run the service in the foreground, logging to the terminal", false)
-            .option("--no-foreground", "start the service detached, logging into its log file")))
-            .action(async (opts: ServiceOptions & { foreground: boolean, quiet: boolean }) => {
+            .option("--no-foreground", "start the service detached, logging into its log file"))))
+            .action(async (opts: ServiceOptions & { foreground: boolean, quiet: boolean, verbose: boolean }) => {
                 const quiet = quietly(opts)
                 if (opts.foreground || process.env[SERVE_ENV] === "1") {
                     Reflect.deleteProperty(process.env, SERVE_ENV)
@@ -340,14 +297,15 @@ export class SketchbookCmdService {
                     const started  = await SketchbookCmdService.start(opts)
 
                     /*  warn about an unhonored token of an already running service (but not about
-                        its tunnel, as reported below)  */
+                        its tunnel, if reported below)  */
                     if (!started)
-                        await SketchbookCmdService.unhonored({ ...opts, tunnel: false })
+                        await SketchbookCmdService.unhonored({ ...opts, tunnel: opts.tunnel && !opts.verbose })
                     if (quiet)
                         return
-                    const tunneled = !opts.tunnel || await SketchbookCmdService.tunneled(opts, started ? TUNNEL_WAIT : 0)
+                    const tunneled = !opts.verbose || !opts.tunnel
+                        || await SketchbookCmdService.tunneled(opts, started ? TUNNEL_WAIT : 0)
                     await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n` +
-                        await SketchbookCmdService.endpoints(opts, true) +
+                        (opts.verbose ? await SketchbookCmdService.endpoints(opts, true) : "") +
                         (tunneled ? "" : started ? TUNNEL_PENDING : TUNNEL_ABSENT))
                 }
             })
@@ -366,17 +324,17 @@ export class SketchbookCmdService {
 
         /*  the restart command stops a running backing service and starts it detached again,
             with the given options (as the options of the running service are not known)  */
-        quietOptions(serviceOptions(command.command("restart")
-            .description("restart the SketchBook backing service over HTTP (detached)")))
-            .action(async (opts: ServiceOptions & { quiet: boolean }) => {
+        verboseOptions(quietOptions(serviceOptions(command.command("restart")
+            .description("restart the SketchBook backing service over HTTP (detached)"))))
+            .action(async (opts: ServiceOptions & { quiet: boolean, verbose: boolean }) => {
                 const quiet = quietly(opts)
                 process.env[START_FLAGS] = ""
                 const stopped  = await SketchbookCmdService.restart(opts)
                 if (quiet)
                     return
-                const tunneled = !opts.tunnel || await SketchbookCmdService.tunneled(opts, TUNNEL_WAIT)
+                const tunneled = !opts.verbose || !opts.tunnel || await SketchbookCmdService.tunneled(opts, TUNNEL_WAIT)
                 await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n` +
-                    await SketchbookCmdService.endpoints(opts, true) +
+                    (opts.verbose ? await SketchbookCmdService.endpoints(opts, true) : "") +
                     (tunneled ? "" : TUNNEL_PENDING))
             })
 
@@ -716,46 +674,13 @@ export class SketchbookCmdService {
                 "(if it was started without them, apply them with \"sketchbook service restart\")")
     }
 
-    /*  report the dashboard URLs and the MCP endpoints of a running service (locally, directly
-        unless through a loopback address, and through its tunnel while established), but never
-        its token (only the file of a generated one), empty if not determinable (e.g. over TLS),
-        optionally followed by the QR-Codes of the dashboard URLs for other devices (direct and
-        tunnel), if the terminal can show them  */
+    /*  report the access information of the running local service (as of "sketchbook access",
+        without a book), warning instead about an undeterminable one (e.g. without token or over TLS)  */
     static async endpoints (opts: Pick<ServiceOptions, "addr" | "port" | "token">, qr = false): Promise<string> {
-        const headers  = controlHeaders(opts)
-        const response = await fetch(serviceUrl(opts, "/api/info"),
-            { headers, signal: AbortSignal.timeout(2000) }).catch(() => null)
-        if (response?.status === 401)
-            return "sketchbook: service requires a token (option \"--token\") for reporting its MCP endpoints\n"
-        const data = response?.ok ? await response.json().catch(() => null) as Partial<Info> | null : null
-        if (data === null)
+        return SketchbookCmdAccess.access(undefined, { ...opts, service: "local" }, qr).catch((err: unknown) => {
+            log.write("warning", `service on ${opts.addr}:${opts.port}: access information: ${errorMessage(err)}`)
             return ""
-
-        /*  take missing URLs (of an older running service) as absent  */
-        const info = { ...data, directUrl: data.directUrl ?? null, tunnelUrl: data.tunnelUrl ?? null }
-
-        /*  let the dashboard URLs carry a fresh ticket of a service with a token  */
-        const minted = await fetch(serviceUrl(opts, "/api/ticket"), { method: "POST", headers, signal: AbortSignal.timeout(2000) })
-            .then((res) => res.ok ? res.json() as Promise<{ ticket: string | null }> : null).catch(() => null)
-        const hash   = typeof minted?.ticket === "string" ? clientHash("", "", "", minted.ticket) : ""
-
-        /*  report the dashboard URL and the MCP endpoint per scope (local, direct, tunnel)  */
-        const line = (key: string, value: string, hint: string): string =>
-            `SketchBook: ${key} ▶ ${chalk.blue(value)}${chalk.dim(` (${hint})`)}\n`
-        const urls = (base: string, scope: string): string =>
-            line("URL", new URL("", base).href + hash, `dashboard, ${scope}`) +
-            line("URL", new URL("mcp", base).href, `MCP, ${scope}`)
-        const local  = serviceUrl(opts, "/").href
-        const direct = info.directUrl !== null ? new URL("", info.directUrl).href : local
-        const codes  = [ { label: "dashboard, direct:", base: info.directUrl }, { label: "dashboard, tunnel:", base: info.tunnelUrl } ]
-            .flatMap(({ label, base }) => base !== null ? [ { label, url: new URL("", base).href + hash } ] : [])
-        const tokenFile = serviceFile(opts.port, "token")
-        const generated = !opts.token && (info.directUrl !== null || info.tunnelUrl !== null) && fs.existsSync(tokenFile)
-        return urls(local, info.directUrl !== null && direct === local ? "direct" : "local") +
-            (direct !== local ? urls(direct, "direct") : "") +
-            (info.tunnelUrl !== null ? urls(info.tunnelUrl, "tunnel") : "") +
-            (generated ? line("Token", tokenFile, "MCP, generated, for remote clients") : "") +
-            (qr && terminalQr() ? terminalQrCodes(codes) : "")
+        })
     }
 
     /*  ensure the service runs, by spawning "sketchbook service start" detached (with the service

@@ -177,16 +177,30 @@ prints the canonical sketchbook URI.
 $ sketchbook share [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>] [-m|--mode read-only|read-write]
     [-g|--grant ai] [-L|--label <label>] [-t|--ttl <duration>]
-    [-l|--list] [-r|--revoke <id>] [<sketchbook-uri>]
+    [-r|--revoke <id>] [<sketchbook-uri>]
 ```
 
 The `share` command creates a share of the book of `<sketchbook-uri>` in the mode `<mode>`
 (default: `read-only`), with the grant of the AI generation for a `read-write` share only (default:
 none), naming the guest `<label>` (default: `anonymous`), valid for `<duration>` (`<n>[smhd]`,
 default: `7d`, at most `30d`), and prints its links (carrying the ticket `S-<id>`) below the direct
-and tunnel URLs of the service. With `--list`, it lists the shares of the book instead, and with
-`--revoke`, it revokes the share `<id>`. Sharing requires a service with a token (given or
+and tunnel URLs of the service. With `--revoke`, it revokes the share `<id>` instead. The `access`
+command lists the shares of a book. Sharing requires a service with a token (given or
 generated). It reaches the service like the `open` command.
+
+```bash
+$ sketchbook access [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] [<sketchbook-uri>]
+```
+
+The `access` command prints the access URLs of the running service: the URLs of the dashboard of
+the rich client (carrying a fresh ticket with a token) and of the MCP endpoint locally (or at the
+given `<url>`), directly (unless through a loopback address), and through the tunnel (while
+established), but never the token (only the file of a generated one of the local service). For the
+book of `<sketchbook-uri>`, it also prints its canonical URI, its editor URLs, and its shares with
+their links. On an interactive terminal with colors and Unicode support, it finally shows the
+QR-Codes of the direct and tunnel dashboard (or editor) URLs, side by side or among each other, as
+it fits. It reaches the service like the `open` command, but never starts the local service.
 
 ```bash
 $ sketchbook await [-d|--delay <seconds>] [--hash <sha1>] [-s|--service local|<url>]
@@ -235,7 +249,7 @@ current through `/api/events`, lets `sketchbook_open` return the mirrored
 `index.json`, and removes the mirror of a removed book, and all of it on exit.
 
 ```bash
-$ sketchbook service start [-f|--[no-]foreground] [-q|--[no-]quiet]
+$ sketchbook service start [-f|--[no-]foreground] [-q|--[no-]quiet] [-v|--[no-]verbose]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-H|--tunnel-header <header>] [--tunnel-token <token>]
@@ -248,25 +262,22 @@ $ sketchbook service start [-f|--[no-]foreground] [-q|--[no-]quiet]
 The `service start` command starts the backing service detached (logging into
 `~/.sketchbook/service-<port>.log`), succeeding also if it is already running,
 or, with `--foreground`, runs it in the foreground, logging to the terminal.
-With `--tunnel`, `service start` and `service restart` await the tunnel of a
-started service up to 10 seconds before reporting its URLs, and note a tunnel
-absent from an already running service (to be applied through `service restart`).
-On an interactive terminal with colors and Unicode support, `service start` and
-`service restart` also show the QR-Codes of the direct and tunnel dashboard URLs
-(carrying a ticket valid for 10 minutes), side by side or among each other, as it fits.
+Unless in the foreground, `service start` and `service restart` print only a status line of the
+service process, and with `--verbose` also its access URLs and QR-Codes like the `access` command
+(the tickets of the URLs valid for 10 minutes), where with `--tunnel` they await the tunnel of a
+started service up to 10 seconds before, and note a tunnel absent from an already running service
+(to be applied through `service restart`, else warned about without `--verbose`).
 The service listens for HTTP on
 `<addr>:<port>` (default: `127.0.0.1:41234`). It provides the endpoint
 `GET /probe` for identifying the service, the MCP tools over Streamable HTTP at
 `/mcp`, the rich client at `/`, and its CRUD API at `/api`. With `--timeout`,
 it stops itself after that many seconds of inactivity (default: `0`, i.e., never),
 where a connected rich client counts as activity. It records its process ID in
-`~/.sketchbook/service-<port>.pid`. Unless in the foreground, it finally prints the URLs of the
-dashboard of the rich client (carrying a fresh ticket with a token) and of the MCP endpoint locally,
-directly (unless through a loopback address), and through the tunnel (while established), but
-never the token (only the file of a generated one).
+`~/.sketchbook/service-<port>.pid`.
 
 With `--quiet`, `service start`, `service restart`, and `service stop` print only errors: neither
-their status line, URLs, QR-Codes, and tunnel notes, nor (in the foreground) the log messages
+their status line, URLs, QR-Codes (even with `--verbose`), and tunnel notes, nor (in the
+foreground) the log messages
 below errors, while a detached service still logs fully into its log file.
 
 With `--temp-dir`, `--user-dir`, and `--project-dir`, the service takes the directories of the
@@ -369,7 +380,7 @@ The `service stop` command stops the local service on `<addr>:<port>` by signali
 of its PID file, and succeeds also if no service is running.
 
 ```bash
-$ sketchbook service restart [-q|--[no-]quiet]
+$ sketchbook service restart [-q|--[no-]quiet] [-v|--[no-]verbose]
     [-a|--addr <addr>] [-p|--port <port>] [-t|--timeout <seconds>]
     [-T|--[no-]tunnel] [-S|--tunnel-server <server>] [-N|--tunnel-name <name>]
     [-H|--tunnel-header <header>] [--tunnel-token <token>]
@@ -381,7 +392,7 @@ $ sketchbook service restart [-q|--[no-]quiet]
 
 The `service restart` command stops a running service and starts it detached again, with the
 given options of `service start` (as the options of the running service are not known), and
-prints its MCP endpoints and dashboard URLs like `service start`.
+prints its status line (with `--verbose` also its access URLs) like `service start`.
 
 ```bash
 $ sketchbook service status [-a|--addr <addr>] [-p|--port <port>] [-k|--token <token>]
@@ -391,7 +402,7 @@ The `service status` command reports whether the service on `<addr>:<port>` is r
 responding, occupied by a foreign service, or not running, with exit code `0` if it is running,
 else `1`. A service not responding is awaited up to 10 seconds by `open` and `mcp`, instead of
 starting another. For a running service, it prints its MCP endpoints and dashboard URLs like
-`service start`, where a service requiring a token reports them only with `--token` (default:
+the `access` command (without QR-Codes), where a service requiring a token reports them only with `--token` (default:
 environment variable `SKETCHBOOK_TOKEN`) or for its user (through its local key).
 
 ```bash
@@ -595,11 +606,11 @@ the header `Authorization: Bearer <token>` (its agent then sees the pages throug
 `sketchbook_read`):
 
 ```bash
-$ sketchbook service start --tunnel --token <token>
+$ sketchbook service start --tunnel --token <token> --verbose
 ```
 
-It prints the public URL of `/mcp` as `URL ▶ <url> (MCP, tunnel)`, and `sketchbook service
-status` prints it again later, while the token, the API key of the connector, is the one given
+It prints the public URL of `/mcp` as `URL ▶ <url> (MCP, tunnel)`, and `sketchbook access`
+prints it again later, while the token, the API key of the connector, is the one given
 (e.g. as `SKETCHBOOK_TOKEN` in `~/.sketchbook/.env`). With `--tunnel-name <name>`, the public URL
 stays the same across restarts.
 

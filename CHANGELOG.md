@@ -5,6 +5,10 @@ ChangeLog
 0.9.9 (2026-12-16)
 ------------------
 
+-   FEATURE [code]: Access Command for Service URLs
+    Reports the dashboard, MCP, editor, and share URLs of a local or remote service by `access`
+    (replacing `share --list`), while `service {start,restart}` print them only with `--verbose`.
+
 -   FEATURE [code]: Read-Only and Read-Write Shares of Books
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
