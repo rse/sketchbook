@@ -49,6 +49,10 @@ ChangeLog
     Extracts the inlined fonts of a page SVG in linear time, instead of letting a crafted
     `@font-face` rule block the service for minutes by catastrophic regex backtracking (ReDoS).
 
+-   BUGFIX [code]: No Service Freeze by Crafted Themes in AI Generation
+    Rejects a theme of more than 8 color ramps or more than 64 colors per ramp, instead of letting a
+    theme like `x:#808080/999999999` block the service and exhaust its memory.
+
 0.9.8 (2026-12-16)
 ------------------
 

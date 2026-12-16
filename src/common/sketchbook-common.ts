@@ -190,13 +190,24 @@ export const THEMES: readonly { label: string, spec: string }[] = [
 /*  the default theme of the AI generation  */
 export const DEFAULT_THEME = THEMES[0].spec
 
-/*  expand a theme "<name>:<ramp>[,...]" into its color ramps (throwing on an invalid one)  */
+/*  the maximum number of color ramps of a theme and of colors of a color ramp  */
+const THEME_RAMPS_MAX  = 8
+const THEME_COLORS_MAX = 64
+
+/*  expand a theme "<name>:<ramp>[,...]" into its color ramps (throwing on an invalid one,
+    and on too many ramps or colors, as their generation would block)  */
 export const themeRamps = (spec: string): { name: string, colors: string[] }[] => {
-    const ramps = spec.split(",").map((part) => part.trim()).filter((part) => part !== "").map((part) => {
+    const parts = spec.split(",").map((part) => part.trim()).filter((part) => part !== "")
+    if (parts.length > THEME_RAMPS_MAX)
+        throw new Error(`too many theme ramps (expected at most ${THEME_RAMPS_MAX})`)
+    const ramps = parts.map((part) => {
         const m = part.match(/^([a-zA-Z][\w-]*):(.+)$/)
         if (m === null)
             throw new Error(`invalid theme ramp "${part}" (expected "<name>:<ramp>")`)
-        return { name: m[1], colors: generate(parse(m[2])) }
+        const ramp = parse(m[2])
+        if (ramp.count > THEME_COLORS_MAX)
+            throw new Error(`too many colors in theme ramp "${part}" (expected at most ${THEME_COLORS_MAX})`)
+        return { name: m[1], colors: generate(ramp) }
     })
     if (ramps.length === 0)
         throw new Error("empty theme")
