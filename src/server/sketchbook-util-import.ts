@@ -69,13 +69,17 @@ interface FileData {
 /*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
     referenced, content), the maximum effort of determining the holes of all shapes (guarding
     against its quadratic effort), the maximum number of points of a contour (guarding against
-    the argument limit of its spreads into "Math.min/max"), the maximum number of selector
+    the argument limit of its spreads into "Math.min/max"), the maximum number of points of all
+    shapes (guarding against their amplification by references), the maximum number of selector
     tokens matched over all elements (guarding against the effort of excessive style sheets), the
-    maximum side of the PNG rendering (guarding against excessive memory), the padding of the
+    maximum nesting depth of the tree of the pieces (guarding against the effort of its paths),
+    the maximum side of the PNG rendering (guarding against excessive memory), the padding of the
     renderings, and the background color of the page  */
 const MAX_ELEMENTS  = 50000
+const MAX_DEPTH     = 32
 const MAX_NESTING   = 10000000
 const MAX_POINTS    = 50000
+const MAX_TOTAL     = 1000000
 const MAX_MATCHES   = 10000000
 const MAX_RENDERING = 8192
 const PADDING       = 10
@@ -371,13 +375,17 @@ const pathOf = (el: Element): string | null => {
 }
 
 /*  flatten path data, transformed by a matrix, into its contours (polylines, where a closed
-    one ends at its start), sampling the Bezier curves (after converting the arcs into them)  */
-const contoursOf = (d: string, m: Matrix): Point[][] => {
+    one ends at its start), sampling the Bezier curves (after converting the arcs into them),
+    within a budget of points (the remaining ones of all shapes)  */
+const contoursOf = (d: string, m: Matrix, budget: number): Point[][] => {
     const contours: Point[][] = []
     let cur: Point[] = []
+    let points = 0
     const flush = (): void => {
-        if (cur.length > 1)
+        if (cur.length > 1) {
             contours.push(cur)
+            points += cur.length
+        }
         cur = []
     }
     const sample = (p: Point[], at: (t: number) => Point): void => {
@@ -391,6 +399,8 @@ const contoursOf = (d: string, m: Matrix): Point[][] => {
     svgpath(d).matrix(m).abs().unarc().unshort().iterate((seg, _index, x, y) => {
         if (cur.length > MAX_POINTS)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_POINTS} points in a contour)`)
+        if (points + cur.length > budget)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_TOTAL} points)`)
         if (seg[0] !== "M" && seg[0] !== "Z" && seg[0] !== "z" && cur.length === 0)
             cur.push([ x, y ])
         switch (seg[0]) {
@@ -586,6 +596,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     let visits  = 0
     let matches = 0
     let nesting = 0
+    let points  = 0
     const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
         if (++visits > MAX_ELEMENTS)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
@@ -674,7 +685,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             const fill     = parseColor(style.fill)
             const stroke   = parseColor(style.stroke)
             const width    = style.strokeWidth * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
-            const contours = contoursOf(d, m)
+            const contours = contoursOf(d, m, MAX_TOTAL - points)
+            points += contours.reduce((n, c) => n + c.length, 0)
 
             /*  determine the nesting depth of each contour (the number of other contours containing
                 its start point, tested only within their bounding boxes), where the effort over all
@@ -859,7 +871,8 @@ export interface SvgNode {
 }
 
 /*  determine the tree of the pieces of an SVG, as cut by the rich client: its drawn elements,
-    where all groups ("g" and "a") are descended into, skipping a sole drawn group  */
+    where all groups ("g" and "a") are descended into, skipping a sole drawn group
+    (rejecting an SVG with too many pieces or too deeply nested groups)  */
 export const svgTree = (root: Element): SvgNode[] => {
     const drawn = (el: Element): Element[] => {
         const result: Element[] = []
@@ -872,10 +885,15 @@ export const svgTree = (root: Element): SvgNode[] => {
         return result
     }
     const group = (el: Element): boolean => el.localName === "g" || el.localName === "a"
+    let nodes   = 0
     const walk  = (el: Element, path: number[]): SvgNode[] => {
+        if (path.length > MAX_DEPTH)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_DEPTH} nested groups)`)
         let children = drawn(el)
         while (children.length === 1 && group(children[0]))
             children = drawn(children[0])
+        if ((nodes += children.length) > MAX_ELEMENTS)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
         return children.map((child, i) => ({ el: child, path: [ ...path, i ],
             children: group(child) ? walk(child, [ ...path, i ]) : null }))
     }

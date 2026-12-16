@@ -20,12 +20,13 @@ import { PNG_SIGNATURE }              from "./sketchbook-api-store.js"
 /*  the size of an SVG pixel in PDF points  */
 const PX = 72 / 96
 
-/*  the maximum decoded size of a PNG image (8192 x 8192 RGBA, like the maximum PNG rendering),
-    guarding against the excessive memory and blocking of the synchronous decoding of PDFKit  */
-const MAX_PNG = 8192 * 8192 * 4
+/*  the maximum size of a PNG image (8192 x 8192 pixels of RGBA, like the maximum PNG rendering),
+    guarding against the excessive memory and blocking of the synchronous decoding of PDFKit,
+    which allocates per pixel, even for images of less than a byte per pixel  */
+const MAX_PNG = 8192 * 8192
 
 /*  check a PNG image before its decoding by PDFKit: its (last, like for PDFKit) "IHDR" chunk is
-    within the maximum decoded size, and its "IDAT" chunks inflate to at most this size plus a
+    within the maximum size, and its "IDAT" chunks inflate to at most its decoded size plus a
     filter and a padding byte per row of up to 7 interlace passes (no decompression bomb)  */
 const pngSafe = (png: Buffer): boolean => {
     try {
@@ -52,7 +53,7 @@ const pngSafe = (png: Buffer): boolean => {
             pos += 12 + size
         }
         const bytes = height * Math.ceil(width * bits / 8)
-        if (!(bytes > 0 && bytes <= MAX_PNG))
+        if (!(bytes > 0 && bytes <= MAX_PNG * 4 && width * height <= MAX_PNG))
             throw new Error(`invalid or excessive PNG size ${width}x${height}`)
         zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: bytes + 4 * height + 14 })
         return true

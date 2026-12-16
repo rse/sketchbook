@@ -111,9 +111,11 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     type Elem = { type?: string, isDeleted?: boolean, x: number, y: number, width: number, height: number, customData?: Partial<PieceTag> }
     let elements: Elem[]
     let root: Element
+    let tree: SvgNode[]
     try {
         elements = (JSON.parse(scene) as { elements?: Elem[] }).elements ?? []
         root     = svgRoot(svg)
+        tree     = svgTree(root)
     }
     catch (_err: unknown) {
         return null
@@ -122,7 +124,7 @@ const layoutChanges = (svg: string, scene: string): string | null => {
         const tag   = el.customData
         const index = typeof tag?.index === "number" ? [ tag.index ] : tag?.index
         return !el.isDeleted && tag?.sketchbook === ATTACHMENT_TAG.sketchbook && Array.isArray(index)
-            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag, key: index.join(".") } ] : []
+            && Array.isArray(tag.box) && Array.isArray(tag.origin) ? [ { el, tag: tag as PieceTag, index, key: index.join(".") } ] : []
     })
     if (pieces.length === 0)
         return null
@@ -162,6 +164,27 @@ const layoutChanges = (svg: string, scene: string): string | null => {
         return [ x0, y0, x1 - x0, y1 - y0 ]
     }
 
+    /*  index the pieces by the nodes of the tree, by descending along the path of each piece
+        once: its own node (at its path) and the inner ones (the groups above its path)  */
+    const owns   = new Map<SvgNode, Piece[]>()
+    const inners = new Map<SvgNode, Piece[]>()
+    for (const p of pieces) {
+        let nodes: SvgNode[] | null = tree
+        for (let k = 0; nodes !== null && k < p.index.length; k++) {
+            const i = p.index[k]
+            if (!Number.isInteger(i) || i < 0 || i >= nodes.length)
+                break
+            const node: SvgNode = nodes[i]
+            const map           = k < p.index.length - 1 ? inners : owns
+            const list          = map.get(node)
+            if (list !== undefined)
+                list.push(p)
+            else
+                map.set(node, [ p ])
+            nodes = node.children
+        }
+    }
+
     /*  compare the pieces with their original boxes, identifying each by its element in the
         tree of the pieces: a node without any pieces is removed, an own piece of a node (one not
         cut further, also by an earlier version) is moved, resized, or duplicated, and a group
@@ -171,19 +194,20 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     const describe = (node: SvgNode, moved: boolean): void => {
         const el    = node.el
         const id    = el.getAttribute("id")
-        const text  = (el.textContent ?? "").replace(/\s+/g, " ").trim()
-        const name  = `piece ${node.path.map((n) => n + 1).join(".")}, <${el.localName ?? ""}${id ? ` id="${id}"` : ""}>` +
-            (text !== "" ? ` with text "${text.length > 40 ? `${text.slice(0, 40)}...` : text}"` : "")
-        const key   = node.path.join(".")
-        const own   = pieces.filter((p) => p.key === key)
-        const inner = pieces.filter((p) => p.key.startsWith(`${key}.`))
+        const name  = (): string => {
+            const text = (el.textContent ?? "").replace(/\s+/g, " ").trim()
+            return `piece ${node.path.map((n) => n + 1).join(".")}, <${el.localName ?? ""}${id ? ` id="${id}"` : ""}>` +
+                (text !== "" ? ` with text "${text.length > 40 ? `${text.slice(0, 40)}...` : text}"` : "")
+        }
+        const own   = owns.get(node)   ?? []
+        const inner = inners.get(node) ?? []
         if (own.length === 0 && inner.length === 0)
-            lines.push(`- ${name}: removed`)
+            lines.push(`- ${name()}: removed`)
         else if (own.length > 0) {
             const from  = own[0].tag.box
             const boxes = own.map(box)
             if (!moved && (boxes.length > 1 || boxes[0].some((v, k) => Math.abs(v - from[k]) > 1)))
-                lines.push(`- ${name}: ${boxes.length > 1 ? "duplicated and " : ""}moved from ${fmt(from)} ` +
+                lines.push(`- ${name()}: ${boxes.length > 1 ? "duplicated and " : ""}moved from ${fmt(from)} ` +
                     `to ${boxes.map(fmt).join(" and ")}`)
         }
         else if (node.children !== null) {
@@ -193,7 +217,7 @@ const layoutChanges = (svg: string, scene: string): string | null => {
                     && deltas.every((d) => Math.abs(d[2]) <= 1 && Math.abs(d[3]) <= 1
                         && Math.abs(d[0] - deltas[0][0]) <= 1 && Math.abs(d[1] - deltas[0][1]) <= 1)
                 if (uniform && (Math.abs(deltas[0][0]) > 1 || Math.abs(deltas[0][1]) > 1)) {
-                    lines.push(`- ${name}: moved as a whole from ${fmt(union(inner.map((p) => p.tag.box)))} ` +
+                    lines.push(`- ${name()}: moved as a whole from ${fmt(union(inner.map((p) => p.tag.box)))} ` +
                         `to ${fmt(union(inner.map(box)))}`)
                     moved = true
                 }
@@ -202,7 +226,7 @@ const layoutChanges = (svg: string, scene: string): string | null => {
                 describe(child, moved)
         }
     }
-    for (const node of svgTree(root))
+    for (const node of tree)
         describe(node, false)
     return lines.length > 0 ? lines.join("\n") : null
 }

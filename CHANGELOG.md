@@ -13,6 +13,10 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No Service Freeze by Many Pieces in AI Generation
+    Bounds the piece tree of an SVG source and matches the page pieces in one pass, as many pieces
+    of a large SVG source otherwise blocked the service for minutes to hours on an AI generation.
+
 -   BUGFIX [code]: No Share Tickets in Readable Service Log
     Creates the service log readable only by the user and logs share ids only truncated, as other
     local users otherwise could take over the shares through their tickets in the log.
@@ -26,12 +30,16 @@ ChangeLog
     share link otherwise spawned any number of agent processes in parallel.
 
 -   BUGFIX [code]: No Service Freeze by Crafted PNG Images in PDF Export
-    Skips PNG images above 256 MiB decoded or inflating beyond their size in the PDF export, as
-    stored PNG renderings or SVG-embedded PNGs otherwise blocked or crashed the service.
+    Skips PNG images above 8192x8192 pixels, 256 MiB decoded, or inflating beyond their size in PDF
+    export, as stored PNG renderings or SVG-embedded PNGs otherwise blocked or crashed the service.
 
 -   BUGFIX [code]: No Tunnel Credentials in Tunnel Probe
     Probes the pipenet tunnel without the `--tunnel-header` and `--tunnel-token` credentials, as
     they otherwise leaked every 10 seconds over the (plain HTTP) tunnel URL to the service.
+
+-   BUGFIX [code]: No Service Freeze by Referenced Paths in SVG Import
+    Bounds the points of all shapes of an imported SVG to one million, as a long path, repeatedly
+    referenced by `<use>`, otherwise exhausted the memory and blocked the service.
 
 -   BUGFIX [code]: No Service Freeze by Many Contours in SVG Import
     Bounds the hole detection of the filled shapes of an imported SVG by an effort limit over all
