@@ -45,6 +45,10 @@ ChangeLog
     Writes the `output` file of `sketchbook_export` only as a PNG, SVG, or PDF file inside the
     working directory, never through a symbolic link, instead of overwriting any file of the user.
 
+-   BUGFIX [code]: No Service Freeze by Crafted Fonts in PDF Export
+    Extracts the inlined fonts of a page SVG in linear time, instead of letting a crafted
+    `@font-face` rule block the service for minutes by catastrophic regex backtracking (ReDoS).
+
 0.9.8 (2026-12-16)
 ------------------
 

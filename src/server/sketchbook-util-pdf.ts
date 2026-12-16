@@ -18,8 +18,9 @@ import { svgRoot }                    from "./sketchbook-util-import.js"
 /*  the size of an SVG pixel in PDF points  */
 const PX = 72 / 96
 
-/*  the fonts inlined by Excalidraw into its SVG renderings (as data URLs in "@font-face" rules)  */
-const FONT_FACE = /@font-face\s*\{\s*font-family:\s*([^;]+?)\s*;\s*src:\s*url\(\s*["']?data:([^;,]*);base64,([^)"']+)["']?\s*\)/g
+/*  the fonts inlined by Excalidraw into its SVG renderings (as data URLs in "@font-face" rules),
+    with disjoint quantifiers stopping at the next rule, to match in linear time (no ReDoS)  */
+const FONT_FACE = /@font-face\s*\{\s*font-family:([^;{}]+);\s*src:\s*url\(\s*["']?data:([\w/+.-]*);base64,([\w+/=\s-]+)["']?\)/g
 
 /*  the dimensions of an SVG document, from its "width" and "height" (or else its "viewBox")  */
 const svgSize = (svg: string): { width: number, height: number } => {
@@ -56,7 +57,7 @@ const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
     const faces    = new Map<string, Buffer>()
     const families = new Map<string, { face: string, font: fontkit.Font | fontkit.FontCollection }[]>()
     for (const [ , name, type, data ] of svg.matchAll(FONT_FACE)) {
-        const family = name.replace(/^["']|["']$/g, "")
+        const family = name.trim().replace(/^["']|["']$/g, "")
         let font = Buffer.from(data, "base64")
         if (/woff2/.test(type))
             font = Buffer.from(await decompress(font))
