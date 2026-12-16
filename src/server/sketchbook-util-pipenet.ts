@@ -4,7 +4,9 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import net                                from "node:net"
 import type { Socket }                    from "node:net"
+import * as tls                           from "node:tls"
 
 import { pipenet, Tunnel, TunnelCluster } from "pipenet"
 
@@ -16,15 +18,42 @@ export const TUNNEL_SERVER = "pipenet.dev"
 /*  cap the number of connections of a pipenet tunnel, as the tunnel server announces more
     (100) than it accepts (16), so the surplus ones are dropped and re-opened endlessly,
     delaying the re-opening of the regular ones in the throttling below
-    (FIXME: to be removed once pipenet gets the actual number from the tunnel server)  */
-interface TunnelInternals { _getInfo (body: unknown): { maxConn: number } }
+    (FIXME: to be removed once pipenet gets the actual number from the tunnel server),
+    and take over the announcement of TLS on the tunnel connections (by "sketchbook tunnel")  */
+interface TunnelInfo { maxConn: number, name?: string, tls?: boolean }
+interface TunnelInternals { _getInfo (body: unknown): TunnelInfo }
 const tunnelProto = Tunnel.prototype as unknown as TunnelInternals
 const tunnelInfo  = tunnelProto._getInfo
 const CONN_MAX    = 10
-tunnelProto._getInfo = function (this: Tunnel, body: unknown): { maxConn: number } {
+tunnelProto._getInfo = function (this: Tunnel, body: unknown): TunnelInfo {
     const info = tunnelInfo.call(this, body)
     info.maxConn = Math.min(info.maxConn, CONN_MAX)
+    info.tls     = (body as { tls?: unknown } | null)?.tls === true
     return info
+}
+
+/*  open a connection of a pipenet tunnel, on an announced TLS through TLS-PSK with the tunnel name
+    as identity and the secret of its secret tunnel id "<name>:<hmac>" as key, by swapping the
+    "net.connect" of pipenet during its opening, as it connects to the tunnel server synchronously
+    there, but to the local service only later (FIXME: to be removed once pipenet supports TLS)  */
+const netConnect  = net.connect
+const clusterOpen = TunnelCluster.prototype.open
+const open = (cluster: TunnelCluster): void => {
+    const info = (cluster as unknown as { opts: TunnelInfo }).opts
+    if (info.tls !== true) {
+        clusterOpen.call(cluster)
+        return
+    }
+    const [ identity, mac ] = (info.name ?? "").split(":")
+    const psk = Buffer.from(mac ?? "", "base64url")
+    net.connect = ((options: net.TcpNetConnectOpts) => tls.connect({ ...options,
+        minVersion: "TLSv1.3", pskCallback: () => ({ identity, psk }) })) as unknown as typeof net.connect
+    try {
+        clusterOpen.call(cluster)
+    }
+    finally {
+        net.connect = netConnect
+    }
 }
 
 /*  throttle the (re-)opening of the connections of a pipenet tunnel, as pipenet re-opens a
@@ -41,7 +70,6 @@ interface Throttle {
     dead:    WeakSet<object>
 }
 const throttles   = new WeakMap<TunnelCluster, Throttle>()
-const clusterOpen = TunnelCluster.prototype.open
 const GAP_MIN     = 50
 const GAP_MAX     = 10 * 1000
 
@@ -52,7 +80,7 @@ const pump = (cluster: TunnelCluster, throttle: Throttle): void => {
         return
     }
     throttle.pending--
-    clusterOpen.call(cluster)
+    open(cluster)
     throttle.timer = setTimeout(() => { pump(cluster, throttle) }, throttle.gap)
     throttle.timer.unref()
 }

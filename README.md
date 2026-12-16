@@ -422,7 +422,10 @@ server, it requires the token `<token>` (default: environment variable
 `SKETCHBOOK_TUNNEL_TOKEN`) as `Authorization: Bearer <token>` on the tunnel registration
 (throttling failed ones with a wrong token to 10 per minute, after a burst of 20, but never
 ones without any token, so scanner noise cannot lock out registrations), and accepts only the tunnel
-connections of the registrant, through a secret tunnel id handed out on registration. Its tunnel connections are unencrypted TCP (as the pipenet client has no TLS).
+connections of the registrant, through a secret tunnel id handed out on registration. Its tunnel
+connections are encrypted by TLS 1.3 with this secret as pre-shared key (TLS-PSK, without any
+certificate), and unencrypted ones are rejected. The tunnel connections to other pipenet servers,
+like `pipenet.dev`, stay unencrypted TCP (as the pipenet protocol has no TLS).
 
 ```bash
 $ sketchbook setup install [-t|--tool <tool>] [-s|--scope <scope>]

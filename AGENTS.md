@@ -215,7 +215,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `PipenetTunnel` (with increasing delay on failures, and an end-to-end probe every 10
         seconds, first after 2 seconds, through its `/probe`) exposing the service externally, the
         throttling of the connection re-openings of pipenet (patching
-        `TunnelCluster.prototype.open`), and the default tunnel server `TUNNEL_SERVER`
+        `TunnelCluster.prototype.open`), their TLS-PSK encryption, keyed by the secret tunnel id,
+        on a tunnel server announcing `tls` (swapping `net.connect` during the opening), and the
+        default tunnel server `TUNNEL_SERVER`
 
     -   `src/server/sketchbook-cmd-setup.ts`: the installation of the plugin into Claude Code,
         Copilot CLI, or Codex CLI (through their CLIs, via `execa`), from the marketplace bundled in
@@ -229,7 +231,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         token on the tunnel registration (throttling failed ones with a wrong token globally, HTTP
         `429`, but never ones without any token) and
         accepting on its shared tunnel port only connections with the secret tunnel id
-        `<name>:<hmac>`
+        `<name>:<hmac>`, encrypted by TLS 1.3 with its secret as pre-shared key (TLS-PSK)
 
     -   `src/server/sketchbook-cmd-version.ts`: the `version` command
         (`SketchbookCmdVersion.version()`), warning about a newer version

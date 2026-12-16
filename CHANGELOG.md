@@ -13,6 +13,10 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: Encrypted Tunnel Connections of Own Tunnel Server
+    Encrypts the tunnel connections of the `tunnel` server by TLS-PSK keyed by the secret tunnel id,
+    as tokens, cookies, sketches, and the tunnel id itself otherwise crossed them in cleartext.
+
 -   BUGFIX [code]: No Lockout of Tunnel Registrations by Scanner Noise
     Throttles only requests with a wrong token on the tunnel server of `tunnel`, as requests without
     any token, like those of scanners, otherwise locked out all valid registrations (HTTP `429`).

@@ -6,6 +6,7 @@
 
 import * as fs                           from "node:fs"
 import * as net                          from "node:net"
+import * as tls                          from "node:tls"
 import * as http                         from "node:http"
 import * as https                        from "node:https"
 import * as crypto                       from "node:crypto"
@@ -88,12 +89,17 @@ export class SketchbookCmdTunnel {
             })
     }
 
-    /*  create the server of the tunnel connections, accepting one only with the secret tunnel id
+    /*  create the server of the tunnel connections, encrypted through TLS-PSK with the tunnel name
+        as identity and its secret as key, accepting one only with the secret tunnel id
         "<name>:<hmac>" as its first line (within 5 seconds), passing it with its remaining data
         to the handler of its tunnel  */
     private static connectionServer (handlers: Map<string, (socket: net.Socket) => void>,
-        secret: (name: string) => Buffer): net.Server {
-        return net.createServer((socket) => {
+        secret: (name: string) => Buffer): tls.Server {
+        const server = tls.createServer({
+            minVersion:       "TLSv1.3",
+            handshakeTimeout: 5 * 1000,
+            pskCallback:      (socket, identity) => handlers.has(identity) ? secret(identity) : null
+        }, (socket) => {
             let buffer  = Buffer.alloc(0)
             const timer = setTimeout(() => { socket.destroy() }, 5 * 1000)
             const onData = (data: Buffer): void => {
@@ -124,6 +130,13 @@ export class SketchbookCmdTunnel {
             socket.on("error", () => {})
             socket.on("close", () => { clearTimeout(timer) })
         })
+
+        /*  report the connections failing the TLS handshake (e.g., plaintext or with a wrong key)  */
+        server.on("tlsClientError", (err: NodeJS.ErrnoException, socket: tls.TLSSocket) => {
+            log.write("warning", `tunnel: rejected connection from ${socket.remoteAddress ?? "?"} ` +
+                `(${err.code ?? err.message})`)
+        })
+        return server
     }
 
     /*  create the handler of a request of the tunnel server itself: redirect to the landing page, or
@@ -192,14 +205,15 @@ export class SketchbookCmdTunnel {
             const info = await manager.newClient(requested, "", host.replace(/:\d+$/, ""))
             const link = `${scheme}://${info.id}.${host}`
             json(200, { id: `${info.id}:${secret(info.id).toString("base64url")}`, url: link,
-                port: opts.tunnelPort, maxConnCount: info.maxConnCount, sharedTunnel: true })
+                port: opts.tunnelPort, maxConnCount: info.maxConnCount, sharedTunnel: true, tls: true })
         }
     }
 
     /*  serve the pipenet tunnel server, which (unlike the one of pipenet) requires the token on
         the registration of a tunnel and accepts only the tunnel connections of the registrant,
-        as it hands out a secret tunnel id "<name>:<hmac>" on registration, which the (unchanged)
-        pipenet client sends on its tunnel connections, instead of the public tunnel name  */
+        as it hands out a secret tunnel id "<name>:<hmac>" on registration, which the (patched)
+        pipenet client sends on its tunnel connections, instead of the public tunnel name, and
+        which keys their encryption through TLS-PSK, announced by "tls" on registration  */
     static async serve (opts: TunnelOptions): Promise<void> {
         /*  reject an empty token, which no registration could reliably present  */
         if (opts.token === "")
@@ -274,7 +288,7 @@ export class SketchbookCmdTunnel {
         })
         process.title = `sketchbook tunnel (${opts.addr}:${port})`
         log.write("info", `tunnel: listening on ${opts.addr}:${port}${tls !== undefined ? " (TLS)" : ""} ` +
-            `for ${domains.join(", ")}, and on ${opts.addr}:${opts.tunnelPort} for tunnel connections`)
+            `for ${domains.join(", ")}, and on ${opts.addr}:${opts.tunnelPort} for tunnel connections (TLS-PSK)`)
 
         /*  stop on termination signals  */
         for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
