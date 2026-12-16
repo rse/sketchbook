@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-0.9.9 (2026-12-16)
+0.9.9 (2026-12-17)
 ------------------
 
 -   FEATURE [code]: Access Command for Service URLs
