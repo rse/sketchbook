@@ -52,6 +52,7 @@ interface Declaration {
 interface Rule {
     match:       (el: Element) => boolean
     specificity: number
+    weight:      number
     decls:       Declaration[]
 }
 
@@ -68,12 +69,14 @@ interface FileData {
 /*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
     referenced, content), the maximum number of contours of a shape whose holes are determined
     (guarding against their quadratic effort), the maximum number of points of a contour (guarding
-    against the argument limit of its spreads into "Math.min/max"), the maximum side of the PNG
-    rendering (guarding against excessive memory), the padding of the renderings, and the
-    background color of the page  */
+    against the argument limit of its spreads into "Math.min/max"), the maximum number of selector
+    tokens matched over all elements (guarding against the effort of excessive style sheets), the
+    maximum side of the PNG rendering (guarding against excessive memory), the padding of the
+    renderings, and the background color of the page  */
 const MAX_ELEMENTS  = 50000
 const MAX_CONTOURS  = 1000
 const MAX_POINTS    = 50000
+const MAX_MATCHES   = 10000000
 const MAX_RENDERING = 8192
 const PADDING       = 10
 const BACKGROUND    = "#ffffff"
@@ -119,15 +122,16 @@ const viewBox = (el: Element): number[] | null => {
 
 /*  parse an absolute length (a plain or "px" number), with a default for any other one  */
 const pixels = (text: string | null, def: number): number =>
-    /^\s*(?:\d+\.?\d*|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
+    /^\s*(?:\d+(?:\.\d*)?|\.\d+)(?:px)?\s*$/.test(text ?? "") ? num(text, def) : def
 
 /*  round a coordinate to two decimals (keeping the scene and the renderings compact)  */
 const round = (n: number): number => Math.round(n * 100) / 100
 
-/*  parse an SVG "transform" attribute into a matrix  */
+/*  parse an SVG "transform" attribute into a matrix
+    (a match starts only at a letter run and never spans a "(", keeping the scan linear)  */
 const parseTransform = (text: string): Matrix => {
     let m = IDENTITY
-    for (const [ , fn, args ] of text.matchAll(/([a-zA-Z]+)\s*\(([^)]*)\)/g)) {
+    for (const [ , fn, args ] of text.matchAll(/(?<![a-zA-Z])([a-zA-Z]+)\s*\(([^()]*)\)/g)) {
         const v = args.split(/[\s,]+/).filter((s) => s !== "").map(Number)
         if (v.some((n) => !Number.isFinite(n)))
             return IDENTITY
@@ -236,6 +240,16 @@ const specificity = (selector: cssWhat.Selector[]): number => {
     return sum
 }
 
+/*  determine the weight of a selector (the count of its tokens, including those of its selectors
+    nested in pseudo-classes like ":is()"), as the effort of its matching  */
+const weight = (selector: cssWhat.Selector[]): number => {
+    let sum = 0
+    for (const token of selector)
+        sum += token.type === cssWhat.SelectorType.Pseudo && Array.isArray(token.data) ?
+            1 + token.data.reduce((n, nested) => n + weight(nested), 0) : 1
+    return sum
+}
+
 /*  parse the style sheets of an SVG into their rules, ordered by their precedence (specificity,
     then source order), skipping all at-rules (like "@media"), invalid rules, and selectors
     not supported for matching (like pseudo-elements)  */
@@ -243,7 +257,8 @@ const rulesOf = (root: Element): Rule[] => {
     const rules: Rule[] = []
     const sheets = root.getElementsByTagNameNS("*", "style")
     for (let k = 0; k < sheets.length; k++) {
-        const css = (sheets.item(k)?.textContent ?? "").replace(/\/\*[\s\S]*?\*\/|<!--|-->/g, "")
+        /*  strip comments, where an unterminated one runs to the end (in linear time)  */
+        const css = (sheets.item(k)?.textContent ?? "").replace(/\/\*[\s\S]*?(?:\*\/|$)|<!--|-->/g, "")
         let i = 0
         while (i < css.length) {
             const open    = css.indexOf("{", i)
@@ -273,7 +288,7 @@ const rulesOf = (root: Element): Rule[] => {
                 for (const selector of selectors) {
                     try {
                         rules.push({ match: cssSelect.compile([ selector ], selectOptions),
-                            specificity: specificity(selector), decls })
+                            specificity: specificity(selector), weight: weight(selector), decls })
                     }
                     catch (_err: unknown) {
                         /*  skip a selector not supported for matching  */
@@ -544,8 +559,9 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             ids.set(id, el)
     }
 
-    /*  parse the style sheets into their rules  */
+    /*  parse the style sheets into their rules, with the weight of matching them all on an element  */
     const rules = rulesOf(root)
+    const cost  = rules.reduce((n, rule) => n + rule.weight, 0)
 
     /*  map the view box of the root onto its width and height (uniformly scaled and centered),
         where the view box (else the size of the root) is the viewport of percentage lengths  */
@@ -567,10 +583,13 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
         elements.push(el)
     }
-    let visits = 0
+    let visits  = 0
+    let matches = 0
     const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
         if (++visits > MAX_ELEMENTS)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
+        if ((matches += cost) > MAX_MATCHES)
+            throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_MATCHES} style matches)`)
         const style = styleOf(el, parent, rules)
         if (style === null || depth > 32)
             return
@@ -620,7 +639,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             /*  take a Base64 data URL without its line wrapping, and convert any other
                 (percent-encoded) data URL into a Base64 one, as markup must keep its whitespace  */
             const raw  = (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? "").trim()
-            const head = raw.match(/^data:([^;,]*)[^,]*,/)
+            const head = raw.match(/^data:([^;,]*)(?:;[^,]*)?,/)
             let href   = raw
             if (head !== null && /;base64,$/.test(head[0]))
                 href = raw.replace(/\s+/g, "")

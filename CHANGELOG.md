@@ -13,6 +13,18 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No Service Freeze by Crafted Style Sheets in SVG Import
+    Bounds the CSS cascade of an imported SVG by the selector tokens matched over all elements, as
+    many style rules on many elements otherwise blocked the service for seconds to minutes.
+
+-   BUGFIX [code]: No Service Freeze by Crafted Transforms in SVG Import
+    Parses the `transform` attributes of an imported SVG in linear time, as a long attribute
+    without matching parentheses otherwise blocked the service for seconds (quadratic regex).
+
+-   BUGFIX [code]: No Service Freeze by Crafted Data URLs in SVG Import
+    Parses the `data:` URL of an `<image>` of an imported SVG in linear time, as a long URL without
+    any comma otherwise blocked the service for seconds (quadratic regex).
+
 -   BUGFIX [code]: No User Configuration of Codex in AI Generation
     Runs the agent tool `codex` without the user's `config.toml` and execpolicy rules and without
     apps, plugins, hooks, browser, and computer use, as share guests could otherwise reach them.
@@ -69,9 +81,17 @@ ChangeLog
     Extracts the inlined fonts of a page SVG in linear time, instead of letting a crafted
     `@font-face` rule block the service for minutes by catastrophic regex backtracking (ReDoS).
 
+-   BUGFIX [code]: No Service Freeze by Crafted Style Sheets in SVG Import
+    Strips the comments of the `<style>` sheets of an imported SVG in linear time, instead of
+    letting many unterminated `/*` block the service for minutes by quadratic rescanning.
+
 -   BUGFIX [code]: No Service Freeze by Crafted Themes in AI Generation
     Rejects a theme of more than 8 color ramps or more than 64 colors per ramp, instead of letting a
     theme like `x:#808080/999999999` block the service and exhaust its memory.
+
+-   BUGFIX [code]: No Service Freeze by Crafted Sizes in SVG Import
+    Parses the `width` and `height` of an imported or attached SVG in linear time, instead of
+    letting a long digit run block the service by catastrophic regex backtracking (ReDoS).
 
 0.9.8 (2026-12-16)
 ------------------
