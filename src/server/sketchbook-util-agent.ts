@@ -27,7 +27,8 @@ export type AgentImage = { file: string, data: Buffer }
     images inline in a "stream-json" message and runs without any tools, Codex and Copilot attach
     the image files and may only read the files of this directory, but never any ".env" file, and
     all of them run without the customizations of the user (instructions, plugins, hooks, MCP
-    servers, sessions), which only cost tokens and time, and with the model and effort, if any  */
+    servers, sessions) and Codex also without its built-in apps, browser, and computer use, which
+    only cost tokens and time and open a prompt injection, and with the model and effort, if any  */
 const toolArgs: Record<AgentTool, (prompt: string, images: AgentImage[], agent: Agent) => {
     args: string[], input?: string, reply: (stdout: string, dir: string) => Promise<string>
 }> = {
@@ -76,6 +77,9 @@ const toolArgs: Record<AgentTool, (prompt: string, images: AgentImage[], agent: 
             ...(agent.effort !== undefined ? [ "-c", `model_reasoning_effort="${agent.effort}"` ] : []),
             "--skip-git-repo-check",
             "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            ...[ "apps", "plugins", "hooks", "browser_use", "computer_use" ].flatMap((feature) => [ "--disable", feature ]),
             "-c", "default_permissions=\"sketchbook\"",
             "-c", "permissions.sketchbook.filesystem={\":minimal\"=\"read\",\":workspace_roots\"=" +
                 "{\".\"=\"read\",\"**/.env\"=\"deny\",\"**/.env.*\"=\"deny\"}}",

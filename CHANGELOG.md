@@ -13,6 +13,10 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No User Configuration of Codex in AI Generation
+    Runs the agent tool `codex` without the user's `config.toml` and execpolicy rules and without
+    apps, plugins, hooks, browser, and computer use, as share guests could otherwise reach them.
+
 -   BUGFIX [code]: Encrypted Tunnel Connections of Own Tunnel Server
     Encrypts the tunnel connections of the `tunnel` server by TLS-PSK keyed by the secret tunnel id,
     as tokens, cookies, sketches, and the tunnel id itself otherwise crossed them in cleartext.
