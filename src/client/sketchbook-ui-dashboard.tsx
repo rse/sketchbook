@@ -101,14 +101,14 @@ export const Dashboard = (): ReactElement => {
     const [ clip,     setClip     ] = useState<BookRef | null>(readClip)
 
     /*  the input field of the name of a book during its in-place editing, its rename in flight,
-        whether the reported failure is the one of a user action, whether the books are listed
-        or, after that, have to be listed again, and the modification times and renderings of
+        whether the reported failure is the one of a user action, the listing of the books in
+        flight and the one following it, and the modification times and renderings of
         the books whose previews are shown or loaded  */
     const nameInput = useRef<HTMLInputElement | null>(null)
     const renaming  = useRef<Promise<void> | null>(null)
     const failed    = useRef(false)
-    const listing   = useRef(false)
-    const relisting = useRef(false)
+    const listing   = useRef<Promise<void> | null>(null)
+    const relisting = useRef<Promise<void> | null>(null)
     const stamps    = useRef(new Map<string, number>())
     const pngs      = useRef(new Map<string, Blob>())
 
@@ -126,25 +126,24 @@ export const Dashboard = (): ReactElement => {
         })
     }
 
-    /*  list the books, coalescing the changes during a listing into one subsequent listing  */
-    const relist = async (): Promise<void> => {
-        if (listing.current) {
-            relisting.current = true
-            return
+    /*  list the books, coalescing the calls during a listing into one subsequent listing,
+        whose completion they all await (as a listing in flight may predate their change)  */
+    const relist = (): Promise<void> => {
+        if (relisting.current !== null)
+            return relisting.current
+        if (listing.current !== null) {
+            /*  the failure of the listing in flight is reported to its own callers  */
+            relisting.current = listing.current.catch(() => {}).then(() => {
+                relisting.current = null
+                return relist()
+            })
+            return relisting.current
         }
-        listing.current = true
-        try {
-            const list = await api.catalog()
+        listing.current = api.catalog().then((list) => {
             store(CATALOG_KEY, JSON.stringify(list))
             setBooks(list)
-        }
-        finally {
-            listing.current = false
-            if (relisting.current) {
-                relisting.current = false
-                run(relist, true)
-            }
-        }
+        }).finally(() => { listing.current = null })
+        return listing.current
     }
 
     /*  show the rendering of a book as its preview  */

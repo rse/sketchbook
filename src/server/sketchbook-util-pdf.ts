@@ -110,11 +110,19 @@ const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
     for (const [ , name, type, data ] of svg.matchAll(FONT_FACE)) {
         const family = name.trim().replace(/^["']|["']$/g, "")
         let font = Buffer.from(data, "base64")
-        if (/woff2/.test(type))
-            font = Buffer.from(await decompress(font))
+        let parsed: fontkit.Font | fontkit.FontCollection
+        try {
+            if (/woff2/.test(type))
+                font = Buffer.from(await decompress(font))
+            parsed = fontkit.create(font)
+        }
+        catch (err: unknown) {
+            log.write("warning", `pdf: skipping font "${family}": ${errorMessage(err)}`)
+            continue
+        }
         const face = `face-${n}-${faces.size}`
         faces.set(face, font)
-        families.set(family, [ ...(families.get(family) ?? []), { face, font: fontkit.create(font) } ])
+        families.set(family, [ ...(families.get(family) ?? []), { face, font: parsed } ])
     }
 
     /*  split each text into runs of the first face of its families having the glyph of a

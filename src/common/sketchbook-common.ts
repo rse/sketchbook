@@ -24,7 +24,7 @@ export const REMOTE_SESSION = "REMOTE"
 
 /*  the hash of a rich client URL: "#/<shelf>/<book>/<page-or-alias>[/<ticket>]", where the
     ticket (or the token) of a service with a token is redeemed by the client for a session cookie
-    (or the ticket "S-<id>" of a read-only share for a share cookie),
+    (or the ticket "S-<id>" of a share for a share cookie),
     shortened to "#/<ticket>" for the dashboard with a ticket "X-<id>"  */
 export const clientHash = (shelf: string, book: string, page: string, ticket?: string): string =>
     "#/" + (shelf === "" && book === "" && page === "" && ticket?.startsWith("X-") ?

@@ -59,7 +59,7 @@ window.addEventListener("pointermove", pointing, { passive: true })
 window.addEventListener("pointerdown", pointing, { passive: true })
 
 /*  render the rich client: the dashboard for a route without a book, else the panel of the book,
-    where a share session (of a read-only share of one book) never gets the dashboard, but its
+    where a share session (of a share of one book) never gets the dashboard, but its
     book (where the service rejects the dashboard requests of a share session anyway)  */
 const render = (): void => {
     createRoot(document.getElementById("root") as HTMLElement).render(

@@ -22,7 +22,7 @@ import { runAgent }             from "./sketchbook-util-agent.js"
 import type { AgentTool,
     AgentImage }                from "./sketchbook-util-agent.js"
 import { svgRoot, svgTree,
-    attachmentSize }            from "./sketchbook-util-import.js"
+    attachmentSize, viewBox }   from "./sketchbook-util-import.js"
 import type { ImportFormat,
     SvgNode }                   from "./sketchbook-util-import.js"
 import { errorMessage }         from "./sketchbook-util-log.js"
@@ -144,9 +144,9 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     /*  map a box from the rendering at the size of the preview into the user coordinates of
         the root (by its view box, uniformly scaled and centered)  */
     const [ w, h ] = attachmentSize(Buffer.from(svg), "svg")
-    const vb = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
+    const vb = viewBox(root)
     let [ s, tx, ty ] = [ 1, 0, 0 ]
-    if (vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0) {
+    if (vb !== null) {
         s  = Math.min(w / vb[2], h / vb[3])
         tx = (w - vb[2] * s) / 2 - vb[0] * s
         ty = (h - vb[3] * s) / 2 - vb[1] * s

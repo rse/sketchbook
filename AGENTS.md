@@ -185,8 +185,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-service-session.ts`: the session ids (header `Sketchbook-Session`,
         fixed session `REMOTE`), the session determination of a request (`sessionResolver()`, header
-        `Sketchbook-Project`, empty for none, from trusted requests only), and the rich client URL
-        builder
+        `Sketchbook-Project`, empty for none, from trusted requests only), the share of a request
+        `shareOf()`, and the rich client URL builder
 
     -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a service with
         a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an
@@ -204,7 +204,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         of their books), the allow-list `ServiceShares.permits()` of a share session (reading its
         own book and subscribing to its change events, plus for `read-write` changing its pages,
         cloning a page within it, and with `ai` generating, else HTTP `403`, applied on
-        `onPreHandler`, which logs the changes under the label), `shareOf()` of a request, the
+        `onPreHandler`, which logs the changes under the label), the
         truncated share id `shareTag()` of the log (never the redeemable full id), and the owner
         endpoints `{GET,POST} /api/shares` and `DELETE /api/shares/{id}` (with a token only)
 

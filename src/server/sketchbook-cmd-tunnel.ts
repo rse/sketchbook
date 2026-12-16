@@ -185,7 +185,7 @@ export class SketchbookCmdTunnel {
                     .end(JSON.stringify({ message: "too many failed authentications" }))
                 return
             }
-            if (!crypto.timingSafeEqual(digest(req.headers.authorization ?? ""), tokenDigest)) {
+            if (!crypto.timingSafeEqual(digest(req.headers.authorization), tokenDigest)) {
                 log.write("warning", `tunnel: rejected registration from ${req.socket.remoteAddress ?? "?"}`)
                 if (--attempts === 0)
                     log.write("warning", "tunnel: too many failed authentications, throttling")
@@ -222,10 +222,10 @@ export class SketchbookCmdTunnel {
         /*  serve over HTTPS if both TLS certificate and key are given  */
         if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined))
             throw new Error("TLS requires both certificate and key")
-        const tls = opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
+        const credentials = opts.tlsCert !== undefined && opts.tlsKey !== undefined ?
             { cert: fs.readFileSync(opts.tlsCert), key: fs.readFileSync(opts.tlsKey) } : undefined
-        const port    = opts.port ?? (tls !== undefined ? 443 : 80)
-        const scheme  = tls !== undefined || opts.secure ? "https" : "http"
+        const port    = opts.port ?? (credentials !== undefined ? 443 : 80)
+        const scheme  = credentials !== undefined || opts.secure ? "https" : "http"
         const domains = opts.domain.map((domain) => domain.toLowerCase())
 
         /*  the secret of a tunnel name (keyed per process, so a restart invalidates all tunnels)  */
@@ -253,7 +253,7 @@ export class SketchbookCmdTunnel {
         const control = SketchbookCmdTunnel.controlHandler(opts, manager, domains, scheme, secret)
 
         /*  route a request through its tunnel, or else to the tunnel server itself  */
-        const server = tls !== undefined ? https.createServer(tls) : http.createServer()
+        const server = credentials !== undefined ? https.createServer(credentials) : http.createServer()
         server.on("request", (req, res) => {
             const name = tunnelOf(domains, req.headers.host)
             if (name === "") {
@@ -287,7 +287,7 @@ export class SketchbookCmdTunnel {
             server.once("error", reject).listen(port, opts.addr, resolve)
         })
         process.title = `sketchbook tunnel (${opts.addr}:${port})`
-        log.write("info", `tunnel: listening on ${opts.addr}:${port}${tls !== undefined ? " (TLS)" : ""} ` +
+        log.write("info", `tunnel: listening on ${opts.addr}:${port}${credentials !== undefined ? " (TLS)" : ""} ` +
             `for ${domains.join(", ")}, and on ${opts.addr}:${opts.tunnelPort} for tunnel connections (TLS-PSK)`)
 
         /*  stop on termination signals  */

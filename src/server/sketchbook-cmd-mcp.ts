@@ -89,7 +89,7 @@ const confined = async (file: string): Promise<string> => {
     const abs = path.resolve(file)
     const dir = await fs.promises.realpath(path.dirname(abs))
     const rel = path.relative(await fs.promises.realpath(process.cwd()), dir)
-    if (rel.startsWith("..") || path.isAbsolute(rel))
+    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))
         throw new Error(`invalid file "${file}": expected a file inside the working directory`)
     return path.join(dir, path.basename(abs))
 }

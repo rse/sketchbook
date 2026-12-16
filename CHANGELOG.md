@@ -125,6 +125,38 @@ ChangeLog
     Parses the `width` and `height` of an imported or attached SVG in linear time, instead of
     letting a long digit run block the service by catastrophic regex backtracking (ReDoS).
 
+-   BUGFIX [code]: Validated Grants of Share Command
+    Rejects an unknown `--grant` of `share` at once, as `argParser()` of Commander replaced the
+    validation of its choices, so it failed only later at the service.
+
+-   BUGFIX [code]: No Re-Created Book by AI Generation
+    Fails an appending AI generation whose book was removed or renamed meanwhile, as it otherwise
+    re-created the book under its old name with only the generated page.
+
+-   BUGFIX [code]: No Stale Book Tiles after Dashboard Actions
+    Lets renaming, removing, cloning, and pasting books await the listing following one in flight,
+    as a click on a stale tile otherwise re-created a just renamed book empty.
+
+-   BUGFIX [code]: No Leaks and Failures of Service in Edge Cases
+    Accepts a share clone with target `null` (instead of HTTP `500`), starts no heartbeat on a
+    closed WebSocket, drops the cached hashes of gone books, and stops on cyclic error causes.
+
+-   BUGFIX [code]: Robust SVG Import and PDF Export
+    Honors `inherit !important` declarations in the SVG import and skips corrupt inlined fonts with
+    a warning in the PDF export, instead of a grey fallback resp. a failed export.
+
+-   BUGFIX [code]: MCP Bridge Files below Directories Starting with Dots
+    Accepts `input` and `output` files of the MCP bridge in sub-directories like `..cache`, which
+    the containment check wrongly treated as outside of the working directory.
+
+-   BUGFIX [code]: Rich Client Buttons on Touch Devices and Read-Only Shares
+    Keeps the hover colors of the dashboard tile actions and add tab from sticking after a tap, and
+    the lone download button of an attachment of a read-only share at the bottom left.
+
+-   CLEANUP [code]: Lint Corrections
+    Corrects outdated comments on shares, shadowed and magic names, duplicated helpers, the import
+    cycle of `shareOf()`, the ticket error message of `open`, and the formatting across `src/`.
+
 0.9.8 (2026-12-16)
 ------------------
 

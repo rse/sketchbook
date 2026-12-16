@@ -29,9 +29,9 @@ import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
 import { registerRest }                  from "./sketchbook-service-rest.js"
 import { ServiceAuth }                   from "./sketchbook-service-auth.js"
-import { ServiceShares, shareOf,
-    shareTag }                           from "./sketchbook-service-share.js"
-import { sessionResolver, sessionId }    from "./sketchbook-service-session.js"
+import { ServiceShares, shareTag }       from "./sketchbook-service-share.js"
+import { sessionResolver, sessionId,
+    shareOf }                            from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
 import { AGENT_TOOLS, agentAvailable }   from "./sketchbook-util-agent.js"
@@ -501,8 +501,8 @@ export class SketchbookCmdService {
         const directUrl = (): string => {
             if (!wildcard)
                 return hostUrl(opts.addr)
-            const external = Object.values(os.networkInterfaces()).flat()
-                .find((iface) => iface?.family === "IPv4" && !iface.internal)?.address
+            const external = Object.values(os.networkInterfaces()).flatMap((ifaces) => ifaces ?? [])
+                .find((iface) => iface.family === "IPv4" && !iface.internal)?.address
             return external !== undefined ? hostUrl(external) : localUrl
         }
         const tunnelUrl = (): string | null =>

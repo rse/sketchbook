@@ -32,10 +32,6 @@ const READABLE = new Set([ "GET /api/{shelf}/{book}", "GET /api/{shelf}/{book}/i
 const WRITABLE = new Set([ "POST /api/{shelf}/{book}", "PUT /api/{shelf}/{book}/{page}",
     "POST /api/{shelf}/{book}/{page}", "DELETE /api/{shelf}/{book}/{page}", "PATCH /api/{shelf}/{book}/{page}" ])
 
-/*  the share of a request, as determined by the access guard (null for the owner)  */
-export const shareOf = (request: Hapi.Request): Share | null =>
-    (request.plugins as { sketchbook?: { share?: Share } }).sketchbook?.share ?? null
-
 /*  the redacted form of a share id for the log, as the full id is a redeemable ticket  */
 export const shareTag = (id: string): string =>
     `${id.slice(0, 6)}…`
@@ -140,7 +136,7 @@ export class ServiceShares {
         const own   = (ref: { shelf?: unknown, book?: unknown }): boolean =>
             ref.shelf === share.shelf && ref.book === share.book
         const body  = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown,
-            all?: unknown, to?: { shelf?: unknown, book?: unknown } }
+            all?: unknown, to?: { shelf?: unknown, book?: unknown } | null }
         const write = share.mode === "read-write"
         if (route === "GET /api/info")
             return true
@@ -149,7 +145,7 @@ export class ServiceShares {
         else if (route === "POST /api/events")
             return request.websocket().initially === true || (body.all === undefined && own(body))
         else if (write && route === "POST /api/clone")
-            return own(body) && body.page !== undefined && (body.to === undefined || own(body.to))
+            return own(body) && body.page !== undefined && (body.to === undefined || body.to === null || own(body.to))
         else if (write && route === "POST /api/generate")
             return share.grants.includes("ai") && own(body)
         return false

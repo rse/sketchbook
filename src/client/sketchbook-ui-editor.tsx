@@ -366,6 +366,7 @@ const AttachmentPopup = (props: {
     onExplode:  () => void
     onRemove:   () => void
 }): ReactElement => {
+    /*  the hidden file picker of the upload  */
     const picker = useRef<HTMLInputElement | null>(null)
 
     /*  show the preview through a data URL, as a blob URL would let an SVG opened as a document
@@ -444,6 +445,8 @@ const AiPopup = (props: {
     onGenerate: (append: boolean) => void
     onCancel:   () => void
 }): ReactElement => {
+    /*  the settings, the prompt field, the list of styles, the file picker of the style
+        upload, the label field of the renaming, and the expansion of the settings  */
     const { settings } = props
     const prompt = useRef<HTMLTextAreaElement | null>(null)
     const styles = useRef<HTMLDivElement | null>(null)

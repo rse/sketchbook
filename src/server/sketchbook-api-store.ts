@@ -552,6 +552,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             await this.scanExisting(ref, dir)
             const trash = path.join(path.dirname(dir), `.${path.basename(dir)}.${crypto.randomBytes(6).toString("hex")}`)
             await fs.promises.rename(dir, trash)
+            this.hashes.delete(dir)
             this.changed(ref, dir, 0, "remove")
             await fs.promises.rm(trash, { recursive: true, force: true })
         })
@@ -574,6 +575,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             if (fs.existsSync(to))
                 throw new SketchBookError("conflict", `book "${name}" already exists`)
             await fs.promises.rename(dir, to)
+            this.hashes.delete(dir)
             this.changed(ref, dir, 0, "remove", { to: name })
         }))
     }
@@ -594,6 +596,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
                     for (const suffix of SUFFIXES)
                         await ifExists(fs.promises.copyFile(path.join(dir, `${baseName(p)}${suffix}`), path.join(tmp, `${baseName(p)}${suffix}`)))
                 await this.index(tmp)
+                this.hashes.delete(tmp)
             })
             for (let n = 0; to.book === undefined || n === 0; n++) {
                 const suffix = n === 0 ? "" : n === 1 ? "-copy" : `-copy-${n}`

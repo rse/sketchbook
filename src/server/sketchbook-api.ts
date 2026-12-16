@@ -133,13 +133,16 @@ export class SketchBook {
     async generate (ref: SketchbookRef, opts: { agent: AgentTool, model?: string, effort?: string,
         style: string | { label: string, data: Buffer, format: ImportFormat }, theme: string, prompt: string,
         append: boolean, signal?: AbortSignal }): Promise<Page> {
-        const store  = this.use()
+        const store = this.use()
 
         /*  follow the page through the deletions, insertions, and moves of other pages during the
             generation (which can take minutes), to store its result into this very page  */
         let target: number | undefined
-        let gone = false
+        let gone    = false
+        let removed = false
         const unwatch = this.watch(ref, (change) => {
+            if (change.op === "remove")
+                removed = true
             if (target === undefined)
                 return
             if (change.op === "remove" || (change.op === "delete" && change.page === target))
@@ -170,6 +173,8 @@ export class SketchBook {
             catch (_err: unknown) {
                 throw new SketchBookError("failed", "agent produced no valid SVG")
             }
+            if (removed)
+                throw new SketchBookError("missing", `book "${ref.book}" removed during generation`)
             if (!opts.append && (gone || target === undefined))
                 throw new SketchBookError("missing", `page "${ref.page ?? ref.alias}" of book "${ref.book}" removed during generation`)
             const into = opts.append ? ref : { shelf: ref.shelf, book: ref.book, page: target }

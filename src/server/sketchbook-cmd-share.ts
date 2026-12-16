@@ -42,6 +42,15 @@ const parseLabel = (value: string): string => {
     return value
 }
 
+/*  parse a grant of a share, collecting the repeated ones
+    (as "argParser" replaces the validation of "choices")  */
+const parseGrant = (value: string, previous: ShareGrant[] = []): ShareGrant[] => {
+    const grant = SHARE_GRANTS.find((candidate) => candidate === value)
+    if (grant === undefined)
+        throw new InvalidArgumentError(`expected one of ${SHARE_GRANTS.join(", ")}`)
+    return [ ...previous, grant ]
+}
+
 /*  parse a duration "<n>[smhd]" (seconds, minutes, hours, or days) into seconds  */
 const parseDuration = (value: string): number => {
     const m = /^(\d+)([smhd]?)$/.exec(value)
@@ -85,8 +94,7 @@ export class SketchbookCmdShare {
             .addOption(new Option("-m, --mode <mode>", "mode of the share (only viewing, or also editing the pages)")
                 .choices(SHARE_MODES).default("read-only"))
             .addOption(new Option("-g, --grant <grant>", "grant of a read-write share (repeatable)")
-                .choices(SHARE_GRANTS).argParser((value: string, previous: string[] | undefined) =>
-                    [ ...previous ?? [], value ]))
+                .choices(SHARE_GRANTS).argParser(parseGrant))
             .option("-L, --label <label>", "label of the share, naming the guest", parseLabel, SHARE_LABEL)
             .option("-t, --ttl <duration>", "validity of the share \"<n>[smhd]\" (default: 7d)", parseDuration)
             .option("-r, --revoke <id>", "revoke the share \"S-<id>\" instead")

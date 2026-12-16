@@ -10,7 +10,7 @@ import { flushSync }                             from "react-dom"
 import type { CSSProperties, DragEvent,
     ReactElement }                               from "react"
 
-import { SHARE_LABEL }                           from "../common/sketchbook-common"
+import { SHARE_LABEL, SHARE_TTL }                from "../common/sketchbook-common"
 import type { Page, BookInfo, Share }            from "../common/sketchbook-common"
 import { shelfKind }                             from "./sketchbook-api"
 import type { ShareOptions }                     from "./sketchbook-api"
@@ -22,6 +22,9 @@ import type { Theme }                            from "./sketchbook-util-theme"
 
 /*  the custom type of a dragged page tile  */
 const DRAG_TYPE = "application/x-sketchbook-page"
+
+/*  the default validity of a share of a book (in days)  */
+const SHARE_DAYS = SHARE_TTL / (24 * 60 * 60)
 
 /*  format a time (in milliseconds since the epoch) in local time as "YYYY-MM-DD HH:MM"  */
 const timestamp = (time: number): string => {
@@ -73,8 +76,9 @@ export const Sidebar = (props: {
 
     /*  the anchor of the open popup of the book information (the vertical center and the right
         edge of the book box, as the popup is fixed, because the sidebar clips its content), its
-        placement (its top and the offset of its arrow, once measured), its container, and its
-        information  */
+        placement (its top and the offset of its arrow, once measured), its information, the
+        shares of the book (reloaded on every change counted by "sharing"), the label and the AI
+        grant of a new share, and its container and bubble  */
     const [ about,   setAbout   ] = useState<{ center: number, left: number } | null>(null)
     const [ place,   setPlace   ] = useState<{ top: number, arrow: number } | null>(null)
     const [ details, setDetails ] = useState<BookInfo | null>(null)
@@ -303,13 +307,13 @@ export const Sidebar = (props: {
                                     </label>
                                     <div className="create">
                                         <button
-                                            title="share book read-only for 7 days"
+                                            title={`share book read-only for ${SHARE_DAYS} days`}
                                             disabled={ai}
                                             onClick={() => { createShare("read-only") }}
                                         >
                                             Share Read-Only
                                         </button>
-                                        <button title="share book read-write for 7 days" onClick={() => { createShare("read-write") }}>
+                                        <button title={`share book read-write for ${SHARE_DAYS} days`} onClick={() => { createShare("read-write") }}>
                                             Share Read-Write
                                         </button>
                                     </div>

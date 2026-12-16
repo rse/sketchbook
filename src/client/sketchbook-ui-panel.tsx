@@ -46,6 +46,9 @@ const PREVIEW_SIZE = 400
 /*  the minimum interval in milliseconds between the starts of two local previews  */
 const PREVIEW_INTERVAL = 300
 
+/*  the duration in milliseconds of sliding the sidebar out or in (its CSS transition, plus a margin)  */
+const SLIDE_DURATION = 700
+
 /*  a QR-Code of the book (or dashboard): the label and the base URL of its way to the service,
     and its image  */
 export interface QrCode {
@@ -362,8 +365,8 @@ export const Panel = (): ReactElement => {
         a local edit is pending, whether a pointer is pressed (other than by its secondary
         button), the number of creations, deletions, and moves of pages caused
         by this client (which it already followed itself), the pages of the saves by this client
-        (whose updates it shows already), the queues of the change events and
-        of the saves, the time of the last start and the timer of a local preview, whether
+        (whose updates it shows already), the queues of the change events, of the saves, and of
+        the additions of pages, the time of the last start and the timer of a local preview, whether
         it is rendering or, after that, has to be rendered again, whether the book is removed,
         the renderings shown in the tiles (unless a local preview), whether they were
         refreshed from the service already (superseding the cached ones), and the abort
@@ -856,8 +859,8 @@ export const Panel = (): ReactElement => {
             return
         const elements = editor.getSceneElementsIncludingDeleted()
         const content  = elements.filter((el) => !el.isDeleted && pieceOf(el) === "content")
-        const outer    = content[0]?.groupIds[content[0].groupIds.length - 1]
-        if (outer !== undefined && content.every((el) => el.groupIds[el.groupIds.length - 1] === outer)) {
+        const outer    = content[0]?.groupIds.at(-1)
+        if (outer !== undefined && content.every((el) => el.groupIds.at(-1) === outer)) {
             const shared = new Set(content)
             editor.updateScene({
                 elements:      elements.map((el) => shared.has(el) ? newElementWith(el, { groupIds: el.groupIds.slice(0, -1) }) : el),
@@ -1145,7 +1148,9 @@ export const Panel = (): ReactElement => {
         setInfo(latest)
         setQrs(codes)
         if (codes.length > 0)
-            navigator.clipboard?.writeText(codes[0].url).catch(() => {})
+            navigator.clipboard?.writeText(codes[0].url).catch(() => {
+                /*  ignore a browser denying the clipboard, as the links are shown anyway  */
+            })
     }
 
     /*  create a share of the book and show its QR-Codes  */
@@ -1191,7 +1196,7 @@ export const Panel = (): ReactElement => {
             return
         let edge  = sidebar.getBoundingClientRect().right
         let frame = 0
-        const end = Date.now() + 700
+        const end = Date.now() + SLIDE_DURATION
         const step = (): void => {
             const right = sidebar.getBoundingClientRect().right
             const api   = excalidraw.current

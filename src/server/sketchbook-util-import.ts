@@ -72,7 +72,8 @@ interface FileData {
     the argument limit of its spreads into "Math.min/max"), the maximum number of points of all
     shapes (guarding against their amplification by references), the maximum number of selector
     tokens matched over all elements (guarding against the effort of excessive style sheets), the
-    maximum nesting depth of the tree of the pieces (guarding against the effort of its paths),
+    maximum nesting depth of the walk of an SVG (guarding against its recursion) and of the tree
+    of the pieces (guarding against the effort of its paths),
     the maximum side of the PNG rendering (guarding against excessive memory), the padding of the
     renderings, and the background color of the page  */
 const MAX_ELEMENTS  = 50000
@@ -119,7 +120,7 @@ const length = (text: string | null, ref: number, def: number): number =>
     /%\s*$/.test(text ?? "") ? num(text, 0) * ref / 100 : num(text, def)
 
 /*  parse the "viewBox" attribute of an element (null if missing or invalid)  */
-const viewBox = (el: Element): number[] | null => {
+export const viewBox = (el: Element): number[] | null => {
     const vb = (el.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
     return vb.length === 4 && vb.every((n) => Number.isFinite(n)) && vb[2] > 0 && vb[3] > 0 ? vb : null
 }
@@ -194,11 +195,11 @@ const declarationsOf = (text: string): Declaration[] => {
         const i = decl.indexOf(":")
         if (i <= 0)
             continue
-        const value     = decl.slice(i + 1).trim()
-        const important = /!\s*important$/i.test(value)
+        const raw       = decl.slice(i + 1).trim()
+        const important = /!\s*important$/i.test(raw)
+        const value     = important ? raw.replace(/!\s*important$/i, "").trim() : raw
         if (value !== "inherit")
-            decls.push({ name: decl.slice(0, i).trim().toLowerCase(),
-                value: important ? value.replace(/!\s*important$/i, "").trim() : value, important })
+            decls.push({ name: decl.slice(0, i).trim().toLowerCase(), value, important })
     }
     return decls
 }
@@ -575,8 +576,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
 
     /*  map the view box of the root onto its width and height (uniformly scaled and centered),
         where the view box (else the size of the root) is the viewport of percentage lengths  */
-    const vb = viewBox(root)
-    let ctm  = IDENTITY
+    const vb     = viewBox(root)
+    let ctm      = IDENTITY
     let viewport = [ pixels(root.getAttribute("width"), 100), pixels(root.getAttribute("height"), 100) ]
     if (vb !== null) {
         const w = pixels(root.getAttribute("width"),  vb[2])
@@ -603,7 +604,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
         if ((matches += cost) > MAX_MATCHES)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_MATCHES} style matches)`)
         const style = styleOf(el, parent, rules)
-        if (style === null || depth > 32)
+        if (style === null || depth > MAX_DEPTH)
             return
         const transform = el.getAttribute("transform")
         if (transform !== null)
@@ -611,17 +612,17 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
         const children = (node: Element, level = depth): void => {
             for (let i = 0; i < node.childNodes.length; i++) {
                 const child = node.childNodes.item(i)
-                if (child !== null && child.nodeType === child.ELEMENT_NODE)
-                    walk(child as Element, m, style, level)
+                if (child !== null && isElement(child))
+                    walk(child, m, style, level)
             }
         }
         /*  walk the children of a symbol or nested SVG element in its own viewport (of a size
             relative to the current one), mapped from its view box (uniformly scaled and centered)  */
         const nested = (node: Element, width: string | null, height: string | null): void => {
             const outer = viewport
-            const w = length(width,  outer[0], outer[0])
-            const h = length(height, outer[1], outer[1])
-            const vb = viewBox(node)
+            const w     = length(width,  outer[0], outer[0])
+            const h     = length(height, outer[1], outer[1])
+            const vb    = viewBox(node)
             viewport = [ w, h ]
             if (vb !== null) {
                 const s = Math.min(w / vb[2], h / vb[3])
@@ -855,9 +856,9 @@ export const attachmentSize = (data: Buffer, format: ImportFormat): Point => {
         return [ data.readUInt32BE(16), data.readUInt32BE(20) ]
     }
     const root = svgRoot(data.toString("utf8"))
-    const vb   = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).filter((s) => s !== "").map(Number)
-    const w    = pixels(root.getAttribute("width"),  vb[2] ?? 0)
-    const h    = pixels(root.getAttribute("height"), vb[3] ?? 0)
+    const vb   = viewBox(root)
+    const w    = pixels(root.getAttribute("width"),  vb?.[2] ?? 0)
+    const h    = pixels(root.getAttribute("height"), vb?.[3] ?? 0)
     return w > 0 && h > 0 ? [ w, h ] : ATTACHMENT_SIZE
 }
 
@@ -878,9 +879,9 @@ export const svgTree = (root: Element): SvgNode[] => {
         const result: Element[] = []
         for (let i = 0; i < el.childNodes.length; i++) {
             const child = el.childNodes.item(i)
-            if (child !== null && child.nodeType === child.ELEMENT_NODE && (child as Element).namespaceURI === SVG_NS
-                && !SVG_UNDRAWN.includes((child as Element).localName ?? ""))
-                result.push(child as Element)
+            if (child !== null && isElement(child) && child.namespaceURI === SVG_NS
+                && !SVG_UNDRAWN.includes(child.localName ?? ""))
+                result.push(child)
         }
         return result
     }

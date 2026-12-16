@@ -181,7 +181,7 @@
             line-height:    1
             color:          var(--c-text)
             cursor:         pointer
-            &:hover
+            :root[data-hover] &:hover
                 background:     var(--c-select)
                 color:          var(--c-select-text)
     @media (hover: hover)
@@ -223,7 +223,7 @@
         font-size:       13px
         color:           var(--c-accent)
         cursor:          pointer
-        &:hover
+        :root[data-hover] &:hover
             background:      var(--c-select)
         svg
             flex:            0 0 auto

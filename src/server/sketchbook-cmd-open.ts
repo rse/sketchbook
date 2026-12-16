@@ -76,8 +76,10 @@ export class SketchbookCmdOpen {
             (where a service without a token, given or generated, mints none)  */
         const minted = await fetch(new URL("api/ticket", base),
             { method: "POST", headers, signal: AbortSignal.timeout(30 * 1000) })
-        if (!minted.ok)
-            throw new Error(`failed to mint ticket: HTTP ${minted.status}`)
+        if (!minted.ok) {
+            const data = await minted.json().catch(() => null) as { error?: string } | null
+            throw new Error(`failed to mint ticket: ${data?.error ?? `HTTP ${minted.status}`}`)
+        }
         const ticket = ((await minted.json()) as { ticket: string | null }).ticket ?? undefined
         const link   = clientUrl(base, { ...ref, shelf }, ticket)
         await report(formatSketchbookUri(ref), link,

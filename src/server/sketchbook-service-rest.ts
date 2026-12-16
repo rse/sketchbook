@@ -16,7 +16,7 @@ import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage, isShelf }            from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
-import { shareOf }                       from "./sketchbook-service-share.js"
+import { shareOf }                       from "./sketchbook-service-session.js"
 import type { AgentTool }                from "./sketchbook-util-agent.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 
@@ -405,11 +405,14 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         },
         handler: api(async (request, h) => {
             const { initially, ws, ctx: wsCtx } = request.websocket()
-            if (initially)
-                wsCtx.beat = setInterval(() => {
-                    if (ws.readyState === ws.OPEN)
-                        ws.send("{}")
-                }, 20 * 1000)
+            if (initially) {
+                /*  beat only while still connected, as the disconnect may have happened meanwhile  */
+                if (ws.readyState === ws.OPEN)
+                    wsCtx.beat = setInterval(() => {
+                        if (ws.readyState === ws.OPEN)
+                            ws.send("{}")
+                    }, 20 * 1000)
+            }
             else {
                 const sub = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, all?: unknown }
                 if (sub.all !== true && (!isShelf(sub.shelf) || typeof sub.book !== "string"))

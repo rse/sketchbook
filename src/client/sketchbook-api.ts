@@ -13,9 +13,8 @@ import type { Page, PageFormat, Info,
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", no page (the last
     selected one), and no ticket, an all-digit page designation is a page number, otherwise a
-    page alias, and a route without
-    shelf, book, and page (but optionally with a ticket, also as the short form "#/X-<id>")
-    is the one of the dashboard  */
+    page alias, and a route without shelf, book, and page (but optionally with a ticket, also
+    as the short form "#/X-<id>") is the one of the dashboard  */
 export interface Route {
     shelf:     string
     book:      string
@@ -325,7 +324,7 @@ export class Api {
         return (await this.call("PATCH", `${this.book}/${page}`, body)).json() as Promise<Page>
     }
 
-    /*  list the read-only shares of the book  */
+    /*  list the shares of the book  */
     async shares (): Promise<Share[]> {
         return (await this.call("GET", `shares?shelf=${encodeURIComponent(this.route.shelf)}` +
             `&book=${encodeURIComponent(this.route.book)}`)).json() as Promise<Share[]>
@@ -337,7 +336,7 @@ export class Api {
             .json() as Promise<Share>
     }
 
-    /*  revoke a read-only share  */
+    /*  revoke a share  */
     async revoke (id: string): Promise<void> {
         await this.call("DELETE", `shares/${encodeURIComponent(id)}`)
     }

@@ -11,6 +11,7 @@ import type Hapi                   from "@hapi/hapi"
 
 import { SESSION, REMOTE_SESSION,
     clientHash }                   from "../common/sketchbook-common.js"
+import type { Share }              from "../common/sketchbook-common.js"
 import { SketchBookError }         from "./sketchbook-api-store.js"
 import type { SketchbookRef }      from "./sketchbook-api-url.js"
 
@@ -41,6 +42,10 @@ export const sessionResolver = (trusted: (request: Hapi.Request) => boolean): Se
         return { session, project: projects.get(session) }
     }
 }
+
+/*  the share of a request, as determined by the access guard (null for the owner)  */
+export const shareOf = (request: Hapi.Request): Share | null =>
+    (request.plugins as { sketchbook?: { share?: Share } }).sketchbook?.share ?? null
 
 /*  generate a random session id of 8 upper-case letters and digits  */
 export const sessionId = (): string => {
