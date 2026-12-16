@@ -248,7 +248,7 @@ where a connected rich client counts as activity. It records its process ID in
 `~/.sketchbook/service-<port>.pid`. Unless in the foreground, it finally prints the URLs of the
 dashboard of the rich client (carrying a fresh ticket with a token) and of the MCP endpoint locally,
 directly (unless through a loopback address), and through the tunnel (while established), but
-never the token.
+never the token (only the file of a generated one).
 
 With `--quiet`, `service start`, `service restart`, and `service stop` print only errors: neither
 their status line, URLs, QR-Codes, and tunnel notes, nor (in the foreground) the log messages
@@ -294,8 +294,8 @@ URL. With `--tunnel-header` (repeatable, default: environment variable
 `<name>: <value>` with the tunnel registration. With `--tunnel-token` (default: environment
 variable `SKETCHBOOK_TUNNEL_TOKEN`), it sends the token of an own tunnel server of
 `sketchbook tunnel`, as `Authorization: Bearer <token>`, overriding such a given header, as
-pipenet itself does not authenticate. All endpoints except `/mcp` and `/api`, which without
-`--token` accept local requests only, are reachable through it. A failed tunnel is
+pipenet itself does not authenticate. All endpoints are reachable through it, where `/mcp` and
+`/api` always require the token (see below). A failed tunnel is
 re-established automatically, and the re-opening of its dropped connections is throttled
 (spaced by a gap growing up to 10 seconds), to not flood the service. The tunnel probes
 itself end-to-end every 10 seconds (first 2 seconds after its establishment), to stay alive and
@@ -307,6 +307,16 @@ endpoints `/mcp` and `/api` accept remote requests, but require the token as
 instead, reusable for 10 minutes, which the rich client redeems at `POST /api/login` for an
 `HttpOnly` session cookie on `/api` (also authenticating the WebSocket `/api/events`), and removes
 from its URL. A new ticket can be requested at `POST /api/ticket`.
+
+Without `--token`, a service exposed through its tunnel or on an address other than a loopback
+one generates a token once into `~/.sketchbook/service-<port>.token` (readable only by the user),
+and reports this file with its URLs, for configuring remote MCP clients. Local clients of the
+user (CLI and bridge) instead authenticate with the local key of the service.
+
+Failed authentications by token or ticket are throttled globally (as all tunnel requests come
+from a loopback address): after a burst of 20, only 10 per minute are checked, the others are
+rejected with HTTP status `429`, which limits guessing a token, but meanwhile also rejects valid
+tokens (not session cookies and the local key).
 
 The session cookie is valid for 30 days, and is renewed on every load of the rich client, so the
 plain base URL (e.g. bookmarked on a tablet) keeps working while used at least every 30 days. It is
@@ -353,7 +363,7 @@ responding, occupied by a foreign service, or not running, with exit code `0` if
 else `1`. A service not responding is awaited up to 10 seconds by `open` and `mcp`, instead of
 starting another. For a running service, it prints its MCP endpoints and dashboard URLs like
 `service start`, where a service requiring a token reports them only with `--token` (default:
-environment variable `SKETCHBOOK_TOKEN`).
+environment variable `SKETCHBOOK_TOKEN`) or for its user (through its local key).
 
 ```bash
 $ sketchbook tunnel -d|--domain <domain> -k|--token <token>

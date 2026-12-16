@@ -178,8 +178,8 @@ export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint
     return new URL(`http://${host.includes(":") ? `[${host}]` : host}:${opts.port}${endpoint}`)
 }
 
-/*  the log file, the PID file, or the key file of the service on a port  */
-const serviceFile = (port: number, kind: "log" | "pid" | "key"): string =>
+/*  the log file, the PID file, the key file, or the token file of the service on a port  */
+const serviceFile = (port: number, kind: "log" | "pid" | "key" | "token"): string =>
     path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
 
 /*  the local key of the service on a port (null if not yet created), readable only by its user,
@@ -193,6 +193,36 @@ export const serviceKey = (port: number): string | null => {
     catch (_err: unknown) {
         return null
     }
+}
+
+/*  the generated token of the service on a port, required while it is exposed without a given
+    token, readable only by its user, and created only once (exclusively, so concurrently started
+    services agree on it, and persistently, so its session cookies survive restarts)  */
+const serviceToken = (port: number): string => {
+    const tokenFile = serviceFile(port, "token")
+    const token     = crypto.randomBytes(32).toString("base64url")
+    try {
+        fs.mkdirSync(path.dirname(tokenFile), { recursive: true })
+        fs.writeFileSync(tokenFile, `${token}\n`, { mode: 0o600, flag: "wx" })
+        fs.chmodSync(tokenFile, 0o600)
+        log.write("info", `service: token: generated into "${tokenFile}"`)
+        return token
+    }
+    catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST")
+            throw err
+    }
+    const existing = fs.readFileSync(tokenFile, "utf8").trim()
+    if (!LOCAL_KEY.test(existing))
+        throw new Error(`invalid token file "${tokenFile}"`)
+    return existing
+}
+
+/*  the headers of a client controlling the local service: its local key and the token (if any)  */
+const controlHeaders = (opts: Pick<ServiceOptions, "port" | "token">): Record<string, string> => {
+    const key = serviceKey(opts.port)
+    return { ...(key !== null ? { "Sketchbook-Key": key } : {}),
+        ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}) }
 }
 
 /*  probe the service over HTTPS (as a TLS service closes a plain HTTP connection), without
@@ -412,13 +442,31 @@ export class SketchbookCmdService {
         const isLocal = (request: Hapi.Request): boolean =>
             allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
 
+        /*  require a token while the service is exposed (through the tunnel, or on an address other
+            than a loopback one), generating a persistent one if none is given  */
+        const loopback = /^127\./.test(opts.addr) || opts.addr === "::1" || opts.addr === "localhost"
+        const token    = opts.token || (opts.tunnel || !loopback ? serviceToken(opts.port) : undefined)
+
         /*  with a token, instead accept any "Host" header on the MCP and API endpoints, but require
             the token as a bearer token or (on the API endpoints) the session cookie of a browser
             (where the cookie is secure if the browser reached the service through HTTPS)  */
-        const auth = opts.token ? new ServiceAuth(opts.token, opts.port, tls !== undefined, () => {
+        const auth = token ? new ServiceAuth(token, opts.port, tls !== undefined, () => {
             const tunnel = tunnelUrl()
             return tunnel !== null ? new URL(tunnel).host : null
         }) : null
+
+        /*  the local key of the service (persistent, established once listening), proving the
+            locality of a request from a local address (where the tunnel connects through one,
+            too, but cannot know the key)  */
+        let localKey: Buffer | null = null
+        const keyDigest = (key: string): Buffer => crypto.createHash("sha256").update(key).digest()
+        const keyed     = (request: Hapi.Request): boolean => {
+            const key = request.headers["sketchbook-key"]
+            return localKey !== null && typeof key === "string"
+                && crypto.timingSafeEqual(keyDigest(key), localKey)
+                && [ "127.0.0.1", "::1", "::ffff:127.0.0.1", opts.addr, `::ffff:${opts.addr}` ]
+                    .includes(request.info.remoteAddress)
+        }
 
         /*  track the requests in flight (except the WebSocket messages injected as requests,
             as WebSocket peers are tracked separately, and the probes, as the tunnel probes itself
@@ -438,7 +486,12 @@ export class SketchbookCmdService {
                 })
             }
             const guarded = request.path === "/mcp" || request.path === "/api" || request.path.startsWith("/api/")
-            if (guarded && auth !== null && request.path !== "/api/login" && !auth.check(request))
+            const verdict = guarded && auth !== null && request.path !== "/api/login" && !keyed(request) ?
+                auth.check(request) : "valid"
+            if (verdict === "throttled")
+                return h.response({ error: "too many failed authentications" }).code(429)
+                    .header("Retry-After", "6").takeover()
+            else if (verdict === "invalid")
                 return h.response({ error: "invalid token" }).code(401)
                     .header("WWW-Authenticate", "Bearer").takeover()
             else if (guarded && auth === null && !isLocal(request))
@@ -468,19 +521,11 @@ export class SketchbookCmdService {
         const publicUrl = (): string =>
             tunnelUrl() ?? directUrl()
 
-        /*  the local key of the service (persistent, established once listening)  */
-        let localKey: Buffer | null = null
-        const keyDigest = (key: string): Buffer => crypto.createHash("sha256").update(key).digest()
-
         /*  determine the session of a request, taking the project directory of a session (with or
-            without a token) from local requests carrying the local key (as the tunnel connects through
-            a loopback address, too), to a service without an explicitly given project directory  */
-        const sessionOf = sessionResolver((request) => {
-            const key = request.headers["sketchbook-key"]
-            return opts.projectDir === undefined && localKey !== null && typeof key === "string"
-                && crypto.timingSafeEqual(keyDigest(key), localKey)
-                && [ "127.0.0.1", "::1", "::ffff:127.0.0.1" ].includes(request.info.remoteAddress)
-        })
+            without a token) from local requests carrying the local key, to a service without an
+            explicitly given project directory  */
+        const sessionOf = sessionResolver((request) =>
+            opts.projectDir === undefined && keyed(request))
 
         /*  answer the probe of the service lifecycle management, identifying the service
             (outside "/api", as it has to answer without any token)  */
@@ -549,7 +594,7 @@ export class SketchbookCmdService {
             process.on(signal, () => { stop(`received ${signal}`).catch(() => {}) })
 
         /*  expose the service through a self-re-establishing pipenet tunnel (where "/mcp" and "/api"
-            stay local due to their "Host" check without a token), awaiting its establishment (up to
+            always require the token), awaiting its establishment (up to
             3 seconds) before listening, so the first requests on the fly already learn its URL  */
         if (opts.tunnel) {
             tunnel = new PipenetTunnel({ server: opts.tunnelServer, name: opts.tunnelName,
@@ -617,10 +662,10 @@ export class SketchbookCmdService {
     }
 
     /*  await the tunnel of a running service to be established, up to a timeout in milliseconds,
-        returning whether it is established (or not determinable, e.g. without a token)  */
+        returning whether it is established (or not determinable, e.g. without access)  */
     static async tunneled (opts: Pick<ServiceOptions, "addr" | "port" | "token">, timeout: number): Promise<boolean> {
-        const headers: Record<string, string> = opts.token ? { Authorization: `Bearer ${opts.token}` } : {}
-        const until = Date.now() + timeout
+        const headers = controlHeaders(opts)
+        const until   = Date.now() + timeout
         while (true) {
             const response = await fetch(serviceUrl(opts, "/api/info"),
                 { headers, signal: AbortSignal.timeout(2000) }).catch(() => null)
@@ -652,10 +697,11 @@ export class SketchbookCmdService {
 
     /*  report the dashboard URLs and the MCP endpoints of a running service (locally, directly
         unless through a loopback address, and through its tunnel while established), but never
-        its token (empty if not determinable, e.g. over TLS), optionally followed by the QR-Codes of
-        the dashboard URLs for other devices (direct and tunnel), if the terminal can show them  */
+        its token (only the file of a generated one), empty if not determinable (e.g. over TLS),
+        optionally followed by the QR-Codes of the dashboard URLs for other devices (direct and
+        tunnel), if the terminal can show them  */
     static async endpoints (opts: Pick<ServiceOptions, "addr" | "port" | "token">, qr = false): Promise<string> {
-        const headers: Record<string, string> = opts.token ? { Authorization: `Bearer ${opts.token}` } : {}
+        const headers  = controlHeaders(opts)
         const response = await fetch(serviceUrl(opts, "/api/info"),
             { headers, signal: AbortSignal.timeout(2000) }).catch(() => null)
         if (response?.status === 401)
@@ -682,9 +728,12 @@ export class SketchbookCmdService {
         const direct = info.directUrl !== null ? new URL("", info.directUrl).href : local
         const codes  = [ { label: "dashboard, direct:", base: info.directUrl }, { label: "dashboard, tunnel:", base: info.tunnelUrl } ]
             .flatMap(({ label, base }) => base !== null ? [ { label, url: new URL("", base).href + hash } ] : [])
+        const tokenFile = serviceFile(opts.port, "token")
+        const generated = !opts.token && (info.directUrl !== null || info.tunnelUrl !== null) && fs.existsSync(tokenFile)
         return urls(local, info.directUrl !== null && direct === local ? "direct" : "local") +
             (direct !== local ? urls(direct, "direct") : "") +
             (info.tunnelUrl !== null ? urls(info.tunnelUrl, "tunnel") : "") +
+            (generated ? line("Token", tokenFile, "MCP, generated, for remote clients") : "") +
             (qr && terminalQr() ? terminalQrCodes(codes) : "")
     }
 

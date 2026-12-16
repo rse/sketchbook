@@ -127,7 +127,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cmd-service.ts`: the Hapi-based HTTP backing service
         (`SketchbookCmdService.serve()`) with the TLS/Let's Encrypt setup, the access guard of
-        `/mcp` and `/api` (local `Host` only, or token or session cookie), the endpoints
+        `/mcp` and `/api` (local `Host` only, or token, session cookie, or local key, where an
+        exposed service without `--token` generates one into `service-<port>.token`), the endpoints
         `GET /probe` (the identity probe, without token) and `/` (rich client), the registration of
         the `/api` and `/mcp` endpoints, the idle timeout, and the optional pipenet tunnel, plus its
         lifecycle control `SketchbookCmdService.{start,stop,restart,status}()` (detached start, PID
@@ -166,7 +167,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-service-auth.ts`: the authentication `ServiceAuth` of a service with
         a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an
         HMAC of the token, valid for 30 days, and hence surviving restarts), the tickets of the rich
-        client URLs (reusable for 10 minutes), and the endpoints `POST /api/login` (redeeming a
+        client URLs (reusable for 10 minutes), the global throttling of failed authentications by
+        token or ticket (HTTP `429`), and the endpoints `POST /api/login` (redeeming a
         ticket for the cookie, or renewing a still valid cookie on every load of the rich client)
         and `POST /api/ticket`
 

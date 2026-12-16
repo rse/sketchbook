@@ -8,11 +8,22 @@ import * as crypto                       from "node:crypto"
 
 import type Hapi                         from "@hapi/hapi"
 
+import { log }                           from "./sketchbook-util-log.js"
+
 /*  the validity of a ticket in milliseconds  */
 const TICKET_TTL = 10 * 60 * 1000
 
 /*  the validity of a session in seconds  */
 const SESSION_TTL = 30 * 24 * 60 * 60
+
+/*  the bucket of failed authentication attempts (by token or ticket), refilled by one every
+    6 seconds, globally (as all tunnel requests come from a loopback address), so guessing
+    is limited to a burst of 20 and then 10 attempts per minute  */
+const ATTEMPTS_MAX    = 20
+const ATTEMPTS_REFILL = 6 * 1000
+
+/*  the verdict of an authentication check  */
+export type AuthVerdict = "valid" | "invalid" | "throttled"
 
 /*  the digest of a secret, for comparing it in constant time  */
 const digest = (data: string): Buffer =>
@@ -26,7 +37,9 @@ export class ServiceAuth {
     private bearerDigest: Buffer
     private sessionKey:   Buffer
     private cookie:       string
-    private tickets = new Map<string, number>()
+    private tickets  = new Map<string, number>()
+    private attempts = ATTEMPTS_MAX
+    private refilled = Date.now()
 
     /*  create the authentication for the token of the service on a port, where the session
         cookie is named after the port (as cookies are shared across the ports of a host)
@@ -58,6 +71,25 @@ export class ServiceAuth {
         return ticket
     }
 
+    /*  determine whether failed authentication attempts are left, after refilling the bucket  */
+    private available (): boolean {
+        const now = Date.now()
+        if (this.attempts >= ATTEMPTS_MAX)
+            this.refilled = now
+        else {
+            const refill = Math.floor((now - this.refilled) / ATTEMPTS_REFILL)
+            this.attempts = Math.min(this.attempts + refill, ATTEMPTS_MAX)
+            this.refilled += refill * ATTEMPTS_REFILL
+        }
+        return this.attempts > 0
+    }
+
+    /*  consume a failed authentication attempt, warning once the bucket is empty  */
+    private failed (): void {
+        if (--this.attempts === 0)
+            log.write("warning", "service: auth: too many failed authentications, throttling")
+    }
+
     /*  check whether a request carries the token as bearer token  */
     private bearer (request: Hapi.Request): boolean {
         const auth = (request.headers.authorization as string | undefined) ?? ""
@@ -84,9 +116,19 @@ export class ServiceAuth {
         return mac.length === expected.length && crypto.timingSafeEqual(mac, expected)
     }
 
-    /*  check whether a request is authenticated (by the session cookie on "/api" only)  */
-    check (request: Hapi.Request): boolean {
-        return this.bearer(request) || (request.path.startsWith("/api/") && this.session(request))
+    /*  check whether a request is authenticated (by the session cookie on "/api" only, which is
+        not guessable, or else by a bearer token, which is throttled on failures)  */
+    check (request: Hapi.Request): AuthVerdict {
+        if (request.path.startsWith("/api/") && this.session(request))
+            return "valid"
+        else if (request.headers.authorization === undefined)
+            return "invalid"
+        else if (!this.available())
+            return "throttled"
+        else if (this.bearer(request))
+            return "valid"
+        this.failed()
+        return "invalid"
     }
 
     /*  register the endpoints "/api/login" (redeeming a ticket or the token for a session cookie,
@@ -101,9 +143,17 @@ export class ServiceAuth {
                 const body    = (request.payload ?? {}) as { ticket?: unknown }
                 const ticket  = typeof body.ticket === "string" ? body.ticket : ""
                 const expires = this.tickets.get(ticket)
-                if (!(this.session(request) || (expires !== undefined && expires > Date.now())
-                    || crypto.timingSafeEqual(digest(ticket), this.tokenDigest)))
-                    return h.response({ error: "invalid or expired ticket" }).code(401)
+                if (!this.session(request)) {
+                    if (ticket !== "" && !this.available())
+                        return h.response({ error: "too many failed authentications" }).code(429)
+                            .header("Retry-After", String(ATTEMPTS_REFILL / 1000))
+                    if (!((expires !== undefined && expires > Date.now())
+                        || crypto.timingSafeEqual(digest(ticket), this.tokenDigest))) {
+                        if (ticket !== "")
+                            this.failed()
+                        return h.response({ error: "invalid or expired ticket" }).code(401)
+                    }
+                }
                 const data    = `${Math.floor(Date.now() / 1000) + SESSION_TTL}.${crypto.randomBytes(16).toString("base64url")}`
                 const session = `${data}.${this.sign(data).toString("base64url")}`
                 const origin  = request.headers.origin as string | undefined

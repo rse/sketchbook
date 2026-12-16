@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+0.9.9 (2026-12-16)
+------------------
+
+-   BUGFIX [code]: Token Required for Exposed Service
+    Generates a persistent token for a service exposed via tunnel or non-loopback address without
+    `--token`, lets local clients authenticate by the local key, and throttles failed logins.
+
 0.9.8 (2026-12-16)
 ------------------
 
