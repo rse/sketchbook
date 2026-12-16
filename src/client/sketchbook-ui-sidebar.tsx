@@ -4,14 +4,18 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { useEffect, useRef, useState }           from "react"
+import { useEffect, useLayoutEffect,
+    useRef, useState }                           from "react"
 import { flushSync }                             from "react-dom"
-import type { DragEvent, ReactElement }          from "react"
+import type { CSSProperties, DragEvent,
+    ReactElement }                               from "react"
 
-import type { Page, BookInfo }                   from "../common/sketchbook-common"
+import { SHARE_LABEL }                           from "../common/sketchbook-common"
+import type { Page, BookInfo, Share }            from "../common/sketchbook-common"
 import { shelfKind }                             from "./sketchbook-api"
+import type { ShareOptions }                     from "./sketchbook-api"
 import { CLONE_ICON, COPY_ICON, PASTE_ICON,
-    ADD_ICON, EXIT_ICON, useDismiss }            from "./sketchbook-ui-editor"
+    ADD_ICON, EXIT_ICON, QR_ICON, useDismiss }   from "./sketchbook-ui-editor"
 import logoLight                                 from "../../etc/sketchbook-logo-light.svg"
 import logoDark                                  from "../../etc/sketchbook-logo-dark.svg"
 import type { Theme }                            from "./sketchbook-util-theme"
@@ -27,9 +31,11 @@ const timestamp = (time: number): string => {
 }
 
 /*  the sidebar next to the editor: the logo, the info about the book (with the popup of its
-    creation and modification times and its numbers of pages and attachments), the page tiles
-    (selected by a click, renamed in place, cloned, copied, removed, and moved by drag and drop),
-    the add tab (plus the paste tab of a copied page), and the footer  */
+    creation and modification times, its numbers of pages and attachments, and its shares,
+    created, shown, and revoked there), the page tiles (selected by a click, renamed in place,
+    cloned, copied, removed, and moved by drag and drop), the add tab (plus the paste tab of a
+    copied page), and the footer, where a share session neither reaches the dashboard nor copies
+    or pastes pages, nor sees the shares, and a read-only one only selects the pages  */
 export const Sidebar = (props: {
     shelf:        string
     book:         string
@@ -40,8 +46,14 @@ export const Sidebar = (props: {
     tiles:        Record<number, string>
     current:      number
     pastable:     boolean
+    guest:        boolean
+    readOnly:     boolean
     run:          (action: () => Promise<void>) => void
     onInfo:       () => Promise<BookInfo>
+    onShares:     () => Promise<Share[]>
+    onShare:      (opts: ShareOptions) => Promise<void>
+    onShowShare:  (share: Share) => void
+    onRevoke:     (id: string) => Promise<void>
     onSelect:     (page: number) => Promise<void>
     onAdd:        () => Promise<void>
     onMove:       (page: number, to: number) => Promise<void>
@@ -59,16 +71,44 @@ export const Sidebar = (props: {
     /*  the input field of the alias of a page during its in-place editing  */
     const aliasInput = useRef<HTMLInputElement | null>(null)
 
-    /*  the position of the open popup of the book information (vertically centered right of the
-        book box, fixed, as the sidebar clips its content), its container, and its information  */
-    const [ about,   setAbout   ] = useState<{ top: number, left: number } | null>(null)
+    /*  the anchor of the open popup of the book information (the vertical center and the right
+        edge of the book box, as the popup is fixed, because the sidebar clips its content), its
+        placement (its top and the offset of its arrow, once measured), its container, and its
+        information  */
+    const [ about,   setAbout   ] = useState<{ center: number, left: number } | null>(null)
+    const [ place,   setPlace   ] = useState<{ top: number, arrow: number } | null>(null)
     const [ details, setDetails ] = useState<BookInfo | null>(null)
+    const [ shares,  setShares  ] = useState<Share[]>([])
+    const [ sharing, setSharing ] = useState(0)
+    const [ label,   setLabel   ] = useState("")
+    const [ ai,      setAi      ] = useState(false)
     const aboutBox = useRef<HTMLDivElement | null>(null)
+    const bubble   = useRef<HTMLDivElement | null>(null)
     useDismiss(about !== null, aboutBox, () => { setAbout(null) })
     const toggleAbout = (ev: { currentTarget: HTMLElement }): void => {
         const box = ev.currentTarget.getBoundingClientRect()
-        setAbout(about !== null ? null : { top: box.top + box.height / 2, left: box.right + 12 })
+        setPlace(null)
+        setAbout(about !== null ? null : { center: box.top + box.height / 2, left: box.right + 12 })
     }
+
+    /*  place the popup vertically centered at the book box, but never above the bottom of the
+        top-level row of buttons of the canvas (anew on every change of its height), with its
+        arrow still pointing at the book box  */
+    useLayoutEffect(() => {
+        const el = bubble.current
+        if (about === null || el === null)
+            return
+        const arrange = (): void => {
+            const limit = Math.max(0, ...[ ".panel > .editor .canvas-actions", ".panel > .editor .App-menu_top" ]
+                .map((selector) => document.querySelector(selector)?.getBoundingClientRect().bottom ?? 0)) + 8
+            const top   = Math.max(about.center - el.offsetHeight / 2, limit)
+            setPlace({ top, arrow: about.center - top })
+        }
+        arrange()
+        const observer = new ResizeObserver(arrange)
+        observer.observe(el)
+        return () => { observer.disconnect() }
+    }, [ about ])
 
     /*  load the book information while its popup is open, anew on every change of the book
         (as each one refreshes the pages)  */
@@ -86,6 +126,22 @@ export const Sidebar = (props: {
         })
         return () => { valid = false }
     }, [ open, props.pages ])
+
+    /*  load the shares of the book while its popup is open (not for a share session itself),
+        anew on every creation or revocation of one  */
+    useEffect(() => {
+        if (!open || props.guest)
+            return
+        let valid = true
+        props.onShares().then((list) => {
+            if (valid)
+                setShares(list)
+        }).catch(() => {
+            if (valid)
+                setShares([])
+        })
+        return () => { valid = false }
+    }, [ open, sharing ])
 
     /*  start the in-place editing of the alias of a page, rendering and focusing its input field
         synchronously within the tap or click, as touch devices (especially iOS) show their
@@ -154,27 +210,48 @@ export const Sidebar = (props: {
         return cls
     }
 
-    /*  render the logo, the info, the tiles, the add tab, and the footer  */
+    /*  create a share of the book (with the grant of the AI generation for a read-write one only)  */
+    const createShare = (mode: Share["mode"]): void => {
+        props.run(async () => {
+            await props.onShare({ mode, grants: mode === "read-write" && ai ? [ "ai" ] : [],
+                label: label.trim() !== "" ? label.trim() : SHARE_LABEL })
+            setSharing((old) => old + 1)
+        })
+    }
+
+    /*  render the logo, the info, the tiles, the add tab, and the footer (where a share session
+        has no way to the dashboard)  */
     return (
-        <div className="sidebar">
+        <div className={`sidebar${props.guest ? " guest" : ""}`}>
             <img
                 className="logo"
                 src={props.theme === "dark" ? logoDark : logoLight}
                 alt="SketchBook"
-                title="open dashboard"
-                onClick={() => { window.location.hash = "#/" }}
+                title={props.guest ? undefined : "open dashboard"}
+                onClick={() => {
+                    if (!props.guest)
+                        window.location.hash = "#/"
+                }}
             />
             <div className="info">
-                <button className="add exit" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
-                    {EXIT_ICON} Exit Book
-                </button>
+                {!props.guest && (
+                    <button className="add exit" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
+                        {EXIT_ICON} Exit Book
+                    </button>
+                )}
                 <div className="about" ref={aboutBox}>
                     <div className={`book${open ? " active" : ""}`} title="information about book" onClick={toggleAbout}>
                         <div className="shelf"><span className="prefix">Shelf:</span> {shelfKind(props.shelf)}</div>
                         <span className="prefix">Book:</span> {props.book}
                     </div>
                     {about !== null && (
-                        <div className="bubble" style={{ top: about.top, left: about.left }}>
+                        <div
+                            className="bubble"
+                            ref={bubble}
+                            style={{ top: place?.top ?? about.center, left: about.left,
+                                visibility: place === null ? "hidden" : undefined,
+                                "--arrow": `${place?.arrow ?? 0}px` } as CSSProperties}
+                        >
                             <div className="title">Book Information</div>
                             <table>
                                 <tbody>
@@ -184,6 +261,60 @@ export const Sidebar = (props: {
                                     <tr><td>Attachments:</td><td>{details?.attachments ?? "-"}</td></tr>
                                 </tbody>
                             </table>
+                            {!props.guest && (
+                                <div className="shares">
+                                    <div className="title">Book Shares</div>
+                                    {shares.map((share) => (
+                                        <div className="share" key={share.id}>
+                                            <span title={`until ${timestamp(share.expires)}`}>
+                                                {share.label} · {share.mode === "read-write" ? "RW" : "RO"}
+                                                {share.grants.map((grant) => `+${grant.toUpperCase()}`).join("")}
+                                                {" · "}{timestamp(share.expires).replace(/ .*$/, "")}
+                                            </span>
+                                            <button
+                                                title="show QR-Codes and copy link"
+                                                onClick={() => { props.onShowShare(share) }}
+                                            >
+                                                {QR_ICON}
+                                            </button>
+                                            <button
+                                                title="revoke share"
+                                                onClick={() => {
+                                                    props.run(async () => {
+                                                        await props.onRevoke(share.id)
+                                                        setSharing((old) => old + 1)
+                                                    })
+                                                }}
+                                            >
+                                                ✕
+                                            </button>
+                                        </div>
+                                    ))}
+                                    <input
+                                        className="label"
+                                        value={label}
+                                        placeholder={`label of new share (${SHARE_LABEL})`}
+                                        maxLength={64}
+                                        onChange={(ev) => { setLabel(ev.target.value) }}
+                                    />
+                                    <label className="grant">
+                                        <input type="checkbox" checked={ai} onChange={(ev) => { setAi(ev.target.checked) }} />
+                                        grant AI generation
+                                    </label>
+                                    <div className="create">
+                                        <button
+                                            title="share book read-only for 7 days"
+                                            disabled={ai}
+                                            onClick={() => { createShare("read-only") }}
+                                        >
+                                            Share Read-Only
+                                        </button>
+                                        <button title="share book read-write for 7 days" onClick={() => { createShare("read-write") }}>
+                                            Share Read-Write
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
@@ -194,7 +325,7 @@ export const Sidebar = (props: {
                     <div
                         key={p.page}
                         className={tileClass(p.page)}
-                        draggable={editing !== p.page}
+                        draggable={editing !== p.page && !props.readOnly}
                         onClick={() => { props.run(() => props.onSelect(p.page)) }}
                         onDragStart={(ev) => { onDragStart(ev, p.page) }}
                         onDragOver={(ev) => { onDragOver(ev, p.page) }}
@@ -235,8 +366,9 @@ export const Sidebar = (props: {
                         ) : (
                             <div className="label">{p.page}{p.alias !== undefined ? ` · ${p.alias}` : ""}</div>
                         )}
-                        {/*  the actions (hidden during the alias editing, to leave room for its input field)  */}
-                        {editing !== p.page && (
+                        {/*  the actions (hidden during the alias editing, to leave room for its input field,
+                            and for a read-only share, and without copying for any share)  */}
+                        {editing !== p.page && !props.readOnly && (
                             <div className="actions" onClick={(ev) => { ev.stopPropagation() }}>
                                 <button
                                     title="rename"
@@ -250,12 +382,14 @@ export const Sidebar = (props: {
                                 >
                                     {CLONE_ICON}
                                 </button>
-                                <button
-                                    title="copy"
-                                    onClick={() => { props.onCopy(p.page) }}
-                                >
-                                    {COPY_ICON}
-                                </button>
+                                {!props.guest && (
+                                    <button
+                                        title="copy"
+                                        onClick={() => { props.onCopy(p.page) }}
+                                    >
+                                        {COPY_ICON}
+                                    </button>
+                                )}
                                 <button
                                     title="remove"
                                     disabled={props.pages.length === 1}
@@ -267,10 +401,12 @@ export const Sidebar = (props: {
                         )}
                     </div>
                 ))}
-                <button className="add" title="add page" onClick={() => { props.run(props.onAdd) }}>
-                    {ADD_ICON} Create Page
-                </button>
-                {props.pastable && (
+                {!props.readOnly && (
+                    <button className="add" title="add page" onClick={() => { props.run(props.onAdd) }}>
+                        {ADD_ICON} Create Page
+                    </button>
+                )}
+                {props.pastable && !props.guest && (
                     <button className="add" title="paste page" onClick={() => { props.run(props.onPaste) }}>
                         {PASTE_ICON} Paste Page
                     </button>

@@ -23,7 +23,8 @@ export const SESSION        = /^[A-Z0-9]{8}$/
 export const REMOTE_SESSION = "REMOTE"
 
 /*  the hash of a rich client URL: "#/<shelf>/<book>/<page-or-alias>[/<ticket>]", where the
-    ticket (or the token) of a service with a token is redeemed by the client for a session cookie,
+    ticket (or the token) of a service with a token is redeemed by the client for a session cookie
+    (or the ticket "S-<id>" of a read-only share for a share cookie),
     shortened to "#/<ticket>" for the dashboard with a ticket "X-<id>"  */
 export const clientHash = (shelf: string, book: string, page: string, ticket?: string): string =>
     "#/" + (shelf === "" && book === "" && page === "" && ticket?.startsWith("X-") ?
@@ -108,14 +109,41 @@ export interface BookInfo {
 
 /*  the information about the service for the rich client and the CLI, with its base URLs for other
     devices: directly (unless through a loopback address) and through the tunnel (while established),
-    and the agent tool of the AI generation (null if unavailable)  */
+    the agent tool of the AI generation (null if unavailable), and the book of a share session
+    (null for the owner, and absent from an older service)  */
 export interface Info {
     version:    string
     projectDir: string | null
     directUrl:  string | null
     tunnelUrl:  string | null
     agent:      string | null
+    share?:     Omit<Share, "id" | "created" | "expires"> | null
 }
+
+/*  a share of a book: its id (the ticket "S-<id>" of its links), the explicit id of the shelf
+    and the name of its book, its mode (only viewing the book, or also editing its pages), its
+    grants (the AI generation, for the mode "read-write" only), its label (naming the guest in
+    the share list and the log), and its creation and expiration times (in milliseconds since the
+    epoch), with the modes, the grants, the default label, the syntax of labels, and the default
+    and maximum validity (in seconds)  */
+export interface Share {
+    id:      string
+    shelf:   string
+    book:    string
+    mode:    ShareMode
+    grants:  ShareGrant[]
+    label:   string
+    created: number
+    expires: number
+}
+export const SHARE_MODES   = [ "read-only", "read-write" ] as const
+export type  ShareMode     = typeof SHARE_MODES[number]
+export const SHARE_GRANTS  = [ "ai" ] as const
+export type  ShareGrant    = typeof SHARE_GRANTS[number]
+export const SHARE_LABEL   = "anonymous"
+export const SHARE_LABELS  = /^\P{Cc}{1,64}$/u
+export const SHARE_TTL     = 7 * 24 * 60 * 60
+export const SHARE_TTL_MAX = 30 * 24 * 60 * 60
 
 /*  the styles of the AI generation, each with an example image "sketchbook-style-<id>.svg" of the rich client  */
 export const STYLES: readonly { id: string, label: string }[] = [

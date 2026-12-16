@@ -129,7 +129,8 @@ excalidraw-dark-theme()
             width:                     max-content
 
     /*  the attachment and AI popups below their buttons, rendered as speech bubbles (an island
-        with an arrow pointing up at its button), where the attachment button marks an existing
+        with an arrow pointing up at its button, with the island shadow as a drop shadow, so it
+        also falls around the arrow), where the attachment button marks an existing
         attachment and the AI button a running generation (with the spinner around it, while
         its popup with the spinner is closed)  */
     .popup
@@ -156,7 +157,7 @@ excalidraw-dark-theme()
         padding:                       0.75rem
         border-radius:                 0.5rem
         background:                    var(--island-bg-color)
-        box-shadow:                    var(--shadow-island)
+        filter:                        var(--c-shadow-drop)
         color:                         var(--c-text)
         font-family:                   var(--c-font)
         font-size:                     0.875rem

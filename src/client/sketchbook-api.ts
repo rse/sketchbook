@@ -8,7 +8,7 @@ import { DEFAULT_SHELF, DEFAULT_BOOK,
     clientHash }                       from "../common/sketchbook-common"
 import type { Page, PageFormat, Info,
     Change, BookEntry, BookInfo,
-    AgentEffort, StyleImage }          from "../common/sketchbook-common"
+    AgentEffort, StyleImage, Share }   from "../common/sketchbook-common"
 
 /*  the route of the client, taken from the location hash "#/<shelf>/<book>/<page-or-alias>/<ticket>",
     where omitted or empty segments default to shelf "temp", book "default", no page (the last
@@ -59,6 +59,9 @@ export const routeUrl = (base: string, route: Route, ticket?: string): string =>
 /*  determine the kind of a shelf ("temp", "project", or "user") from its explicit id or keyword  */
 export const shelfKind = (shelf: string): string =>
     shelf.startsWith("T-") ? "temp" : shelf.startsWith("P-") ? "project" : shelf
+
+/*  the options of a new share of a book  */
+export type ShareOptions = Pick<Share, "mode" | "grants" | "label">
 
 /*  the reference to a book or one of its pages  */
 export interface BookRef {
@@ -320,6 +323,23 @@ export class Api {
     /*  rename and/or move a page  */
     async patch (page: number, body: { alias?: string | null, page?: number }): Promise<Page> {
         return (await this.call("PATCH", `${this.book}/${page}`, body)).json() as Promise<Page>
+    }
+
+    /*  list the read-only shares of the book  */
+    async shares (): Promise<Share[]> {
+        return (await this.call("GET", `shares?shelf=${encodeURIComponent(this.route.shelf)}` +
+            `&book=${encodeURIComponent(this.route.book)}`)).json() as Promise<Share[]>
+    }
+
+    /*  create a share of the book (for the default validity)  */
+    async share (opts: ShareOptions): Promise<Share> {
+        return (await this.call("POST", "shares", { shelf: this.route.shelf, book: this.route.book, ...opts }))
+            .json() as Promise<Share>
+    }
+
+    /*  revoke a read-only share  */
+    async revoke (id: string): Promise<void> {
+        await this.call("DELETE", `shares/${encodeURIComponent(id)}`)
     }
 
     /*  mint a ticket of the service for the client URLs of the QR-Codes (none without a token)  */

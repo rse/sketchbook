@@ -154,6 +154,8 @@
     width:          calc(var(--w) * 255 / 248.9)
     margin:         calc(16px - var(--w) * 3.8 / 248.9) 0 calc(16px - var(--w) * 4.1 / 248.9) calc(var(--pad) - var(--w) * 3.7 / 248.9)
     cursor:         pointer
+    .guest > &
+        cursor:         default
 
 /*  the info about the book: the exit button to the dashboard (styled like the add tab, but with
     a solid border) and the name of the book as a box, both aligned with the tiles below them
@@ -191,15 +193,16 @@
             background:     var(--c-select)
 
     /*  the popup of the book information right of the book box, as a speech bubble (an island
-        with an arrow pointing left at the book box), positioned fixed by its vertical center  */
+        with an arrow pointing left at the book box), positioned fixed by its top, with its arrow
+        at the offset "--arrow" from its top, and the island shadow as a drop shadow (instead
+        of a box shadow), so it also falls around the arrow  */
     .bubble
         position:       fixed
         z-index:        10
-        transform:      translateY(-50%)
         padding:        0.75rem
         border-radius:  0.5rem
         background:     var(--c-island)
-        box-shadow:     var(--c-shadow)
+        filter:         var(--c-shadow-drop)
         text-align:     left
         white-space:    nowrap
         font-size:      0.875rem
@@ -207,7 +210,7 @@
         &::before
             content:        ""
             position:       absolute
-            top:            calc(50% - 0.5rem)
+            top:            calc(var(--arrow) - 0.5rem)
             left:           -0.5rem
             border-top:     0.5rem solid transparent
             border-bottom:  0.5rem solid transparent
@@ -223,6 +226,104 @@
         td:first-child
             padding-right:  0.75rem
             color:          var(--c-text-soft)
+
+        /*  the shares of the book, each with its label, mode, grants, and expiration and its
+            buttons showing its QR-Codes and revoking it, and the label, the AI grant, and the
+            buttons creating a read-only or read-write one  */
+        .shares
+            margin-top:     0.75rem
+        .share
+            display:        flex
+            align-items:    center
+            gap:            4px
+            padding:        1px 0
+            span
+                flex:           1 1 auto
+                padding-right:  0.75rem
+        button
+            box-sizing:     border-box
+            display:        grid
+            place-items:    center
+            height:         22px
+            min-width:      22px
+            padding:        0 6px
+            border:         1px solid var(--c-button-border)
+            border-radius:  4px
+            background:     var(--c-island)
+            font-family:    inherit
+            font-size:      13px
+            line-height:    1
+            color:          var(--c-text)
+            cursor:         pointer
+            :root[data-hover] &:hover:not(:disabled)
+                background:     var(--c-select)
+                color:          var(--c-select-text)
+            &:disabled
+                opacity:        0.4
+                cursor:         default
+            svg
+                width:          14px
+                height:         14px
+        input.label
+            box-sizing:     border-box
+            width:          100%
+            margin-top:     0.375rem
+            padding:        3px 6px
+            border:         1px solid var(--c-button-border)
+            border-radius:  4px
+            background:     var(--c-island)
+            font-family:    inherit
+            font-size:      13px
+            color:          var(--c-text)
+            :root[data-hover] &:hover
+                border-color:   var(--c-accent)
+                background:     var(--c-select)
+                color:          var(--c-select-text)
+            &:focus
+                border-color:   var(--c-accent)
+                outline:        1px solid var(--c-accent)
+                background:     var(--c-focus)
+                color:          var(--c-select-text)
+        label.grant
+            display:        flex
+            align-items:    center
+            gap:            6px
+            margin-top:     0.375rem
+            color:          var(--c-text-soft)
+            cursor:         pointer
+
+            /*  the checkbox as a white box with a grey border (in the hover colors while the
+                label is hovered) and, once checked, a checkmark in the accent color  */
+            :root[data-hover] &:hover input
+                border-color:   var(--c-accent)
+                background:     var(--c-select)
+            input
+                appearance:     none
+                position:       relative
+                flex:           0 0 auto
+                width:          14px
+                height:         14px
+                margin:         0
+                border:         1px solid var(--c-button-border)
+                border-radius:  3px
+                background:     #ffffff
+                cursor:         pointer
+                &:checked::after
+                    content:        ""
+                    position:       absolute
+                    left:           3.5px
+                    top:            0.5px
+                    width:          4px
+                    height:         8px
+                    border:         solid var(--c-accent)
+                    border-width:   0 2px 2px 0
+                    transform:      rotate(45deg)
+        .create
+            display:        flex
+            gap:            4px
+            margin-top:     0.375rem
+            button
+                flex:           1 1 0
 
     /*  the error message, as a box like the book name, in error color  */
     .error

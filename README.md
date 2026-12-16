@@ -174,6 +174,21 @@ page, the entire book with all its pages. It reaches the service like the `open`
 prints the canonical sketchbook URI.
 
 ```bash
+$ sketchbook share [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] [-m|--mode read-only|read-write]
+    [-g|--grant ai] [-L|--label <label>] [-t|--ttl <duration>]
+    [-l|--list] [-r|--revoke <id>] [<sketchbook-uri>]
+```
+
+The `share` command creates a share of the book of `<sketchbook-uri>` in the mode `<mode>`
+(default: `read-only`), with the grant of the AI generation for a `read-write` share only (default:
+none), naming the guest `<label>` (default: `anonymous`), valid for `<duration>` (`<n>[smhd]`,
+default: `7d`, at most `30d`), and prints its links (carrying the ticket `S-<id>`) below the direct
+and tunnel URLs of the service. With `--list`, it lists the shares of the book instead, and with
+`--revoke`, it revokes the share `<id>`. Sharing requires a service with a token (given or
+generated). It reaches the service like the `open` command.
+
+```bash
 $ sketchbook await [-d|--delay <seconds>] [--hash <sha1>] [-s|--service local|<url>]
     [-k|--token <token>] [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
 ```
@@ -317,6 +332,20 @@ Failed authentications by token or ticket are throttled globally (as all tunnel 
 from a loopback address): after a burst of 20, only 10 per minute are checked, the others are
 rejected with HTTP status `429`, which limits guessing a token, but meanwhile also rejects valid
 tokens (not session cookies and the local key).
+
+A service with a token also offers shares of single books, created (with mode, AI grant, and
+label), shown (QR-Codes, link copied), and revoked in the book information popup of the rich
+client, through the `share` command, or at `/api/shares`, and kept in
+`~/.sketchbook/service-<port>.shares`. Its link carries the ticket `S-<id>`, redeemed for a share
+cookie, valid while the share (an owner session takes precedence). A share session reads its book
+and subscribes to its change events, and in the mode `read-write` also changes its pages (saving,
+adding, removing, moving, renaming, cloning within the book, importing, attachments), plus with
+the grant `ai` their AI generation. Everything else (removing or renaming the book, other books,
+catalog, tickets, shares, `/mcp`) is rejected with HTTP status `403` (or `401`). Its rich client
+never reaches the dashboard, and a read-only one stays in view mode without editing actions. The
+redemption and the changes of a share session are logged under its label. A renamed book keeps
+its shares, a removed one drops them. A read-write share can damage the pages of its book, as
+there is no versioning yet.
 
 The session cookie is valid for 30 days, and is renewed on every load of the rich client, so the
 plain base URL (e.g. bookmarked on a tablet) keeps working while used at least every 30 days. It is

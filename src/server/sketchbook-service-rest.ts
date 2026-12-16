@@ -16,6 +16,7 @@ import { SketchBookError }               from "./sketchbook-api-store.js"
 import { parsePage, isShelf }            from "./sketchbook-api-url.js"
 import type { SketchbookRef }            from "./sketchbook-api-url.js"
 import type { SessionOf }                from "./sketchbook-service-session.js"
+import { shareOf }                       from "./sketchbook-service-share.js"
 import type { AgentTool }                from "./sketchbook-util-agent.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 
@@ -40,7 +41,7 @@ export interface RestContext {
 const pageOf = ({ page, alias }: Page): Page => alias !== undefined ? { page, alias } : { page }
 
 /*  wrap an API handler, mapping the store errors onto HTTP status codes  */
-const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promise<Hapi.Lifecycle.ReturnValue>) =>
+export const api = (handler: (request: Hapi.Request, h: Hapi.ResponseToolkit) => Promise<Hapi.Lifecycle.ReturnValue>) =>
     async (request: Hapi.Request, h: Hapi.ResponseToolkit): Promise<Hapi.Lifecycle.ReturnValue> => {
         try {
             return await handler(request, h)
@@ -85,17 +86,25 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
     }
 
     /*  provide the information the rich client needs about the service
-        (where a direct URL through a loopback address is unreachable from other devices)  */
+        (where a direct URL through a loopback address is unreachable from other devices),
+        but to a share session only its share (and nothing about the service itself, except
+        the agent tool with the grant "ai")  */
     server.route({
         method:  "GET",
         path:    "/api/info",
         handler: api(async (request) => {
+            const share = shareOf(request)
+            if (share !== null)
+                return { version: sketchbook.version(), projectDir: null, directUrl: null, tunnelUrl: null,
+                    agent: share.mode === "read-write" && share.grants.includes("ai") ? ctx.agent : null,
+                    share: { shelf: share.shelf, book: share.book, mode: share.mode, grants: share.grants,
+                        label: share.label } } satisfies Info
             const { project } = sessionOf(request)
             const url      = ctx.directUrl()
             const host     = new URL(url).hostname
             const loopback = /^127\./.test(host) || host === "[::1]" || host === "localhost"
             return { version: sketchbook.version(), projectDir: project !== undefined ? project : ctx.projectDir,
-                directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl(), agent: ctx.agent } satisfies Info
+                directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl(), agent: ctx.agent, share: null } satisfies Info
         })
     })
 

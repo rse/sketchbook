@@ -28,8 +28,10 @@ directory (header `Sketchbook-Project`, empty for none, accepted only with the l
 where `mcp` and the CLI commands warn about their options `--tunnel` and `--token` unhonored by
 an already running service. The CLI command `open`
 opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
-replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, and `await`
-waits for a change of a page or a book, followed by a delay without further changes.
+replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, `share`
+creates (read-only or read-write, optionally with AI generation, under a label), lists, or
+revokes the shares of a book (links with a ticket `S-<id>`), and
+`await` waits for a change of a page or a book, followed by a delay without further changes.
 
 The *AI mode* of the rich client lets the agent tool of `sketchbook service start --agent <tool>`
 (`claude`, `codex`, or `copilot`; enabled if found in `$PATH`), with a selected model and effort,
@@ -86,8 +88,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
         browser), `export` (exporting a page or book), `import` (importing an image into a page),
-        `remove` (removing a page or book), `await` (awaiting a change of a page or book),
-        `version`, `mcp`,
+        `remove` (removing a page or book), `share` (sharing a book), `await` (awaiting
+        a change of a page or book), `version`, `mcp`,
         `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each command module
         `sketchbook-cmd-<command>.ts` registers the arguments, options, actions, and sub-commands of
@@ -108,6 +110,12 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/server/sketchbook-cmd-remove.ts`: the removal of a page, or of a book with all its
         pages, for the `remove` command (`SketchbookCmdRemove.remove()`), through `/api` of a local
         (started on demand) or remote service
+
+    -   `src/server/sketchbook-cmd-share.ts`: the creation (with its links below the direct and
+        tunnel URLs, and with mode, grants, and label), listing, and revocation of the shares of a
+        book for the `share`
+        command (`SketchbookCmdShare.share()`), through `/api/shares` of a local (started on
+        demand) or remote service
 
     -   `src/server/sketchbook-cmd-await.ts`: the awaiting of a change of a page or book (relative
         to a known state hash, or the one at its start), followed by a delay without further
@@ -168,9 +176,20 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         a token (bearer token, or on `/api` the `HttpOnly` session cookie, stateless through an
         HMAC of the token, valid for 30 days, and hence surviving restarts), the tickets of the rich
         client URLs (reusable for 10 minutes), the global throttling of failed authentications by
-        token or ticket (HTTP `429`), and the endpoints `POST /api/login` (redeeming a
-        ticket for the cookie, or renewing a still valid cookie on every load of the rich client)
-        and `POST /api/ticket`
+        token or ticket (HTTP `429`), the share cookie of a share (signed apart from the
+        session cookie, valid while the share), and the endpoints `POST /api/login` (redeeming a
+        ticket for the cookie, or a share ticket `S-<id>` for the share cookie, or renewing a
+        still valid cookie on every load of the rich client) and `POST /api/ticket`
+
+    -   `src/server/sketchbook-service-share.ts`: the shares `ServiceShares` of books (mode
+        `read-only` or `read-write`, grant `ai`, label, kept in
+        `~/.sketchbook/service-<port>.shares`, following the renaming and dropped on the removal
+        of their books), the allow-list `ServiceShares.permits()` of a share session (reading its
+        own book and subscribing to its change events, plus for `read-write` changing its pages,
+        cloning a page within it, and with `ai` generating, else HTTP `403`, applied on
+        `onPreHandler`, which logs the changes under the label), `shareOf()` of a request, and
+        the owner endpoints `{GET,POST} /api/shares` and `DELETE /api/shares/{id}` (with a token
+        only)
 
     -   `src/server/sketchbook-util-acme.ts`: the Let's Encrypt (ACME, via `acme-client`)
         certificate issuing for the service (`acme()`), with HTTP-01 challenge on port 80 and
@@ -250,7 +269,7 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-main.tsx`: the entry, self-hosting the Excalidraw fonts and the UI
         font "Source Sans 3" (of the sidebar and the Excalidraw UI), and rendering the dashboard
-        for a route without a book, else the panel
+        for a route without a book (but for a share session the panel of its book), else the panel
 
     -   `src/client/sketchbook-ui-dashboard.{tsx,styl}`: the dashboard `Dashboard` at the base URL
         (tabs `temp`, `user`, and `project` with the live preview tiles of all books of all their
@@ -269,12 +288,15 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         floating overlay of the QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared
         with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
         import or attachment into a non-empty page, and the notice of a book removed by another
-        client (offering its re-creation)
+        client (offering its re-creation), plus the share session (led back to its book from any
+        other route, only reading it in the read-only mode) and the QR-Codes of a share
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and exit button
         leading to the dashboard, info with the popup of the book information on a click on the
-        shelf/book box, tiles with drag and drop, in-place alias editing, cloning,
-        and copying, add tab, paste tab of a copied page, footer)
+        shelf/book box, with its shares, created with mode, AI grant, and label, shown, and
+        revoked there, tiles with drag and drop, in-place alias editing, cloning, and copying, add
+        tab, paste tab of a copied page, footer, where a share session neither reaches the
+        dashboard nor copies or pastes, and a read-only one only selects pages)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the zoom-to-fit button (like `Shift+1` of Excalidraw), the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
@@ -287,8 +309,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         pre-defined ones), model, and effort, the prompt, re-generation, and generation) at its
         top left, the clear button right of the undo/redo buttons at its bottom left, all hidden
         in the view and Zen modes of Excalidraw (`Alt+R`, `Alt+Z`), the Excalidraw tweaks, like
-        its Zen mode on `Alt+Z` of the key labeled "Z" of the keyboard layout) and the PNG and SVG
-        renderings `render{Png,Svg}()` of a scene
+        its Zen mode on `Alt+Z` of the key labeled "Z" of the keyboard layout, and the permanent
+        view mode of a share session, keeping zoom-to-fit, theme, export, and attachment download)
+        and the PNG and SVG renderings `render{Png,Svg}()` of a scene
 
     -   `src/client/sketchbook-style-*.svg`: the example images of the styles of the AI
         generation, copied into `dst/client/`, shown by the rich client and passed to the agent by
@@ -315,7 +338,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the dashboard and the sidebar show them at once, while refreshing them in the background
 
 -   `src/common/sketchbook-common.ts`: the information shared by server and client (shelf keywords
-    and ids, session ids, the rich client URL hash, page, change, and info types, the shift of a
+    and ids, session ids, the rich client URL hash, page, change, and info types, the share type
+    `Share` with its default and maximum validity `SHARE_TTL{,_MAX}`, the shift of a
     page by a move `shiftedPage()`, the empty scene, the tags of the preview of an attachment `ATTACHMENT_TAG` and of its pieces
     `PieceTag`, the undrawn SVG elements `SVG_UNDRAWN`, and the styles `STYLES`, own style
     image type `StyleImage`, pre-defined

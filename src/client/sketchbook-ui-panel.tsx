@@ -21,11 +21,12 @@ import QRCode                                    from "qrcode"
 import { EMPTY_SCENE, BLANK_SVG, clientHash,
     STYLES, DEFAULT_THEME, DEFAULT_EFFORT,
     ATTACHMENT_TAG, shiftedPage }                from "../common/sketchbook-common"
-import type { Page, Info, Change, PieceTag }     from "../common/sketchbook-common"
+import type { Page, Info, Change, PieceTag,
+    Share }                                      from "../common/sketchbook-common"
 import { Api, parseRoute, routeUrl,
     readClip, writeClip, watchClip,
     readStyles }                                 from "./sketchbook-api"
-import type { Route, BookRef }                   from "./sketchbook-api"
+import type { Route, BookRef, ShareOptions }     from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
 import type { Theme }                            from "./sketchbook-util-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
@@ -59,15 +60,20 @@ export interface QrCode {
 export const qrCodes = async (api: Api, route: Route): Promise<{ info: Info, qrs: QrCode[] }> => {
     const info   = await api.info()
     const ticket = await api.ticket()
-    const bases  = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
-    const qrs    = await Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
+    return { info, qrs: await qrImages(info, "", (url) => routeUrl(url, route, ticket)) }
+}
+
+/*  generate the QR-Codes of the links below the base URLs the service provides for other devices,
+    each shown with its base URL, or else (with a label prefix) with its full link  */
+const qrImages = async (info: Info, prefix: string, link: (url: string) => string): Promise<QrCode[]> => {
+    const bases = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
+    return Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
         .map(async ({ label, url }) => ({
-            label,
-            url:   url.replace(/\/$/, ""),
-            image: await QRCode.toDataURL(routeUrl(url, route, ticket),
+            label: prefix + label,
+            url:   prefix !== "" ? link(url) : url.replace(/\/$/, ""),
+            image: await QRCode.toDataURL(link(url),
                 { margin: 1, color: { dark: "#000000ff", light: "#00000000" } })
         })))
-    return { info, qrs }
 }
 
 /*  a confirmation dialog, in the markup of the confirmation dialogs of Excalidraw (like the one
@@ -361,7 +367,7 @@ export const Panel = (): ReactElement => {
         it is rendering or, after that, has to be rendered again, whether the book is removed,
         the renderings shown in the tiles (unless a local preview), whether they were
         refreshed from the service already (superseding the cached ones), and the abort
-        of a running AI generation  */
+        of a running AI generation, and whether the book is opened through a read-only share  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -383,6 +389,9 @@ export const Panel = (): ReactElement => {
     const shownPngs  = useRef(new Map<number, Blob>())
     const refreshed  = useRef(false)
     const generation = useRef<AbortController | null>(null)
+    const viewOnly   = useRef(false)
+    const guest      = (info?.share ?? null) !== null
+    const readOnly   = guest && info?.share?.mode !== "read-write"
 
     /*  run an action, reporting its failure  */
     const run = (action: () => Promise<void>): void => {
@@ -479,14 +488,14 @@ export const Panel = (): ReactElement => {
     }
 
     /*  save the current page (scene and rendering), if a local edit is pending
-        (but never for a removed book, as the save would re-create it)  */
+        (but never for a removed book, as the save would re-create it, or a read-only share)  */
     const store = async (): Promise<void> => {
         if (timer.current !== null) {
             window.clearTimeout(timer.current)
             timer.current = null
         }
         const editor = excalidraw.current
-        if (editor === null || !dirty.current || removed.current)
+        if (editor === null || !dirty.current || removed.current || viewOnly.current)
             return
         dirty.current = false
         try {
@@ -570,9 +579,9 @@ export const Panel = (): ReactElement => {
         events (especially those of a pen) free of the costly renderings (where the pressed
         pointer is tracked by itself, as Excalidraw keeps it "down" after a secondary button
         press, i.e., during its context menu), and follow the view and Zen modes of Excalidraw,
-        which slide the sidebar out  */
+        which slide the sidebar out (except the view mode of a read-only share, which is permanent)  */
     const onChange = (elements: readonly ExcalidrawElement[], appState: AppState): void => {
-        setBare(appState.viewModeEnabled || appState.zenModeEnabled)
+        setBare((appState.viewModeEnabled && !viewOnly.current) || appState.zenModeEnabled)
         const v = sceneVersion(elements, appState)
         if (v === version.current)
             return
@@ -755,7 +764,7 @@ export const Panel = (): ReactElement => {
         if (page === undefined)
             return
         let blob = format === "png" ? null : await api.file(page.page, "svg").catch(() => null)
-        if (format !== "png" && blob === null) {
+        if (format !== "png" && blob === null && !viewOnly.current) {
             dirty.current = true
             await save()
         }
@@ -1011,10 +1020,20 @@ export const Panel = (): ReactElement => {
             show(page, json)
     }
 
-    /*  open the book and subscribe to its changes  */
+    /*  open the book (only reading it through a read-only share, where the session of any
+        share is led back to its book from any other one) and subscribe to its changes  */
     useEffect(() => {
         run(async () => {
-            const list = await api.open()
+            const about = await api.info()
+            const share = about.share ?? null
+            if (share !== null && (share.shelf !== route.shelf || share.book !== route.book)) {
+                window.history.replaceState(null, "", clientHash(share.shelf, share.book, ""))
+                window.location.reload()
+                return
+            }
+            viewOnly.current = share !== null && share.mode !== "read-write"
+            setInfo(about)
+            const list = viewOnly.current ? await api.pages() : await api.open()
             pagesRef.current = list
             setPages(list)
             run(() => cachedTiles(list))
@@ -1023,7 +1042,6 @@ export const Panel = (): ReactElement => {
             const page  = list.some((p) => p.page === start) ? start : 1
             show(page, await api.scene(page))
             await refreshTiles(list)
-            setInfo(await api.info())
         })
 
         /*  process the change events strictly one after another, reporting their failures  */
@@ -1118,6 +1136,23 @@ export const Panel = (): ReactElement => {
         setQrs(codes)
     }
 
+    /*  show the QR-Codes of a share of the book, carrying its ticket instead of one of the
+        service, and copy its first link into the clipboard (if the browser grants it)  */
+    const showShare = async (share: Share): Promise<void> => {
+        const latest = await api.info()
+        const codes  = await qrImages(latest, `Share "${share.label}" (${share.mode}), `, (url) =>
+            url.replace(/\/*$/, "/") + clientHash(share.shelf, share.book, "", share.id))
+        setInfo(latest)
+        setQrs(codes)
+        if (codes.length > 0)
+            navigator.clipboard?.writeText(codes[0].url).catch(() => {})
+    }
+
+    /*  create a share of the book and show its QR-Codes  */
+    const createShare = async (opts: ShareOptions): Promise<void> => {
+        await showShare(await api.share(opts))
+    }
+
     /*  close the overlay of the QR-Codes also by the Escape key  */
     useEffect(() => {
         if (qrs === null)
@@ -1186,8 +1221,14 @@ export const Panel = (): ReactElement => {
                 tiles={tiles}
                 current={current}
                 pastable={clip?.page !== undefined}
+                guest={guest}
+                readOnly={readOnly}
                 run={run}
                 onInfo={() => api.bookInfo()}
+                onShares={() => api.shares()}
+                onShare={createShare}
+                onShowShare={(share) => { run(() => showShare(share)) }}
+                onRevoke={(id) => api.revoke(id)}
                 onSelect={select}
                 onAdd={add}
                 onMove={move}
@@ -1200,7 +1241,8 @@ export const Panel = (): ReactElement => {
             <Editor
                 scene={scene}
                 theme={theme}
-                qrAvailable={info !== null}
+                readOnly={readOnly}
+                qrAvailable={info !== null && !guest}
                 qrActive={qrs !== null}
                 onApi={(editor) => { excalidraw.current = editor }}
                 onChange={onChange}
@@ -1277,15 +1319,18 @@ export const Panel = (): ReactElement => {
                 </ConfirmDialog>
             )}
 
-            {/*  the notice of the removed book (not closable), offering to re-create it empty  */}
+            {/*  the notice of the removed book (not closable), offering to re-create it empty
+                (but not through a share)  */}
             {gone && (
                 <div className="overlay gone">
                     <div className="notice-card">
                         <div className="label">Book removed</div>
                         <div>The book &quot;{route.book}&quot; was removed.</div>
-                        <button type="button" onClick={() => { window.location.reload() }}>
-                            Re-create empty book
-                        </button>
+                        {!guest && (
+                            <button type="button" onClick={() => { window.location.reload() }}>
+                                Re-create empty book
+                            </button>
+                        )}
                     </div>
                 </div>
             )}

@@ -5,6 +5,10 @@ ChangeLog
 0.9.9 (2026-12-16)
 ------------------
 
+-   FEATURE [code]: Read-Only and Read-Write Shares of Books
+    Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
+    optional AI generation, under a label), created in the rich client or by the `share` command.
+
 -   BUGFIX [code]: Token Required for Exposed Service
     Generates a persistent token for a service exposed via tunnel or non-loopback address without
     `--token`, lets local clients authenticate by the local key, and throttles failed logins.

@@ -31,6 +31,7 @@ import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { registerMcp }                   from "./sketchbook-service-mcp.js"
 import { registerRest }                  from "./sketchbook-service-rest.js"
 import { ServiceAuth }                   from "./sketchbook-service-auth.js"
+import { ServiceShares, shareOf }        from "./sketchbook-service-share.js"
 import { sessionResolver, sessionId }    from "./sketchbook-service-session.js"
 import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
@@ -178,8 +179,8 @@ export const serviceUrl = (opts: Pick<ServiceOptions, "addr" | "port">, endpoint
     return new URL(`http://${host.includes(":") ? `[${host}]` : host}:${opts.port}${endpoint}`)
 }
 
-/*  the log file, the PID file, the key file, or the token file of the service on a port  */
-const serviceFile = (port: number, kind: "log" | "pid" | "key" | "token"): string =>
+/*  the log file, the PID file, the key file, the token file, or the shares file of the service on a port  */
+const serviceFile = (port: number, kind: "log" | "pid" | "key" | "token" | "shares"): string =>
     path.join(os.homedir(), ".sketchbook", `service-${port}.${kind}`)
 
 /*  the local key of the service on a port (null if not yet created), readable only by its user,
@@ -450,10 +451,11 @@ export class SketchbookCmdService {
         /*  with a token, instead accept any "Host" header on the MCP and API endpoints, but require
             the token as a bearer token or (on the API endpoints) the session cookie of a browser
             (where the cookie is secure if the browser reached the service through HTTPS)  */
-        const auth = token ? new ServiceAuth(token, opts.port, tls !== undefined, () => {
+        const shares = new ServiceShares(serviceFile(opts.port, "shares"), sketchbook)
+        const auth   = token ? new ServiceAuth(token, opts.port, tls !== undefined, () => {
             const tunnel = tunnelUrl()
             return tunnel !== null ? new URL(tunnel).host : null
-        }) : null
+        }, shares) : null
 
         /*  the local key of the service (persistent, established once listening), proving the
             locality of a request from a local address (where the tunnel connects through one,
@@ -496,6 +498,22 @@ export class SketchbookCmdService {
                     .header("WWW-Authenticate", "Bearer").takeover()
             else if (guarded && auth === null && !isLocal(request))
                 return h.response({ error: "invalid Host header" }).code(421).takeover()
+            else if (typeof verdict === "object")
+                Object.assign(request.plugins, { sketchbook: { share: verdict } })
+            return h.continue
+        })
+
+        /*  restrict a share session to its own book (once routed, with its parameters and
+            payload), logging its changes under its label (the frequent saves only on debug level)  */
+        server.ext("onPreHandler", (request, h) => {
+            const share = shareOf(request)
+            if (share === null)
+                return h.continue
+            if (!ServiceShares.permits(request, share))
+                return h.response({ error: `not permitted for a ${share.mode} share` }).code(403).takeover()
+            if (request.method !== "get" && request.route.path !== "/api/events")
+                log.write(request.method === "put" ? "debug" : "info", `service: share ${share.id} ` +
+                    `("${share.label}"): ${request.method.toUpperCase()} ${request.path}`)
             return h.continue
         })
 
@@ -559,6 +577,9 @@ export class SketchbookCmdService {
             server.route({ method: "POST", path: "/api/login",  handler: (_request, h) => h.response().code(204) })
             server.route({ method: "POST", path: "/api/ticket", handler: () => ({ ticket: null }) })
         }
+
+        /*  serve the management of the shares of the books (with a token only)  */
+        shares.register(server, { sketchbook, sessionOf, enabled: auth !== null })
 
         /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix)  */
         server.route({

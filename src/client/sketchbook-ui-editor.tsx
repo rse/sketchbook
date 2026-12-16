@@ -357,9 +357,10 @@ const PressureField = (): ReactElement => {
 
 /*  the popup of the attachment of the current page: its preview (three times as large as a tile
     of the sidebar) and the buttons downloading, uploading (through a hidden file picker), exploding
-    (an SVG one into its pieces on the page), and removing it  */
+    (an SVG one into its pieces on the page), and removing it (only downloading for a read-only share)  */
 const AttachmentPopup = (props: {
     attachment: Blob | null
+    readOnly:   boolean
     onDownload: () => void
     onUpload:   (file: File) => void
     onExplode:  () => void
@@ -378,16 +379,20 @@ const AttachmentPopup = (props: {
             </div>
             <div className="actions">
                 <button type="button" disabled={props.attachment === null} onClick={props.onDownload}>{DOWNLOAD_ICON}Download</button>
-                <button type="button" onClick={() => { picker.current?.click() }}>{UPLOAD_ICON}Upload</button>
-                <button
-                    type="button"
-                    disabled={props.attachment?.type.startsWith("image/svg") !== true}
-                    title="explode the preview into individually movable pieces"
-                    onClick={props.onExplode}
-                >
-                    {EXPLODE_ICON}Explode
-                </button>
-                <button type="button" disabled={props.attachment === null} onClick={props.onRemove}>{REMOVE_ICON}Remove</button>
+                {!props.readOnly && (
+                    <>
+                        <button type="button" onClick={() => { picker.current?.click() }}>{UPLOAD_ICON}Upload</button>
+                        <button
+                            type="button"
+                            disabled={props.attachment?.type.startsWith("image/svg") !== true}
+                            title="explode the preview into individually movable pieces"
+                            onClick={props.onExplode}
+                        >
+                            {EXPLODE_ICON}Explode
+                        </button>
+                        <button type="button" disabled={props.attachment === null} onClick={props.onRemove}>{REMOVE_ICON}Remove</button>
+                    </>
+                )}
             </div>
             <input
                 ref={picker}
@@ -710,10 +715,13 @@ const AiPopup = (props: {
     pressure toggle, zoom-to-fit button, and QR-Code and theme toggles at its top right, the export
     menu toggle, the import button, the attachment button, and the AI button (if an agent is
     available) at its top left, and the clear button right of the undo/redo buttons at its bottom
-    left, all hidden in the view and Zen modes of Excalidraw  */
+    left, all hidden in the view and Zen modes of Excalidraw, where a read-only share is always
+    in its view mode, but keeps the zoom-to-fit button, the theme toggle, the export menu toggle,
+    and the attachment button (for its download only)  */
 export const Editor = (props: {
     scene:                { key: number, data: ExcalidrawInitialDataState } | null
     theme:                Theme
+    readOnly:             boolean
     qrAvailable:          boolean
     qrActive:             boolean
     onApi:                (editor: ExcalidrawImperativeAPI) => void
@@ -760,13 +768,14 @@ export const Editor = (props: {
         ones), and closes our open export menu and popups  */
     const [ viewMode, setViewMode ] = useState(false)
     const [ zenMode,  setZenMode  ] = useState(false)
+    const hidden = (viewMode && !props.readOnly) || zenMode
     useEffect(() => {
-        if (!viewMode && !zenMode)
+        if (!hidden)
             return
         setExporting(false)
         setAttaching(false)
         setPrompting(false)
-    }, [ viewMode, zenMode ])
+    }, [ hidden ])
 
     /*  the latest props, for the callbacks passed to Excalidraw, which hence stay stable,
         so Excalidraw is not re-rendered on each re-rendering of the editor (e.g., by a preview)  */
@@ -835,18 +844,21 @@ export const Editor = (props: {
         })
     }, [])
 
-    /*  the pressure toggle, the zoom-to-fit button (disabled on an empty canvas), and the
-        QR-Code and theme toggles at the top right of the canvas (hidden in view mode)  */
-    const { qrAvailable, qrActive, theme } = props
-    const renderTopRightUI = useCallback(() => viewMode ? null : (
+    /*  the pressure toggle (not for a read-only share), the zoom-to-fit button (disabled on an
+        empty canvas), and the QR-Code and theme toggles at the top right of the canvas (hidden in
+        view mode, except the permanent one of a read-only share)  */
+    const { qrAvailable, qrActive, theme, readOnly } = props
+    const renderTopRightUI = useCallback(() => viewMode && !readOnly ? null : (
         <div className="toggles">
-            <button
-                className={`dropdown-menu-button${pressure ? " active" : ""}`}
-                title={pressure ? "disable pressure sensitivity of pencil" : "enable pressure sensitivity of pencil"}
-                onClick={() => { pressureStore.set(!pressure) }}
-            >
-                {PRESSURE_ICON}
-            </button>
+            {!readOnly && (
+                <button
+                    className={`dropdown-menu-button${pressure ? " active" : ""}`}
+                    title={pressure ? "disable pressure sensitivity of pencil" : "enable pressure sensitivity of pencil"}
+                    onClick={() => { pressureStore.set(!pressure) }}
+                >
+                    {PRESSURE_ICON}
+                </button>
+            )}
             <button
                 className="dropdown-menu-button"
                 title="zoom to fit all elements"
@@ -872,7 +884,7 @@ export const Editor = (props: {
                 {theme === "dark" ? SUN_ICON : MOON_ICON}
             </button>
         </div>
-    ), [ viewMode, content, pressure, qrAvailable, qrActive, theme ])
+    ), [ viewMode, content, pressure, qrAvailable, qrActive, theme, readOnly ])
 
     /*  an empty main menu (instead of the default one), whose trigger is hidden, but keeps its
         place for the export menu toggle below (memoized, as a new child element would
@@ -939,6 +951,7 @@ export const Editor = (props: {
                     key={props.scene.key}
                     initialData={props.scene.data}
                     theme={props.theme}
+                    viewModeEnabled={props.readOnly ? true : undefined}
                     aiEnabled={false}
                     UIOptions={UI_OPTIONS}
                     onChange={onChange}
@@ -954,8 +967,9 @@ export const Editor = (props: {
             {/*  the export menu toggle, the import button (with its hidden file picker), and the
                 attachment and AI buttons, at the place of the main menu trigger of Excalidraw
                 (in its markup, so they are styled like its other buttons, and the export menu
-                like its dropdown menus, and hidden in view and Zen modes)  */}
-            {props.scene !== null && !viewMode && !zenMode && (
+                like its dropdown menus, and hidden in view and Zen modes, and except the export
+                menu toggle and the attachment button for a read-only share)  */}
+            {props.scene !== null && !hidden && (
                 <div className={`excalidraw canvas-actions${props.theme === "dark" ? " theme--dark" : ""}`}>
                     <div className="export" ref={exportMenu}>
                         <button
@@ -987,13 +1001,15 @@ export const Editor = (props: {
                             </div>
                         )}
                     </div>
-                    <button
-                        className="dropdown-menu-button"
-                        title="import SVG or PNG image into page"
-                        onClick={() => { importFile.current?.click() }}
-                    >
-                        {IMPORT_ICON}
-                    </button>
+                    {!props.readOnly && (
+                        <button
+                            className="dropdown-menu-button"
+                            title="import SVG or PNG image into page"
+                            onClick={() => { importFile.current?.click() }}
+                        >
+                            {IMPORT_ICON}
+                        </button>
+                    )}
                     <input
                         ref={importFile}
                         type="file"
@@ -1017,6 +1033,7 @@ export const Editor = (props: {
                         {attaching && (
                             <AttachmentPopup
                                 attachment={props.attachment}
+                                readOnly={props.readOnly}
                                 onDownload={props.onDownloadAttachment}
                                 onUpload={(file) => {
                                     setAttaching(false)
@@ -1033,7 +1050,7 @@ export const Editor = (props: {
                             />
                         )}
                     </div>
-                    {props.agent !== null && (
+                    {props.agent !== null && !props.readOnly && (
                         <div className="popup" ref={aiMenu}>
                             <button
                                 className={`dropdown-menu-button${prompting ? " active" : ""}${props.generating ? " generating" : ""}`}

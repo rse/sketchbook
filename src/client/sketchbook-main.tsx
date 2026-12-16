@@ -12,6 +12,8 @@ import "./sketchbook-ui-panel.styl"
 import "./sketchbook-ui-sidebar.styl"
 import "./sketchbook-ui-editor.styl"
 import "./sketchbook-ui-dashboard.styl"
+import { clientHash }               from "../common/sketchbook-common"
+import type { Info }                from "../common/sketchbook-common"
 import { parseRoute }               from "./sketchbook-api"
 import { Panel }                    from "./sketchbook-ui-panel"
 import { Dashboard }                from "./sketchbook-ui-dashboard"
@@ -56,7 +58,23 @@ const pointing = (ev: PointerEvent): void => {
 window.addEventListener("pointermove", pointing, { passive: true })
 window.addEventListener("pointerdown", pointing, { passive: true })
 
-/*  render the rich client: the dashboard for a route without a book, else the panel of the book  */
-createRoot(document.getElementById("root") as HTMLElement).render(
-    parseRoute(window.location.hash).dashboard ? <Dashboard /> : <Panel />)
+/*  render the rich client: the dashboard for a route without a book, else the panel of the book,
+    where a share session (of a read-only share of one book) never gets the dashboard, but its
+    book (where the service rejects the dashboard requests of a share session anyway)  */
+const render = (): void => {
+    createRoot(document.getElementById("root") as HTMLElement).render(
+        parseRoute(window.location.hash).dashboard ? <Dashboard /> : <Panel />)
+}
+const route = parseRoute(window.location.hash)
+if (route.dashboard && route.ticket === undefined) {
+    fetch(new URL("api/info", window.location.href), { cache: "no-store" })
+        .then((response) => response.ok ? response.json() as Promise<Info> : null)
+        .then((info) => {
+            if (info?.share)
+                window.history.replaceState(null, "", clientHash(info.share.shelf, info.share.book, ""))
+            render()
+        }, render)
+}
+else
+    render()
 
