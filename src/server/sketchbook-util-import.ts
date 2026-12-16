@@ -67,14 +67,14 @@ interface FileData {
 }
 
 /*  the maximum number of elements of an import (guarding against excessive, e.g. recursively
-    referenced, content), the maximum number of contours of a shape whose holes are determined
-    (guarding against their quadratic effort), the maximum number of points of a contour (guarding
-    against the argument limit of its spreads into "Math.min/max"), the maximum number of selector
+    referenced, content), the maximum effort of determining the holes of all shapes (guarding
+    against its quadratic effort), the maximum number of points of a contour (guarding against
+    the argument limit of its spreads into "Math.min/max"), the maximum number of selector
     tokens matched over all elements (guarding against the effort of excessive style sheets), the
     maximum side of the PNG rendering (guarding against excessive memory), the padding of the
     renderings, and the background color of the page  */
 const MAX_ELEMENTS  = 50000
-const MAX_CONTOURS  = 1000
+const MAX_NESTING   = 10000000
 const MAX_POINTS    = 50000
 const MAX_MATCHES   = 10000000
 const MAX_RENDERING = 8192
@@ -585,6 +585,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     }
     let visits  = 0
     let matches = 0
+    let nesting = 0
     const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
         if (++visits > MAX_ELEMENTS)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
@@ -674,9 +675,31 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             const stroke   = parseColor(style.stroke)
             const width    = style.strokeWidth * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
             const contours = contoursOf(d, m)
-            const depths   = contours.length > MAX_CONTOURS ? contours.map(() => 0) :
-                contours.map((c, i) => contours.filter((o, j) => j !== i && o.length > 2 && inside(c[0], o)).length)
-            const order    = contours.map((_c, i) => i).sort((i, j) => depths[i] - depths[j])
+
+            /*  determine the nesting depth of each contour (the number of other contours containing
+                its start point, tested only within their bounding boxes), where the effort over all
+                shapes is limited, beyond which their contours are no longer nested (no holes)  */
+            const boxes = contours.map((c) => {
+                const xs = c.map((p) => p[0])
+                const ys = c.map((p) => p[1])
+                return [ Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys) ]
+            })
+            const depths = contours.map(() => 0)
+            for (let i = 0; i < contours.length && nesting <= MAX_NESTING; i++) {
+                const [ x, y ] = contours[i][0]
+                for (let j = 0; j < contours.length && nesting <= MAX_NESTING; j++) {
+                    const [ x0, y0, x1, y1 ] = boxes[j]
+                    nesting++
+                    if (j !== i && contours[j].length > 2 && x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+                        nesting += contours[j].length
+                        if (inside(contours[i][0], contours[j]))
+                            depths[i]++
+                    }
+                }
+            }
+            if (nesting > MAX_NESTING)
+                depths.fill(0)
+            const order = contours.map((_c, i) => i).sort((i, j) => depths[i] - depths[j])
             for (const i of order) {
                 const c      = contours[i]
                 const filled = fill !== null && c.length > 2

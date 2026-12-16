@@ -13,6 +13,10 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No Service Freeze by Many Contours in SVG Import
+    Bounds the hole detection of the filled shapes of an imported SVG by an effort limit over all
+    shapes, as paths with many contours otherwise blocked the service for seconds to minutes.
+
 -   BUGFIX [code]: No Service Freeze by Crafted Style Sheets in SVG Import
     Bounds the CSS cascade of an imported SVG by the selector tokens matched over all elements, as
     many style rules on many elements otherwise blocked the service for seconds to minutes.
