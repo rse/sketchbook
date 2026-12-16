@@ -29,6 +29,10 @@ ChangeLog
     Rejects a book whose `books` directory, book directory, or files are symbolic links, as those
     of an untrusted project shelf could redirect reads, writes, and deletes outside the shelf.
 
+-   BUGFIX [code]: Throttled Token Guessing on Tunnel Server
+    Throttles failed token authentications on the registration and status of the `tunnel` server
+    (HTTP `429`), instead of allowing an unlimited online brute-force of its token.
+
 -   BUGFIX [code]: Export of MCP Bridge Confined to Working Directory
     Writes the `output` file of `sketchbook_export` only as a PNG, SVG, or PDF file inside the
     working directory, never through a symbolic link, instead of overwriting any file of the user.

@@ -28,6 +28,12 @@ const LANDING = "https://sketchbook.tools"
 /*  the syntax of a tunnel name (as of pipenet)  */
 const TUNNEL_NAME = /^(?:[a-z0-9][a-z0-9-]{4,63}[a-z0-9]|[a-z0-9]{4,63})$/
 
+/*  the bucket of failed authentication attempts, refilled by one every 6 seconds, globally
+    (as source addresses are cheap to vary), so guessing the token is limited to a burst of 20
+    and then 10 attempts per minute  */
+const ATTEMPTS_MAX    = 20
+const ATTEMPTS_REFILL = 6 * 1000
+
 /*  determine the tunnel name of a host through a sub-domain of the domains
     (empty for the domains themselves, undefined for a foreign host)  */
 const tunnelOf = (domains: string[], host: string | undefined): string | undefined => {
@@ -121,12 +127,28 @@ export class SketchbookCmdTunnel {
     }
 
     /*  create the handler of a request of the tunnel server itself: redirect to the landing page, or
-        (with the token only) register a tunnel ("/?new" or "/<name>") or report the status ("/api/status")  */
+        (with the token only, throttled on failures) register a tunnel ("/?new" or "/<name>") or
+        report the status ("/api/status")  */
     private static controlHandler (opts: TunnelOptions, manager: ClientManager, domains: string[], scheme: string,
         secret: (name: string) => Buffer): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
         /*  the token, compared through hashes in constant time  */
         const digest      = (data: string): Buffer => crypto.createHash("sha256").update(data).digest()
         const tokenDigest = digest(`Bearer ${opts.token}`)
+
+        /*  determine whether failed authentication attempts are left, after refilling the bucket  */
+        let attempts = ATTEMPTS_MAX
+        let refilled = Date.now()
+        const available = (): boolean => {
+            const now = Date.now()
+            if (attempts >= ATTEMPTS_MAX)
+                refilled = now
+            else {
+                const refill = Math.floor((now - refilled) / ATTEMPTS_REFILL)
+                attempts = Math.min(attempts + refill, ATTEMPTS_MAX)
+                refilled += refill * ATTEMPTS_REFILL
+            }
+            return attempts > 0
+        }
 
         /*  answer the request  */
         return async (req, res) => {
@@ -138,8 +160,15 @@ export class SketchbookCmdTunnel {
                 res.writeHead(302, { Location: opts.landing }).end()
                 return
             }
+            if (!available()) {
+                res.writeHead(429, { "Content-Type": "application/json", "Retry-After": String(ATTEMPTS_REFILL / 1000) })
+                    .end(JSON.stringify({ message: "too many failed authentications" }))
+                return
+            }
             if (!crypto.timingSafeEqual(digest(req.headers.authorization ?? ""), tokenDigest)) {
                 log.write("warning", `tunnel: rejected registration from ${req.socket.remoteAddress ?? "?"}`)
+                if (--attempts === 0)
+                    log.write("warning", "tunnel: too many failed authentications, throttling")
                 json(401, { message: "invalid token" })
                 return
             }
