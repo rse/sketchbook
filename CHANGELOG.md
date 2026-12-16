@@ -13,6 +13,10 @@ ChangeLog
     Shares a book through a link with a revocable, expiring ticket (read-only, or read-write with
     optional AI generation, under a label), created in the rich client or by the `share` command.
 
+-   BUGFIX [code]: No Service Freeze by Crafted PNG Images in PDF Export
+    Skips PNG images above 256 MiB decoded or inflating beyond their size in the PDF export, as
+    stored PNG renderings or SVG-embedded PNGs otherwise blocked or crashed the service.
+
 -   BUGFIX [code]: No Tunnel Credentials in Tunnel Probe
     Probes the pipenet tunnel without the `--tunnel-header` and `--tunnel-token` credentials, as
     they otherwise leaked every 10 seconds over the (plain HTTP) tunnel URL to the service.

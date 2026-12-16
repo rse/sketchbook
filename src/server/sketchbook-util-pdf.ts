@@ -4,6 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import * as zlib                      from "node:zlib"
 import PDFDocument                    from "pdfkit"
 import SVGtoPDF                       from "svg-to-pdfkit"
 import decompress                     from "woff2-encoder/decompress"
@@ -12,11 +13,55 @@ import { XMLSerializer }              from "@xmldom/xmldom"
 import type { Node, Text }            from "@xmldom/xmldom"
 
 import { BLANK_SVG }                  from "../common/sketchbook-common.js"
-import { log }                        from "./sketchbook-util-log.js"
+import { log, errorMessage }          from "./sketchbook-util-log.js"
 import { svgRoot }                    from "./sketchbook-util-import.js"
+import { PNG_SIGNATURE }              from "./sketchbook-api-store.js"
 
 /*  the size of an SVG pixel in PDF points  */
 const PX = 72 / 96
+
+/*  the maximum decoded size of a PNG image (8192 x 8192 RGBA, like the maximum PNG rendering),
+    guarding against the excessive memory and blocking of the synchronous decoding of PDFKit  */
+const MAX_PNG = 8192 * 8192 * 4
+
+/*  check a PNG image before its decoding by PDFKit: its (last, like for PDFKit) "IHDR" chunk is
+    within the maximum decoded size, and its "IDAT" chunks inflate to at most this size plus a
+    filter and a padding byte per row of up to 7 interlace passes (no decompression bomb)  */
+const pngSafe = (png: Buffer): boolean => {
+    try {
+        if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
+            throw new Error("invalid PNG signature")
+        const idat: Buffer[] = []
+        let width  = 0
+        let height = 0
+        let bits   = 0
+        let pos    = PNG_SIGNATURE.length
+        let type   = ""
+        while (type !== "IEND") {
+            const size = png.readUInt32BE(pos)
+            type = png.toString("latin1", pos + 4, pos + 8)
+            if (pos + 12 + size > png.length)
+                throw new Error("truncated PNG chunk")
+            if (type === "IHDR") {
+                width  = png.readUInt32BE(pos + 8)
+                height = png.readUInt32BE(pos + 12)
+                bits   = png[pos + 16] * ([ 1, 0, 3, 1, 2, 0, 4 ][png[pos + 17]] ?? 0)
+            }
+            else if (type === "IDAT")
+                idat.push(png.subarray(pos + 8, pos + 8 + size))
+            pos += 12 + size
+        }
+        const bytes = height * Math.ceil(width * bits / 8)
+        if (!(bytes > 0 && bytes <= MAX_PNG))
+            throw new Error(`invalid or excessive PNG size ${width}x${height}`)
+        zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: bytes + 4 * height + 14 })
+        return true
+    }
+    catch (err: unknown) {
+        log.write("warning", `pdf: skipping PNG image: ${errorMessage(err)}`)
+        return false
+    }
+}
 
 /*  the fonts inlined by Excalidraw into its SVG renderings (as data URLs in "@font-face" rules),
     with disjoint quantifiers stopping at the next rule, to match in linear time (no ReDoS)  */
@@ -40,10 +85,15 @@ interface PdfPage {
 }
 
 /*  the image reference of an SVG image passed to PDFKit: only a data URL, as PDFKit reads any
-    other one as a local file (where an empty data URL fails as an unknown image format)  */
+    other one as a local file (where an empty data URL fails as an unknown image format), and
+    without a PNG image (by content, like for PDFKit) failing its check, re-encoded from the
+    decoded content, so PDFKit decodes exactly the checked content  */
 const imageLink = (href: string): string => {
-    const link = href.replace(/\s+/g, "")
-    return /^data:.+?;base64,/.test(link) ? link : "data:image/none;base64,"
+    const data  = /^data:.+?;base64,(.*)$/.exec(href.replace(/\s+/g, ""))?.[1]
+    const image = Buffer.from(data ?? "", "base64")
+    const png   = image.subarray(0, 4).equals(PNG_SIGNATURE.subarray(0, 4))
+    return data !== undefined && (!png || pngSafe(image)) ?
+        `data:image;base64,${image.toString("base64")}` : "data:image/none;base64,"
 }
 
 /*  the names of a list of font families  */
@@ -148,10 +198,10 @@ const pngPage = (png: Buffer): PdfPage => {
 
 /*  convert the renderings of one or more pages into a PDF document of one PDF page per page,
     each with the size of its rendering, as vector graphics from its SVG rendering or else
-    as raster graphics from its PNG rendering (or else as a blank page)  */
+    as raster graphics from its PNG rendering passing its check (or else as a blank page)  */
 export const pagesToPdf = async (renderings: { svg: Buffer | null, png: Buffer | null }[]): Promise<Buffer> => {
     const pages = await Promise.all(renderings.map(({ svg, png }, n) =>
-        svg !== null ? svgPage(svg.toString("utf8"), n) : png !== null ? pngPage(png) : svgPage(BLANK_SVG, n)))
+        svg !== null ? svgPage(svg.toString("utf8"), n) : png !== null && pngSafe(png) ? pngPage(png) : svgPage(BLANK_SVG, n)))
     return new Promise((resolve, reject) => {
         const doc = new PDFDocument({ autoFirstPage: false,
             info: { Creator: "SketchBook", Producer: "SketchBook" } })
