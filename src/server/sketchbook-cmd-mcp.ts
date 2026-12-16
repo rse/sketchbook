@@ -60,8 +60,8 @@ const mirrorOpenResult = async (mirror: SketchbookMirror, msg: JSONRPCResultResp
 }
 
 /*  write the exported resource of a result of "sketchbook_export" into the local file
-    "output", and let the result report the URI and the file instead (or fail if it
-    cannot be written)  */
+    "output" (never following a symbolic link of it), and let the result report the URI
+    and the file instead (or fail if it cannot be written)  */
 const writeExportResult = async (output: string, msg: JSONRPCResultResponse): Promise<JSONRPCMessage> => {
     try {
         const result = msg.result as CallToolResult
@@ -72,7 +72,8 @@ const writeExportResult = async (output: string, msg: JSONRPCResultResponse): Pr
         const data = "blob" in resource ?
             Buffer.from(resource.blob, "base64") :
             Buffer.from(resource.text, "utf8")
-        await fs.promises.writeFile(output, data)
+        const flag = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW
+        await fs.promises.writeFile(output, data, { flag })
         const info = { uri: resource.uri, output }
         return { ...msg, result: { content: [ { type: "text", text: JSON.stringify(info, null, 4) } ] } }
     }
@@ -199,7 +200,7 @@ export class SketchbookCmdMcp {
         }
 
         /*  prepare a tool call: track a call of "sketchbook_open" for mirroring, take the local
-            output file (relative to the working directory) off a call of "sketchbook_export" (by
+            output file (inside the working directory) off a call of "sketchbook_export" (by
             default exporting in the format of its extension), and pass on the content of the
             local input file of a call of "sketchbook_import" instead  */
         const prepare = async (msg: JSONRPCRequest): Promise<JSONRPCRequest> => {
@@ -209,10 +210,20 @@ export class SketchbookCmdMcp {
                 opens.add(msg.id)
             else if (name === "sketchbook_export" && typeof args?.output === "string") {
                 const { output, ...rest } = args
-                outputs.set(msg.id, path.resolve(output))
-                const m      = output.match(/\.(png|svg|pdf)$/i)
-                const format = rest.format ?? m?.[1].toLowerCase()
-                return { ...msg, params: { ...msg.params, arguments: format !== undefined ? { ...rest, format } : rest } }
+                const m = output.match(/\.(png|svg|pdf)$/i)
+                if (m === null)
+                    throw new Error(`unsupported file "${output}": expected "*.png", "*.svg", or "*.pdf"`)
+
+                /*  confine the file to the working directory (also behind symbolic links of its
+                    directory), as the agent must not overwrite arbitrary files of the user  */
+                const file = path.resolve(output)
+                const dir  = await fs.promises.realpath(path.dirname(file))
+                const rel  = path.relative(await fs.promises.realpath(process.cwd()), dir)
+                if (rel.startsWith("..") || path.isAbsolute(rel))
+                    throw new Error(`invalid file "${output}": expected a file inside the working directory`)
+                outputs.set(msg.id, path.join(dir, path.basename(file)))
+                const format = rest.format ?? m[1].toLowerCase()
+                return { ...msg, params: { ...msg.params, arguments: { ...rest, format } } }
             }
             else if (name === "sketchbook_import" && typeof args?.input === "string") {
                 const { input, ...rest } = args

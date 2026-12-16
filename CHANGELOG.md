@@ -29,6 +29,10 @@ ChangeLog
     Rejects a book whose `books` directory, book directory, or files are symbolic links, as those
     of an untrusted project shelf could redirect reads, writes, and deletes outside the shelf.
 
+-   BUGFIX [code]: Export of MCP Bridge Confined to Working Directory
+    Writes the `output` file of `sketchbook_export` only as a PNG, SVG, or PDF file inside the
+    working directory, never through a symbolic link, instead of overwriting any file of the user.
+
 0.9.8 (2026-12-16)
 ------------------
 

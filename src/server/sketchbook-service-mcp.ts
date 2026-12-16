@@ -160,8 +160,9 @@ const buildMcpServer = (sketchbook: SketchBook, session: string, project: string
                 "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>[@]\", " +
                 "where a page is required for PNG and SVG"),
             format: z.enum([ "png", "svg", "pdf" ]).optional().describe("export format (default: \"pdf\")"),
-            output: z.string().optional().describe("path of the local file to write the export into, " +
-                "relative to the working directory of the agent tool (default: return the export)")
+            output: z.string().optional().describe("path of the local \"*.png\", \"*.svg\", or \"*.pdf\" " +
+                "file to write the export into, inside the working directory of the agent tool " +
+                "(default: return the export)")
         }
     }, async (args) => {
         try {
