@@ -23,7 +23,7 @@ import { EMPTY_SCENE, BLANK_SVG, clientHash,
     ATTACHMENT_TAG, shiftedPage }                from "../common/sketchbook-common"
 import type { Page, Info, Change, PieceTag,
     Share }                                      from "../common/sketchbook-common"
-import { Api, parseRoute, routeUrl,
+import { Api, EMBEDDED, parseRoute, routeUrl,
     readClip, writeClip, watchClip,
     readStyles }                                 from "./sketchbook-api"
 import type { Route, BookRef, ShareOptions }     from "./sketchbook-api"
@@ -1067,15 +1067,22 @@ export const Panel = (): ReactElement => {
         })
 
         /*  save a pending edit once the client is hidden, and (after saving it) show the page of a
-            changed route within the book (like on the back and forward buttons), else reload  */
+            changed route within the book (like on the back and forward buttons), else reload,
+            but lead an embedded client back to its book (unless following its renaming)  */
         const onHide = (): void => {
             if (document.visibilityState === "hidden")
                 run(save)
         }
         const onRoute = (): void => {
-            const hash = window.location.hash
-            const next = parseRoute(hash)
-            if (next.dashboard || next.shelf !== route.shelf || next.book !== route.book || next.ticket !== undefined) {
+            const hash  = window.location.hash
+            const next  = parseRoute(hash)
+            const other = next.dashboard || next.shelf !== route.shelf || next.book !== route.book
+            if (EMBEDDED && other && next.ticket === undefined && !removed.current) {
+                window.history.replaceState(null, "", currentRef.current > 0 ?
+                    pageHash(currentRef.current) : clientHash(route.shelf, route.book, ""))
+                return
+            }
+            if (other || next.ticket !== undefined) {
                 run(() => save().finally(() => { window.location.reload() }))
                 return
             }
@@ -1233,6 +1240,7 @@ export const Panel = (): ReactElement => {
                 current={current}
                 pastable={clip?.page !== undefined}
                 guest={guest}
+                pinned={guest || EMBEDDED}
                 readOnly={readOnly}
                 run={run}
                 onInfo={() => api.bookInfo()}

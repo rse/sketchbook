@@ -309,6 +309,11 @@ with origins separated by whitespace or commas), the service allows the given or
 `http[s]://<host>[:<port>]` to embed it in an `iframe` (e.g. `--frame-ancestor http://127.0.0.1:*`),
 where `<host>` may be `*` or `*.<domain>` and `<port>` may be `*`.
 
+With the query parameter `embed` in its URL (e.g. `http://127.0.0.1:7273/?embed#/temp/foo/1`),
+the rich client stays pinned to its book: it hides the ways to the dashboard (logo and "Exit
+Book" button) and leads any other route back to its book (except for a renaming of the book).
+This merely guides the user of an embedding tool, it is no access restriction.
+
 **CAUTION:** The wildcard origins `https://*`, `https:`, and `*` allow *any* website of that
 scheme to frame the rich client, i.e., they turn off the protection against clickjacking, where a
 foreign website lets the user unknowingly act in the rich client (e.g. delete pages or create shares).

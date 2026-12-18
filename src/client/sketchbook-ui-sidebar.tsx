@@ -39,8 +39,8 @@ const timestamp = (time: number): string => {
     numbers of pages and attachments, and its shares, created, shown, and revoked there), the
     page tiles (selected by a click, renamed in place, cloned, copied, removed, and moved by drag
     and drop), the add tab (plus the paste tab of a copied page), and the footer, where a share
-    session neither reaches the dashboard nor copies or pastes pages, nor sees the shares, and a
-    read-only one only selects the pages  */
+    session neither reaches the dashboard nor copies or pastes pages, nor sees the shares, a
+    read-only one only selects the pages, and an embedded client does not reach the dashboard  */
 export const Sidebar = (props: {
     shelf:        string
     book:         string
@@ -52,6 +52,7 @@ export const Sidebar = (props: {
     current:      number
     pastable:     boolean
     guest:        boolean
+    pinned:       boolean
     readOnly:     boolean
     run:          (action: () => Promise<void>) => void
     onInfo:       () => Promise<BookInfo & { shelf: string }>
@@ -227,22 +228,22 @@ export const Sidebar = (props: {
         })
     }
 
-    /*  render the logo, the info, the tiles, the add tab, and the footer (where a share session
-        has no way to the dashboard)  */
+    /*  render the logo, the info, the tiles, the add tab, and the footer (where a client pinned
+        to its book, like a share session or an embedded one, has no way to the dashboard)  */
     return (
-        <div className={`sidebar${props.guest ? " guest" : ""}`}>
+        <div className={`sidebar${props.pinned ? " pinned" : ""}`}>
             <img
                 className="logo"
                 src={props.theme === "dark" ? logoDark : logoLight}
                 alt="SketchBook"
-                title={props.guest ? undefined : "open dashboard"}
+                title={props.pinned ? undefined : "open dashboard"}
                 onClick={() => {
-                    if (!props.guest)
+                    if (!props.pinned)
                         window.location.hash = "#/"
                 }}
             />
             <div className="info">
-                {!props.guest && (
+                {!props.pinned && (
                     <button className="add exit" title="open dashboard" onClick={() => { window.location.hash = "#/" }}>
                         {EXIT_ICON} Exit Book
                     </button>

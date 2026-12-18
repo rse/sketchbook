@@ -60,7 +60,8 @@ window.addEventListener("pointerdown", pointing, { passive: true })
 
 /*  render the rich client: the dashboard for a route without a book, else the panel of the book,
     where a share session (of a share of one book) never gets the dashboard, but its
-    book (where the service rejects the dashboard requests of a share session anyway)  */
+    book (where the service rejects the dashboard requests of a share session anyway), and an
+    embedded client (query parameter "embed") is led back to its book by the panel  */
 const render = (): void => {
     createRoot(document.getElementById("root") as HTMLElement).render(
         parseRoute(window.location.hash).dashboard ? <Dashboard /> : <Panel />)

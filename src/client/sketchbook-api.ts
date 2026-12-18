@@ -59,6 +59,10 @@ export const routeUrl = (base: string, route: Route, ticket?: string): string =>
 export const shelfKind = (shelf: string): string =>
     shelf.startsWith("T-") ? "temp" : shelf.startsWith("P-") ? "project" : shelf
 
+/*  whether the client is embedded (by the query parameter "embed" of its URL, e.g. inside an
+    "iframe" of another tool), and hence pinned to its book without any way to the dashboard  */
+export const EMBEDDED = new URLSearchParams(window.location.search).has("embed")
+
 /*  the options of a new share of a book  */
 export type ShareOptions = Pick<Share, "mode" | "grants" | "label">
 

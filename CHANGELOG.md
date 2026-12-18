@@ -5,6 +5,10 @@ ChangeLog
 1.0.0 (2026-12-18)
 ------------------
 
+-   FEATURE [code, docs]: Embedded Rich Client Pinned to its Book
+    With the query parameter `embed`, the rich client hides the ways to the dashboard and leads
+    any other route back to its book, e.g. inside an `iframe` of another tool.
+
 -   FEATURE [code, docs]: URIs in Book Information of Rich Client
     Shows the URIs `sk://<shelf>/<book>[#<page>]` of the book and its current page, with shelf id
     and (if different) shelf keyword, selectable for copying, in the book information popup.

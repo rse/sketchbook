@@ -319,7 +319,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         prefix, direct and tunnel URL, `qrCodes()` and `QrOverlay` shared with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
         import or attachment into a non-empty page, and the notice of a book removed by another
         client (offering its re-creation), plus the share session (led back to its book from any
-        other route, only reading it in the read-only mode) and the QR-Codes of a share
+        other route, only reading it in the read-only mode) and the QR-Codes of a share, and the
+        embedded client (led back to its book from any other route, except on its renaming)
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and exit button
         leading to the dashboard, info with the popup of the book information on a click on the
@@ -327,7 +328,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         and its shares, created with mode, AI grant, and label, shown, and revoked there, tiles
         with drag and drop, in-place alias editing, cloning, and copying, add tab, paste tab of a
         copied page, footer, where a share session neither reaches the dashboard nor copies or
-        pastes, and a read-only one only selects pages)
+        pastes, a read-only one only selects pages, and an embedded client (`pinned`) does not
+        reach the dashboard)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the zoom-to-fit button (like `Shift+1` of Excalidraw), the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
@@ -348,10 +350,10 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         generation, copied into `dst/client/`, shown by the rich client and passed to the agent by
         the service
 
-    -   `src/client/sketchbook-api.ts`: the hash route, the access to `/api` (relative URLs only),
-        the clipboard of a copied book or page (`{read,write,watch}Clip()`, in the browser
-        storage), and the own style images of the AI generation (`{read,write}Styles()`, in the
-        browser storage)
+    -   `src/client/sketchbook-api.ts`: the hash route, the embedding flag `EMBEDDED` (query
+        parameter `embed`), the access to `/api` (relative URLs only), the clipboard of a copied
+        book or page (`{read,write,watch}Clip()`, in the browser storage), and the own style
+        images of the AI generation (`{read,write}Styles()`, in the browser storage)
 
     -   `src/client/sketchbook-util-theme.ts`: the light and dark theme (persisted in the browser)
         and the `@rse/mrcs` color ramps grey, accent (`#336699`), and signal (its complement),
