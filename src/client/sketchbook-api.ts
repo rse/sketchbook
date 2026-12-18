@@ -216,9 +216,11 @@ export class Api {
         return (await this.call("GET", this.book)).json() as Promise<Page[]>
     }
 
-    /*  determine the information about the book  */
-    async bookInfo (): Promise<BookInfo> {
-        return (await this.call("GET", `${this.book}/info`)).json() as Promise<BookInfo>
+    /*  determine the information about the book, plus the explicit id of its shelf  */
+    async bookInfo (): Promise<BookInfo & { shelf: string }> {
+        const response = await this.call("GET", `${this.book}/info`)
+        const info     = await response.json() as BookInfo
+        return { ...info, shelf: response.headers.get("Sketchbook-Shelf") ?? this.route.shelf }
     }
 
     /*  determine the information about the service  */

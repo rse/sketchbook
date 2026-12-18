@@ -223,9 +223,15 @@
             border-collapse: collapse
         td
             padding:        1px 0
+            vertical-align: top
         td:first-child
             padding-right:  0.75rem
             color:          var(--c-text-soft)
+
+        /*  the URIs of the book and its current page (one per line), selectable for copying  */
+        td.uri
+            -webkit-user-select: text
+            user-select:         text
 
         /*  the shares of the book, each with its label, mode, grants, and expiration and its
             buttons showing its QR-Codes and revoking it, and the label, the AI grant, and the

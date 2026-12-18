@@ -323,10 +323,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/client/sketchbook-ui-sidebar.{tsx,styl}`: the sidebar `Sidebar` (logo and exit button
         leading to the dashboard, info with the popup of the book information on a click on the
-        shelf/book box, with its shares, created with mode, AI grant, and label, shown, and
-        revoked there, tiles with drag and drop, in-place alias editing, cloning, and copying, add
-        tab, paste tab of a copied page, footer, where a share session neither reaches the
-        dashboard nor copies or pastes, and a read-only one only selects pages)
+        shelf/book box, with the URIs of the book and its current page (with shelf id and keyword),
+        and its shares, created with mode, AI grant, and label, shown, and revoked there, tiles
+        with drag and drop, in-place alias editing, cloning, and copying, add tab, paste tab of a
+        copied page, footer, where a share session neither reaches the dashboard nor copies or
+        pastes, and a read-only one only selects pages)
 
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the zoom-to-fit button (like `Shift+1` of Excalidraw), the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also

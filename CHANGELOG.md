@@ -5,6 +5,10 @@ ChangeLog
 1.0.0 (2026-12-18)
 ------------------
 
+-   FEATURE [code, docs]: URIs in Book Information of Rich Client
+    Shows the URIs `sk://<shelf>/<book>[#<page>]` of the book and its current page, with shelf id
+    and (if different) shelf keyword, selectable for copying, in the book information popup.
+
 -   FEATURE [code, docs]: Create Command for Book or Page Pre-Creation
     Pre-creates a book with its first empty page, or an empty page, by `create` (keeping an
     existing one), reporting `(created)` or `(existing)`, or as JSON by `--json`.

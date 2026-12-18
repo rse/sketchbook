@@ -33,12 +33,14 @@ const timestamp = (time: number): string => {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/*  the sidebar next to the editor: the logo, the info about the book (with the popup of its
-    creation and modification times, its numbers of pages and attachments, and its shares,
-    created, shown, and revoked there), the page tiles (selected by a click, renamed in place,
-    cloned, copied, removed, and moved by drag and drop), the add tab (plus the paste tab of a
-    copied page), and the footer, where a share session neither reaches the dashboard nor copies
-    or pastes pages, nor sees the shares, and a read-only one only selects the pages  */
+/*  the sidebar next to the editor: the logo, the info about the book (with the popup of the
+    URIs of the book and its current page, in the canonical form with the explicit shelf id and,
+    if different, in the form with the shelf keyword, its creation and modification times, its
+    numbers of pages and attachments, and its shares, created, shown, and revoked there), the
+    page tiles (selected by a click, renamed in place, cloned, copied, removed, and moved by drag
+    and drop), the add tab (plus the paste tab of a copied page), and the footer, where a share
+    session neither reaches the dashboard nor copies or pastes pages, nor sees the shares, and a
+    read-only one only selects the pages  */
 export const Sidebar = (props: {
     shelf:        string
     book:         string
@@ -52,7 +54,7 @@ export const Sidebar = (props: {
     guest:        boolean
     readOnly:     boolean
     run:          (action: () => Promise<void>) => void
-    onInfo:       () => Promise<BookInfo>
+    onInfo:       () => Promise<BookInfo & { shelf: string }>
     onShares:     () => Promise<Share[]>
     onShare:      (opts: ShareOptions) => Promise<void>
     onShowShare:  (share: Share) => void
@@ -81,7 +83,7 @@ export const Sidebar = (props: {
         grant of a new share, and its container and bubble  */
     const [ about,   setAbout   ] = useState<{ center: number, left: number } | null>(null)
     const [ place,   setPlace   ] = useState<{ top: number, arrow: number } | null>(null)
-    const [ details, setDetails ] = useState<BookInfo | null>(null)
+    const [ details, setDetails ] = useState<(BookInfo & { shelf: string }) | null>(null)
     const [ shares,  setShares  ] = useState<Share[]>([])
     const [ sharing, setSharing ] = useState(0)
     const [ label,   setLabel   ] = useState("")
@@ -117,6 +119,8 @@ export const Sidebar = (props: {
     /*  load the book information while its popup is open, anew on every change of the book
         (as each one refreshes the pages)  */
     const open = about !== null
+    const uris = details === null ? [] : [ ...new Set([ details.shelf, shelfKind(details.shelf) ]) ]
+        .map((shelf) => `sk://${shelf}/${props.book}`)
     useEffect(() => {
         if (!open)
             return
@@ -259,6 +263,16 @@ export const Sidebar = (props: {
                             <div className="title">Book Information</div>
                             <table>
                                 <tbody>
+                                    <tr>
+                                        <td>Book URI:</td>
+                                        <td className="uri">{uris.length > 0 ? uris.map((uri) => <div key={uri}>{uri}</div>) : "-"}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Page URI:</td>
+                                        <td className="uri">
+                                            {uris.length > 0 ? uris.map((uri) => <div key={uri}>{uri}#{props.current}</div>) : "-"}
+                                        </td>
+                                    </tr>
                                     <tr><td>Created:</td><td>{details !== null ? timestamp(details.created) : "-"}</td></tr>
                                     <tr><td>Modified:</td><td>{details !== null ? timestamp(details.modified) : "-"}</td></tr>
                                     <tr><td>Pages:</td><td>{details?.pages ?? "-"}</td></tr>
