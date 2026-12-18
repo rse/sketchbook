@@ -9,6 +9,10 @@ ChangeLog
     With the query parameter `embed`, the rich client hides the ways to the dashboard and leads
     any other route back to its book, e.g. inside an `iframe` of another tool.
 
+-   FEATURE [code, docs]: Color Theme of Rich Client by Query Parameter
+    With the query parameter `theme=light` resp. `theme=dark`, the rich client starts in this
+    color theme, e.g. to follow the theme of an embedding tool.
+
 -   FEATURE [code, docs]: URIs in Book Information of Rich Client
     Shows the URIs `sk://<shelf>/<book>[#<page>]` of the book and its current page, with shelf id
     and (if different) shelf keyword, selectable for copying, in the book information popup.

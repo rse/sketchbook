@@ -56,8 +56,12 @@ export const applyRamps = (): void => {
             document.documentElement.style.setProperty(`--color-${name}-${i + 1}`, value)
 }
 
-/*  determine the theme: the explicitly chosen one, or else the one preferred by the browser  */
+/*  determine the theme: the one passed by the query parameter "theme" of the URL (e.g. by an
+    embedding tool), else the explicitly chosen one, or else the one preferred by the browser  */
 export const initialTheme = (): Theme => {
+    const passed = new URLSearchParams(window.location.search).get("theme")
+    if (passed === "light" || passed === "dark")
+        return passed
     const theme = storage?.getItem(THEME_KEY)
     if (theme === "light" || theme === "dark")
         return theme

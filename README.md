@@ -313,6 +313,8 @@ With the query parameter `embed` in its URL (e.g. `http://127.0.0.1:7273/?embed#
 the rich client stays pinned to its book: it hides the ways to the dashboard (logo and "Exit
 Book" button) and leads any other route back to its book (except for a renaming of the book).
 This merely guides the user of an embedding tool, it is no access restriction.
+With the query parameter `theme=light` resp. `theme=dark` (e.g. `?embed&theme=dark`), the rich
+client starts in this color theme, instead of the one chosen before or preferred by the browser.
 
 **CAUTION:** The wildcard origins `https://*`, `https:`, and `*` allow *any* website of that
 scheme to frame the rich client, i.e., they turn off the protection against clickjacking, where a
