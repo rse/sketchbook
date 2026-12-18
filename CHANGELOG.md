@@ -5,6 +5,10 @@ ChangeLog
 1.0.0 (2026-12-18)
 ------------------
 
+-   FEATURE [code, docs]: Create Command for Book or Page Pre-Creation
+    Pre-creates a book with its first empty page, or an empty page, by `create` (keeping an
+    existing one), reporting `(created)` or `(existing)`, or as JSON by `--json`.
+
 -   FEATURE [code, docs]: Rich Client behind Reverse Proxy with Path Prefix
     Completes a missing trailing slash, confines the session cookie to `<prefix>/api`, secures it
     behind TLS termination, and adds the browser URL ("Current") to the QR-Codes.

@@ -64,6 +64,13 @@ export class SketchBook {
         return this.use().openBook(ref)
     }
 
+    /*  create a book with an initial empty page if it is missing or empty or, with a page or alias,
+        an empty page (the next one, or one with an unknown alias), keeping an existing book or page
+        untouched, and reporting the page (the first one for a book) and whether it was created  */
+    create (ref: SketchbookRef): Promise<{ page: Page, created: boolean }> {
+        return this.use().createPage(ref)
+    }
+
     /*  list the books of a shelf  */
     books (shelf: string): Promise<string[]> {
         return this.use().listBooks(shelf)

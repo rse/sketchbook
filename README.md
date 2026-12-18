@@ -138,6 +138,19 @@ Like the `version` command, it finally warns about a newer version (on stderr), 
 the cached background check.
 
 ```bash
+$ sketchbook create [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] [--json] <sketchbook-uri>
+```
+
+The `create` command explicitly pre-creates the book of `<sketchbook-uri>` with its first empty
+page, or, for a URI with a page, the empty page `#<page>` (only the next page after the last one)
+or `#<alias>` (appended as the next page), creating a missing book along with it.
+
+An existing book or page is kept untouched. It reaches the service like the `open` command and
+prints the canonical sketchbook URI, marked `(created)` or `(existing)`, or with `--json` as JSON
+`{ "uri": <uri>, "created": <boolean> }`, without opening the rich client.
+
+```bash
 $ sketchbook export [-f|--format png|svg|pdf] [-o|--output <file>]
     [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
@@ -164,7 +177,8 @@ embedded images become image elements. It reaches the service like the `open` co
 the canonical sketchbook URI.
 
 For `#<page>@`, it instead stores `<file>` as the attachment of the page, whose preview then
-becomes the sole content of the page. The commands `open`, `remove`, and `await` reject such a URI.
+becomes the sole content of the page. The commands `open`, `create`, `remove`, and `await` reject
+such a URI.
 
 ```bash
 $ sketchbook remove [-s|--service local|<url>] [-k|--token <token>]
@@ -533,6 +547,9 @@ local clients carrying the local key of the service in the header `Sketchbook-Ke
     (directly after it, or after the last page of another target book) or, without `page`, a
     book (onto the target shelf, under the target name, or else the first free one of `<book>`,
     `<book>-copy`, and `<book>-copy-<n>`), reporting the copy as `{ shelf, book, page? }`.
+-   `POST /api/create` with `{ shelf, book, page? }`: create a book with its first empty page or,
+    with `page` (number or alias), an empty page (the next one, or one with an unknown alias),
+    keeping an existing book or page untouched, reporting `{ shelf, book, page, alias?, created }`.
 -   `GET /api/{shelf}`: list the books of a shelf.
 -   `POST /api/{shelf}/{book}`: open a book (creating it if missing or empty), reporting the
     explicit id of its shelf in the response header `Sketchbook-Shelf`, and the base URL of

@@ -338,6 +338,39 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         })
     }
 
+    /*  create a book with an initial empty page if it is missing or empty or, with a page or alias,
+        an empty page (where a page number one beyond the last page or an unknown alias appends it,
+        like a write), keeping an existing book or page untouched, and reporting the page (the
+        first one for a book) and whether it was created  */
+    async createPage (ref: SketchbookRef): Promise<{ page: Page, created: boolean }> {
+        if (ref.alias !== undefined && !NAME.test(ref.alias))
+            throw new SketchBookError("invalid", `invalid page alias "${ref.alias}"`)
+        const dir = this.bookDir(ref)
+        return this.locked(dir, async () => {
+            const pages = await this.scan(dir) ?? []
+            const whole = ref.page === undefined && ref.alias === undefined
+            const found = whole ? pages[0] :
+                pages.find((p) => ref.page !== undefined ? p.page === ref.page : p.alias === ref.alias)
+            if (found !== undefined)
+                return { page: found, created: false }
+            let page: Page
+            if (whole || ref.page === pages.length + 1)
+                page = { page: pages.length + 1 }
+            else if (ref.page === undefined && ref.alias !== undefined)
+                page = { page: pages.length + 1, alias: ref.alias }
+            else
+                throw new SketchBookError("invalid", `page "${ref.page}" of book "${ref.book}" ` +
+                    `is not the next page "${pages.length + 1}"`)
+            await fs.promises.mkdir(dir, { recursive: true })
+            await writeAtomic(path.join(dir, `${baseName(page)}.excalidraw`), EMPTY_SCENE)
+            await writeAtomic(path.join(dir, `${baseName(page)}.png`),        BLANK_PNG)
+            await writeAtomic(path.join(dir, `${baseName(page)}.svg`),        BLANK_SVG)
+            await this.index(dir)
+            this.changed(ref, dir, page.page, "create")
+            return { page, created: true }
+        })
+    }
+
     /*  list the books of a shelf  */
     async listBooks (shelf: string): Promise<string[]> {
         const root    = this.booksDir(shelf)

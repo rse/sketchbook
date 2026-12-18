@@ -27,7 +27,8 @@ directory (header `Sketchbook-Project`, empty for none, accepted only with the l
 `~/.sketchbook/service-<port>.key` in header `Sketchbook-Key`, unless pinned by `--project-dir`),
 where `mcp` and the CLI commands warn about their options `--tunnel` and `--token` unhonored by
 an already running service. The CLI command `open`
-opens a book in the browser, `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
+opens a book in the browser, `create` pre-creates a book with its first empty page or an empty
+page (keeping an existing one), `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
 replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, `share`
 creates (read-only or read-write, optionally with AI generation, under a label) or revokes the
 shares of a book (links with a ticket `S-<id>`), `access` reports the access URLs of the running
@@ -67,14 +68,15 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 -   `src/server/`: the TypeScript sources of the Node.js side
 
     -   `src/server/sketchbook-api.ts`: the API facade class `SketchBook` (methods `version()`,
-        `open()`, `books()`, `catalog()`, `pages()`, `read()`, `readAttachment()`, `index()`,
-        `bookInfo()`, `write()`, `import()`, `generate()`, `remove()`, `clone()`, `rename()`,
-        `renameBook()`, `move()`, `watch()`) and the `version`
-        constant, taken from `Version.current()`, where `read()` also generates the PDF export of a
-        page (or, without a page, of the whole book), `import()` replaces a page by an SVG or PNG
-        image (or stores it as the attachment of a page), `generate()` generates the content of a
-        page by the agent tool, `remove()` deletes a page (or, without a page, the whole book, or
-        the attachment of a page), `clone()` duplicates
+        `open()`, `create()`, `books()`, `catalog()`, `pages()`, `read()`, `readAttachment()`,
+        `index()`, `bookInfo()`, `write()`, `import()`, `generate()`, `remove()`, `clone()`,
+        `rename()`, `renameBook()`, `move()`, `watch()`) and the `version`
+        constant, taken from `Version.current()`, where `create()` creates a missing book with its
+        first empty page or a missing empty page (keeping an existing one), `read()` also
+        generates the PDF export of a page (or, without a page, of the whole book), `import()`
+        replaces a page by an SVG or PNG image (or stores it as the attachment of a page),
+        `generate()` generates the content of a page by the agent tool, `remove()` deletes a page
+        (or, without a page, the whole book, or the attachment of a page), `clone()` duplicates
         a page (also into another book) or, without a page, a book (also onto another shelf),
         `catalog()` lists all books of all shelves, `bookInfo()` determines the creation time (birth
         time of its directory) and modification time (of its `index.json`) and the numbers of pages
@@ -90,9 +92,9 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
-        browser), `export` (exporting a page or book), `import` (importing an image into a page),
-        `remove` (removing a page or book), `share` (sharing a book), `access` (reporting the
-        access URLs of the service), `await` (awaiting
+        browser), `create` (pre-creating a book or page), `export` (exporting a page or book),
+        `import` (importing an image into a page), `remove` (removing a page or book), `share`
+        (sharing a book), `access` (reporting the access URLs of the service), `await` (awaiting
         a change of a page or book), `version`, `mcp`,
         `service {start,stop,restart,status}`, `tunnel`, and
         `setup {install,update,uninstall,enable,disable,status}`, where each command module
@@ -103,6 +105,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         command (`SketchbookCmdOpen.open()`), creating it through `/api` of a local (started on
         demand) or remote service, reporting its URI and URLs (as JSON with `--json`), and finally
         warning about a newer version
+
+    -   `src/server/sketchbook-cmd-create.ts`: the pre-creation of a book with its first empty page,
+        or of an empty page, keeping an existing one, for the `create` command
+        (`SketchbookCmdCreate.create()`), through `POST /api/create` of a local (started on demand)
+        or remote service, reporting its URI and whether it was created (as JSON with `--json`)
 
     -   `src/server/sketchbook-cmd-export.ts`: the export of a page as PNG, SVG, or PDF, or of all
         pages of a book as one PDF, for the `export` command (`SketchbookCmdExport.export()`),
@@ -173,7 +180,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         `GET /api/{shelf}/{book}/info` (with its resolved shelf id), the AI generation via
         `POST /api/generate` (its JSON result streamed after heartbeat spaces against idle
         timeouts, cancelled by a client disconnect, and for a share at most one at a time, else
-        HTTP `429`), and the cloning of a page or book
+        HTTP `429`), the creation of a book or an empty page via
+        `POST /api/create`, and the cloning of a page or book
         via `POST /api/clone`) and the WebSocket `/api/events` (change events of a book
         or of all books, plus heartbeat messages), registered by `registerRest()`
 

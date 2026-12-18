@@ -137,6 +137,24 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         })
     })
 
+    /*  create a book with an initial empty page or, with a page, an empty page (keeping an existing
+        book or page untouched), reporting the page (with the explicit id of its shelf) and whether
+        it was created  */
+    server.route({
+        method:  "POST",
+        path:    "/api/create",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: api(async (request) => {
+            const body = (request.payload ?? {}) as { shelf?: unknown, book?: unknown, page?: unknown }
+            if (typeof body.book !== "string"
+                || (body.page !== undefined && typeof body.page !== "string" && typeof body.page !== "number"))
+                throw new SketchBookError("invalid", "expected { shelf, book, page? }")
+            const ref = await refOf(request, body.page !== undefined ? String(body.page) : undefined, false, body)
+            const { page, created } = await sketchbook.create(ref)
+            return { shelf: ref.shelf, book: ref.book, ...pageOf(page), created }
+        })
+    })
+
     /*  generate a new content of a page by the agent tool (in the style of a built-in style id, or
         of an own style image), stored as the attachment of the page itself or of a new page
         appended to the book, reporting the target page or the failure as JSON, streamed after a

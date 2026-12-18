@@ -146,6 +146,8 @@ export class ServiceShares {
             return request.websocket().initially === true || (body.all === undefined && own(body))
         else if (write && route === "POST /api/clone")
             return own(body) && body.page !== undefined && (body.to === undefined || body.to === null || own(body.to))
+        else if (write && route === "POST /api/create")
+            return own(body)
         else if (write && route === "POST /api/generate")
             return share.grants.includes("ai") && own(body)
         return false
