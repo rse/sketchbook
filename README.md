@@ -316,6 +316,13 @@ This merely guides the user of an embedding tool, it is no access restriction.
 With the query parameter `theme=light` resp. `theme=dark` (e.g. `?embed&theme=dark`), the rich
 client starts in this color theme, instead of the one chosen before or preferred by the browser.
 
+An embedded rich client talks to its embedding page by `window.postMessage`, with all messages
+tagged `{ sketchbook: 1, type, ... }`: it sends the events `ready` (once it serves requests),
+`dirty` (`page`, on the first unsaved change), `saved` (`page`), and `error` (`page`, `message`),
+and it answers the request `flush` (`id`), which saves a pending change right away, with
+`flushed` (`id`, `ok`, and on failure `message`) once all is saved, e.g. before the embedding
+page removes the frame (as the rich client otherwise saves only after 1 second of inactivity).
+
 **CAUTION:** The wildcard origins `https://*`, `https:`, and `*` allow *any* website of that
 scheme to frame the rich client, i.e., they turn off the protection against clickjacking, where a
 foreign website lets the user unknowingly act in the rich client (e.g. delete pages or create shares).

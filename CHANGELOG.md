@@ -13,6 +13,11 @@ ChangeLog
     With the query parameter `theme=light` resp. `theme=dark`, the rich client starts in this
     color theme, e.g. to follow the theme of an embedding tool.
 
+-   FEATURE [code, docs]: Save Events and Flush Request of Embedded Rich Client
+    An embedded rich client notifies its embedding page of its `ready`, `dirty`, `saved`, and
+    `error` states by `postMessage`, and saves right away on a `flush` request, answered by
+    `flushed`, e.g. before the embedding page removes it.
+
 -   FEATURE [code, docs]: URIs in Book Information of Rich Client
     Shows the URIs `sk://<shelf>/<book>[#<page>]` of the book and its current page, with shelf id
     and (if different) shelf keyword, selectable for copying, in the book information popup.

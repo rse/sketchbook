@@ -28,6 +28,7 @@ import { Api, EMBEDDED, parseRoute, routeUrl,
     readStyles }                                 from "./sketchbook-api"
 import type { Route, BookRef, ShareOptions }     from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
+import { notify, onRequest }                     from "./sketchbook-util-embed"
 import type { Theme }                            from "./sketchbook-util-theme"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
 import { Editor, blankPng, renderPng,
@@ -368,7 +369,7 @@ export const Panel = (): ReactElement => {
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
-        a local edit is pending, whether a pointer is pressed (other than by its secondary
+        a local edit is pending (and announced to an embedding page), whether a pointer is pressed (other than by its secondary
         button), the number of creations, deletions, and moves of pages caused
         by this client (which it already followed itself), the pages of the saves by this client
         (whose updates it shows already), the queues of the change events, of the saves, and of
@@ -384,6 +385,7 @@ export const Panel = (): ReactElement => {
     const lastJson   = useRef("")
     const timer      = useRef<number | null>(null)
     const dirty      = useRef(false)
+    const announced  = useRef(false)
     const pressed    = useRef(false)
     const local      = useRef(0)
     const echoes     = useRef<number[]>([])
@@ -527,11 +529,23 @@ export const Panel = (): ReactElement => {
             cacheTile(tileKey(route.shelf, route.book, page), png).catch(() => {
                 /*  ignore a failing cache, as it only speeds up the display  */
             })
+            if (!dirty.current)
+                announced.current = false
+            notify("saved", { page })
         }
         catch (err: unknown) {
             dirty.current = true
+            notify("error", { page: currentRef.current, message: err instanceof Error ? err.message : String(err) })
             throw err
         }
+    }
+
+    /*  announce a pending local edit to an embedding page (once until it is saved)  */
+    const announce = (): void => {
+        if (announced.current)
+            return
+        announced.current = true
+        notify("dirty", { page: currentRef.current })
     }
 
     /*  save the current page after any save still in progress (so none overtakes a removal or move)  */
@@ -539,6 +553,8 @@ export const Panel = (): ReactElement => {
         saving.current = saving.current.then(store, store)
         return saving.current
     }
+    const saveRef = useRef(save)
+    saveRef.current = save
 
     /*  render the current canvas locally into the tile of the current page, coalescing the
         changes during a rendering into one subsequent rendering  */
@@ -596,6 +612,7 @@ export const Panel = (): ReactElement => {
             return
         if ((appState.cursorButton === "down" && pressed.current) || appState.newElement !== null) {
             dirty.current = true
+            announce()
             if (timer.current !== null) {
                 window.clearTimeout(timer.current)
                 timer.current = null
@@ -608,6 +625,7 @@ export const Panel = (): ReactElement => {
         }
         version.current = v
         dirty.current   = true
+        announce()
         schedulePreview()
         if (timer.current !== null)
             window.clearTimeout(timer.current)
@@ -1028,6 +1046,20 @@ export const Panel = (): ReactElement => {
         if (page !== cur || json !== lastJson.current)
             show(page, json)
     }
+
+    /*  serve the requests of an embedding page: "flush" saves a pending local edit right away
+        (after any save still in progress) and replies "flushed" once all is saved, telling
+        the embedding page "ready" first  */
+    useEffect(() => {
+        const unsubscribe = onRequest(async (request) => {
+            if (request.type !== "flush")
+                return { type: "unknown", id: request.id }
+            return saveRef.current().then(() => ({ type: "flushed", id: request.id, ok: true }), (err: unknown) =>
+                ({ type: "flushed", id: request.id, ok: false, message: err instanceof Error ? err.message : String(err) }))
+        })
+        notify("ready")
+        return unsubscribe
+    }, [])
 
     /*  open the book (only reading it through a read-only share, where the session of any
         share is led back to its book from any other one) and subscribe to its changes  */
