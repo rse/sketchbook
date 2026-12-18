@@ -37,7 +37,7 @@ import type { Certificate }              from "./sketchbook-util-acme.js"
 import { AGENT_TOOLS, agentAvailable }   from "./sketchbook-util-agent.js"
 import type { AgentTool }                from "./sketchbook-util-agent.js"
 import { parseInteger, collect, tokenOption, tunnelHeaderOption,
-    tunnelTokenOption, tunnelHeaders,
+    tunnelTokenOption, tunnelHeaders, frameAncestorOption,
     writeStdout }                        from "./sketchbook-util-cli.js"
 import { flagsVar }                      from "./sketchbook-util-env.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
@@ -53,7 +53,7 @@ export const SERVICE_PORT = 41234
     the optional token required on "/mcp" and "/api", the optional TLS certificate/key files,
     the Let's Encrypt certificate (enabled and optional additional DNS names),
     the optional directories of the shelves "temp", "user", and "project",
-    and the agent tool of the AI generation  */
+    the agent tool of the AI generation, and the optional foreign origins allowed to frame the rich client  */
 export interface ServiceOptions {
     addr:               string
     port:               number
@@ -72,6 +72,7 @@ export interface ServiceOptions {
     userDir?:           string
     projectDir?:        string
     agent:              AgentTool
+    frameAncestor?:     string[]
 }
 
 /*  the options of a local service to reach or start on the fly  */
@@ -258,6 +259,7 @@ const serviceOptions = (command: Command): Command => command
     .option("--project-dir <dir>", "directory of the shelf \"project\" for all sessions (default: \"<git-root>/.sketchbook/\" per session)")
     .addOption(new Option("--agent <tool>", "agent tool of the AI generation of the rich client (enabled if found in \"$PATH\")")
         .choices(AGENT_TOOLS).default("claude"))
+    .addOption(frameAncestorOption("foreign origin \"http[s]://<host>[:<port>]\" allowed to frame the rich client (repeatable)"))
 
 /*  add the CLI option of a command controlling the service to print only errors, where its
     reports are skipped and its log level is lowered (not the one of a detached service)  */
@@ -553,7 +555,10 @@ export class SketchbookCmdService {
         shares.register(server, { sketchbook, sessionOf, enabled: auth !== null })
 
         /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix),
-            and which no foreign website may frame (against clickjacking through its passing "/api" calls)  */
+            and which no foreign website may frame (against clickjacking through its passing "/api" calls),
+            except the explicitly allowed origins (where "X-Frame-Options" cannot express them)  */
+        const ancestors = opts.frameAncestor ?? []
+        const framing   = [ "'self'", ...ancestors ].join(" ")
         server.route({
             method:  "GET",
             path:    "/{file*}",
@@ -563,9 +568,11 @@ export class SketchbookCmdService {
                     onPreResponse: {
                         method: (request, h) => {
                             const response = request.response
-                            if (!("isBoom" in response))
-                                response.header("X-Frame-Options", "SAMEORIGIN")
-                                    .header("Content-Security-Policy", "frame-ancestors 'self'")
+                            if (!("isBoom" in response)) {
+                                if (ancestors.length === 0)
+                                    response.header("X-Frame-Options", "SAMEORIGIN")
+                                response.header("Content-Security-Policy", `frame-ancestors ${framing}`)
+                            }
                             return h.continue
                         }
                     }
@@ -746,6 +753,8 @@ export class SketchbookCmdService {
             args.push("--letsencrypt")
         for (const domain of opts.letsencryptDomain ?? [])
             args.push("--letsencrypt-domain", domain)
+        for (const origin of opts.frameAncestor ?? [])
+            args.push("--frame-ancestor", origin)
         for (const [ option, value ] of [
             [ "--tls-cert",    opts.tlsCert    ],
             [ "--tls-key",     opts.tlsKey     ],

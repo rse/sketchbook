@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.0 (2026-12-18)
+------------------
+
+-   FEATURE [code, docs]: Framing of Rich Client by Allowed Origins
+    The service allows the origins of `--frame-ancestor <origin>` (or `SKETCHBOOK_FRAME_ANCESTORS`)
+    (also with CSP wildcards like `http://127.0.0.1:*`) to embed the rich client in an `iframe`.
+
 0.9.9 (2026-12-17)
 ------------------
 

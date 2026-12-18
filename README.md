@@ -256,7 +256,7 @@ $ sketchbook service start [-f|--[no-]foreground] [-q|--[no-]quiet] [-v|--[no-]v
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
-    [--agent claude|codex|copilot]
+    [--agent claude|codex|copilot] [--frame-ancestor <origin>]
 ```
 
 The `service start` command starts the backing service detached (logging into
@@ -285,6 +285,16 @@ temporary shelves (default: a unique temporary directory, removed when the servi
 the user shelf (default: `~/.sketchbook/`), and of the shelf `project`. Without
 `--project-dir`, each local session binds its own `<git-root>/.sketchbook/`, otherwise the
 given directory serves all sessions (e.g. `--project-dir docs/sketch`).
+
+The rich client refuses to be framed by foreign websites (against clickjacking). With the
+repeatable `--frame-ancestor <origin>` (default: environment variable `SKETCHBOOK_FRAME_ANCESTORS`,
+with origins separated by whitespace or commas), the service allows the given origins
+`http[s]://<host>[:<port>]` to embed it in an `iframe` (e.g. `--frame-ancestor http://127.0.0.1:*`),
+where `<host>` may be `*` or `*.<domain>` and `<port>` may be `*`.
+
+**CAUTION:** The wildcard origins `https://*`, `https:`, and `*` allow *any* website of that
+scheme to frame the rich client, i.e., they turn off the protection against clickjacking, where a
+foreign website lets the user unknowingly act in the rich client (e.g. delete pages or create shares).
 
 With `--agent` (default: `claude`), the service takes the AI agent tool of the *AI mode* of the
 rich client, which is enabled only if this tool is found in the `$PATH` on its start. The AI
@@ -388,7 +398,7 @@ $ sketchbook service restart [-q|--[no-]quiet] [-v|--[no-]verbose]
     [-k|--token <token>] [-C|--tls-cert <file>] [-K|--tls-key <file>]
     [-L|--[no-]letsencrypt] [-D|--letsencrypt-domain <domain>]
     [--temp-dir <dir>] [--user-dir <dir>] [--project-dir <dir>]
-    [--agent claude|codex|copilot]
+    [--agent claude|codex|copilot] [--frame-ancestor <origin>]
 ```
 
 The `service restart` command stops a running service and starts it detached again, with the

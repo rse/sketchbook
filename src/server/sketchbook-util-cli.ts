@@ -34,6 +34,17 @@ export const collectHeaders = (value: string, previous: string[] = []): string[]
     return [ ...previous, ...headers ]
 }
 
+/*  collect the origins "http[s]://<host>[:<port>]" (with the CSP wildcards "*" resp. "*.<domain>" as
+    host and "*" as port), "http[s]:", or "*" of a repeatable option, where a value may carry several
+    ones separated by whitespace or commas (as the environment variable of the option does)  */
+export const collectOrigins = (value: string, previous: string[] = []): string[] => {
+    const origins = value.split(/[\s,]+/).filter((origin) => origin !== "")
+    for (const origin of origins)
+        if (!/^(?:\*|https?:|https?:\/\/(?:\*|(?:\*\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\])(?::(?:\d{1,5}|\*))?)$/.test(origin))
+            throw new InvalidArgumentError("expected \"http[s]://<host>[:<port>]\", \"http[s]:\", or \"*\"")
+    return [ ...previous, ...origins ]
+}
+
 /*  create a token option, falling back to the environment variable "SKETCHBOOK_TOKEN",
     which keeps the token out of the process list  */
 export const tokenOption = (description: string): Option =>
@@ -45,6 +56,12 @@ export const tokenOption = (description: string): Option =>
 export const tunnelHeaderOption = (description: string): Option =>
     new Option("-H, --tunnel-header <header>", description).env("SKETCHBOOK_TUNNEL_HEADER")
         .argParser(collectHeaders)
+
+/*  create a frame ancestor option, falling back to the environment variable
+    "SKETCHBOOK_FRAME_ANCESTORS" (with the origins separated by whitespace or commas)  */
+export const frameAncestorOption = (description: string): Option =>
+    new Option("--frame-ancestor <origin>", description).env("SKETCHBOOK_FRAME_ANCESTORS")
+        .argParser(collectOrigins)
 
 /*  create a tunnel token option, falling back to the environment variable
     "SKETCHBOOK_TUNNEL_TOKEN" (as the one of "sketchbook tunnel" requiring it)  */
