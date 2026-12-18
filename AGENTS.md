@@ -101,7 +101,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cmd-open.ts`: the opening of a book in the rich client for the `open`
         command (`SketchbookCmdOpen.open()`), creating it through `/api` of a local (started on
-        demand) or remote service, and finally warning about a newer version
+        demand) or remote service, reporting its URI and URLs (as JSON with `--json`), and finally
+        warning about a newer version
 
     -   `src/server/sketchbook-cmd-export.ts`: the export of a page as PNG, SVG, or PDF, or of all
         pages of a book as one PDF, for the `export` command (`SketchbookCmdExport.export()`),

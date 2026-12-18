@@ -123,7 +123,7 @@ Usage
 
 ```bash
 $ sketchbook open [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [--[no-]open] [<sketchbook-uri>]
+    [-a|--addr <addr>] [-p|--port <port>] [--[no-]open] [--json] [<sketchbook-uri>]
 ```
 
 The `open` command opens the book `<sketchbook-uri>` (default shelf:
@@ -131,8 +131,11 @@ The `open` command opens the book `<sketchbook-uri>` (default shelf:
 like the `mcp` command (starting it on the fly), prints the canonical sketchbook URI
 (`SketchBook: URI ▶ <uri>`) and the rich client URL (`SketchBook: URL ▶ <url>`), plus, while
 the service has an established tunnel, the rich client URL through it in a second `URL` line,
-and opens the first URL in the default browser unless `--no-open` is given. Like the `version`
-command, it finally warns about a newer version, as known from the cached background check.
+and opens the first URL in the default browser unless `--no-open` is given. With `--json`, it
+prints them instead as JSON `{ "uri": <uri>, "url": { "direct": <url>, "tunnel": <url>|null } }`.
+
+Like the `version` command, it finally warns about a newer version (on stderr), as known from
+the cached background check.
 
 ```bash
 $ sketchbook export [-f|--format png|svg|pdf] [-o|--output <file>]

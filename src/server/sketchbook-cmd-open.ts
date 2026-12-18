@@ -18,13 +18,14 @@ import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-
 
 /*  the options of opening a book: the service ("local" or the base URL of a remote one),
     the optional token of the service, the IP address and TCP port of the local service,
-    and whether to open the rich client in the default browser  */
+    whether to open the rich client in the default browser, and whether to report as JSON  */
 export interface OpenOptions {
     service: string
     token?:  string
     addr:    string
     port:    number
     open:    boolean
+    json:    boolean
 }
 
 /*  the open command of SketchBook  */
@@ -42,8 +43,10 @@ export class SketchbookCmdOpen {
             .addOption(portOption("TCP port of the service"))
             .option("--open", "open the rich client in the default browser (default)", true)
             .option("--no-open", "do not open the rich client in the default browser")
+            .option("--json", "report the URI and URLs as JSON", false)
             .action(async (uri: string | undefined, opts: OpenOptions) => {
-                await SketchbookCmdOpen.open(uri, opts, (canonical, link, tunnel) =>
+                await SketchbookCmdOpen.open(uri, opts, (canonical, link, tunnel) => opts.json ?
+                    writeStdout(`${JSON.stringify({ uri: canonical, url: { direct: link, tunnel } }, null, 4)}\n`) :
                     writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (reference)")}\n` +
                         `SketchBook: URL ▶ ${chalk.blue(link)}${chalk.dim(" (editor, direct)")}\n` +
                         (tunnel !== null ? `SketchBook: URL ▶ ${chalk.blue(tunnel)}${chalk.dim(" (editor, tunnel)")}\n` : "")))
