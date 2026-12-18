@@ -12,6 +12,11 @@
         <link rel="icon" type="image/svg+xml" href="../../etc/sketchbook-icon.svg"/>
         <link rel="apple-touch-icon" href="../../etc/sketchbook-icon-touch.png"/>
         <meta name="apple-mobile-web-app-title" content="SketchBook"/>
+        <script>
+            /*  add the trailing slash of a path prefix of a reverse proxy, as all URLs are relative  */
+            if (!/(?:\/|\.html)$/.test(window.location.pathname))
+                window.location.replace(window.location.pathname + "/" + window.location.search + window.location.hash)
+        </script>
     </head>
     <body>
         <div class="statusbar"></div>

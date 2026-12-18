@@ -67,9 +67,15 @@ export const qrCodes = async (api: Api, route: Route): Promise<{ info: Info, qrs
 }
 
 /*  generate the QR-Codes of the links below the base URLs the service provides for other devices,
-    each shown with its base URL, or else (with a label prefix) with its full link  */
+    preceded by the base URL of the browser (honoring the path prefix of a reverse proxy), unless
+    loopback or one of them, each shown with its base URL, or else (with a label prefix) with its full link  */
 const qrImages = async (info: Info, prefix: string, link: (url: string) => string): Promise<QrCode[]> => {
-    const bases = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
+    const current  = new URL(".", window.location.href)
+    current.search = ""
+    const loopback = /^127\./.test(current.hostname) || current.hostname === "[::1]" || current.hostname === "localhost"
+    const bases    = [ { label: "Direct", url: info.directUrl }, { label: "Tunnel", url: info.tunnelUrl } ]
+    if (!loopback && bases.every(({ url }) => url === null || new URL(url).href !== current.href))
+        bases.unshift({ label: "Current", url: current.href })
     return Promise.all(bases.flatMap(({ label, url }) => url !== null ? [ { label, url } ] : [])
         .map(async ({ label, url }) => ({
             label: prefix + label,

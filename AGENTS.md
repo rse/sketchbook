@@ -307,8 +307,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         generation with its settings per book in the browser storage, its cancellation, and its
         result cut into pieces, nested into groups like the SVG, reassembled as a group inside its
         frame), the
-        floating overlay of the QR-Codes (direct and tunnel URL, `qrCodes()` and `QrOverlay` shared
-        with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
+        floating overlay of the QR-Codes (current browser URL, honoring a reverse proxy path
+        prefix, direct and tunnel URL, `qrCodes()` and `QrOverlay` shared with the dashboard), the confirmations of a page removal, of a canvas clearing, and of an
         import or attachment into a non-empty page, and the notice of a book removed by another
         client (offering its re-creation), plus the share session (led back to its book from any
         other route, only reading it in the read-only mode) and the QR-Codes of a share

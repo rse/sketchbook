@@ -5,6 +5,10 @@ ChangeLog
 1.0.0 (2026-12-18)
 ------------------
 
+-   FEATURE [code, docs]: Rich Client behind Reverse Proxy with Path Prefix
+    Completes a missing trailing slash, confines the session cookie to `<prefix>/api`, secures it
+    behind TLS termination, and adds the browser URL ("Current") to the QR-Codes.
+
 -   FEATURE [code, docs]: JSON Output of Open Command
     Reports the canonical URI and the direct and tunnel editor URLs of `open` as JSON by `--json`.
 

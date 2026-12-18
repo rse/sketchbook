@@ -139,12 +139,14 @@ export class ServiceAuth {
     }
 
     /*  create a cookie of signed data, valid for a number of seconds, and secure if the browser
-        reached the service through HTTPS  */
+        reached the service through HTTPS (also through a TLS-terminating reverse proxy), where its
+        omitted "Path" defaults to the "/api" below any path prefix of a reverse proxy  */
     private cookieOf (request: Hapi.Request, name: string, prefix: string, data: string, ttl: number): string {
         const origin = request.headers.origin as string | undefined
         const host   = origin !== undefined ? URL.parse(origin)?.host : request.headers.host
         const secure = this.tls || (host !== undefined && host === this.tunnelHost())
-        return `${name}=${data}.${this.sign(prefix + data).toString("base64url")}; Path=/; ` +
+            || origin?.startsWith("https:") === true
+        return `${name}=${data}.${this.sign(prefix + data).toString("base64url")}; ` +
             `Max-Age=${ttl}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`
     }
 

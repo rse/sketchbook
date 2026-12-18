@@ -501,7 +501,11 @@ The rich client is served at `http[s]://<server>:<port>/` with the hash route
 token is accepted as ticket, too). The last selected page of each book and the canvas position
 and zoom level of each page are remembered per browser.
 It uses relative URLs only, so it also works
-inside an iframe behind an HTTP proxy.
+inside an iframe behind an HTTP proxy, and behind a reverse proxy under a path prefix like
+`/foo/bar/` (with `--token`, the `Host` header preserved, and WebSocket upgrades on
+`/foo/bar/api/events` forwarded). Its session cookie then is confined to `/foo/bar/api`,
+secure behind a TLS-terminating reverse proxy, and its QR-Codes additionally show the URL of
+the browser ("Current"), as the service itself knows neither the prefix nor the proxy.
 
 A route without shelf, book, and page (the base URL itself, `#////<ticket>`, or the short form
 `#/X-<id>` of a ticket, as detected by its prefix `X-`) shows the
