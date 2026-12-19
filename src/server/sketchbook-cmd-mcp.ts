@@ -69,7 +69,7 @@ const writeExportResult = async (output: string, msg: JSONRPCResultResponse): Pr
         if (result.isError || item?.type !== "resource")
             return msg
         const resource = item.resource
-        const data = "blob" in resource ?
+        const data     = "blob" in resource ?
             Buffer.from(resource.blob, "base64") :
             Buffer.from(resource.text, "utf8")
         const flag = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW

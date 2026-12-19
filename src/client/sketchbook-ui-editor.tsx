@@ -355,6 +355,26 @@ const PressureField = (): ReactElement => {
     )
 }
 
+/*  the hidden file picker of an SVG or PNG image (reset after each pick, to allow picking the
+    same file again)  */
+const ImagePicker = (props: {
+    picker: { current: HTMLInputElement | null }
+    onFile: (file: File) => void
+}): ReactElement => (
+    <input
+        ref={props.picker}
+        type="file"
+        accept=".svg,.png,image/svg+xml,image/png"
+        style={{ display: "none" }}
+        onChange={(ev) => {
+            const file = ev.target.files?.[0]
+            ev.target.value = ""
+            if (file !== undefined)
+                props.onFile(file)
+        }}
+    />
+)
+
 /*  the popup of the attachment of the current page: its preview (three times as large as a tile
     of the sidebar) and the buttons downloading, uploading (through a hidden file picker), exploding
     (an SVG one into its pieces on the page), and removing it (only downloading for a read-only share)  */
@@ -406,18 +426,7 @@ const AttachmentPopup = (props: {
                     </>
                 )}
             </div>
-            <input
-                ref={picker}
-                type="file"
-                accept=".svg,.png,image/svg+xml,image/png"
-                style={{ display: "none" }}
-                onChange={(ev) => {
-                    const file = ev.target.files?.[0]
-                    ev.target.value = ""
-                    if (file !== undefined)
-                        props.onUpload(file)
-                }}
-            />
+            <ImagePicker picker={picker} onFile={props.onUpload} />
         </div>
     )
 }
@@ -610,16 +619,10 @@ const AiPopup = (props: {
                             </button>
                         </div>
                         {error !== "" && <div className="error">{error}</div>}
-                        <input
-                            ref={picker}
-                            type="file"
-                            accept=".svg,.png,image/svg+xml,image/png"
-                            style={{ display: "none" }}
-                            onChange={(ev) => {
-                                const file = ev.target.files?.[0]
-                                ev.target.value = ""
-                                if (file !== undefined)
-                                    uploadStyle(file).catch((err: unknown) => { setError(err instanceof Error ? err.message : String(err)) })
+                        <ImagePicker
+                            picker={picker}
+                            onFile={(file) => {
+                                uploadStyle(file).catch((err: unknown) => { setError(err instanceof Error ? err.message : String(err)) })
                             }}
                         />
                     </div>
@@ -723,6 +726,45 @@ const AiPopup = (props: {
             </div>
         </div>
     )
+}
+
+/*  toggle the laser pointer tool of Excalidraw by its shortcut "K" also in its view mode
+    (where Excalidraw ignores the tool shortcuts), and let the Zen mode of Excalidraw
+    follow the key labeled "Z" of the keyboard layout (as Excalidraw takes the physical key
+    of "Alt+Z", e.g., the "Y" of a German layout), before it reaches Excalidraw  */
+const useKeyTweaks = (excalidraw: { current: ExcalidrawImperativeAPI | null }): void => {
+    useEffect(() => {
+        let layout: ReadonlyMap<string, string> | null = null
+        const keyboard = (navigator as Navigator & {
+            keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard
+        keyboard?.getLayoutMap?.().then((map) => { layout = map }).catch(() => {
+            /*  without a layout map, fall back to the key of the event  */
+        })
+        const onKey = (ev: KeyboardEvent): void => {
+            const el = ev.target
+            if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+                || (el instanceof HTMLInputElement && [ "text", "number", "password" ].includes(el.type)))
+                return
+            const editor = excalidraw.current
+            if (ev.key.toLowerCase() === "k" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey
+                && editor !== null && editor.getAppState().viewModeEnabled) {
+                ev.preventDefault()
+                ev.stopImmediatePropagation()
+                editor.setActiveTool({ type: editor.getAppState().activeTool.type === "laser" ? "selection" : "laser" })
+            }
+            else if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) {
+                const key = (layout?.get(ev.code) ?? ev.key).toLowerCase()
+                if (key === "z" ? ev.code !== "KeyZ" : (ev.code === "KeyZ" && /^[a-z]$/.test(key))) {
+                    ev.preventDefault()
+                    ev.stopImmediatePropagation()
+                    if (key === "z" && editor !== null)
+                        editor.updateScene({ appState: { zenModeEnabled: !editor.getAppState().zenModeEnabled } })
+                }
+            }
+        }
+        window.addEventListener("keydown", onKey, true)
+        return () => { window.removeEventListener("keydown", onKey, true) }
+    }, [ excalidraw ])
 }
 
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
@@ -921,40 +963,9 @@ export const Editor = (props: {
         </Footer>
     ), [ viewMode ])
 
-    /*  toggle the laser pointer tool of Excalidraw by its shortcut "K" also in its view mode
-        (where Excalidraw ignores the tool shortcuts), and let the Zen mode of Excalidraw
-        follow the key labeled "Z" of the keyboard layout (as Excalidraw takes the physical key
-        of "Alt+Z", e.g., the "Y" of a German layout), before it reaches Excalidraw  */
-    useEffect(() => {
-        let layout: ReadonlyMap<string, string> | null = null
-        const keyboard = (navigator as Navigator & {
-            keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard
-        keyboard?.getLayoutMap?.().then((map) => { layout = map }).catch(() => {})
-        const onKey = (ev: KeyboardEvent): void => {
-            const el = ev.target
-            if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
-                || (el instanceof HTMLInputElement && [ "text", "number", "password" ].includes(el.type)))
-                return
-            const editor = excalidraw.current
-            if (ev.key.toLowerCase() === "k" && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey
-                && editor !== null && editor.getAppState().viewModeEnabled) {
-                ev.preventDefault()
-                ev.stopImmediatePropagation()
-                editor.setActiveTool({ type: editor.getAppState().activeTool.type === "laser" ? "selection" : "laser" })
-            }
-            else if (ev.altKey && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey) {
-                const key = (layout?.get(ev.code) ?? ev.key).toLowerCase()
-                if (key === "z" ? ev.code !== "KeyZ" : (ev.code === "KeyZ" && /^[a-z]$/.test(key))) {
-                    ev.preventDefault()
-                    ev.stopImmediatePropagation()
-                    if (key === "z" && editor !== null)
-                        editor.updateScene({ appState: { zenModeEnabled: !editor.getAppState().zenModeEnabled } })
-                }
-            }
-        }
-        window.addEventListener("keydown", onKey, true)
-        return () => { window.removeEventListener("keydown", onKey, true) }
-    }, [])
+    /*  toggle the laser pointer tool by "K" in the view mode, and the Zen mode by "Alt+Z"
+        of the keyboard layout  */
+    useKeyTweaks(excalidraw)
 
     /*  render the canvas with its toggles and the button clearing it, the export menu toggle,
         the import button, and the attachment and AI buttons  */
@@ -1024,18 +1035,7 @@ export const Editor = (props: {
                             {IMPORT_ICON}
                         </button>
                     )}
-                    <input
-                        ref={importFile}
-                        type="file"
-                        accept=".svg,.png,image/svg+xml,image/png"
-                        style={{ display: "none" }}
-                        onChange={(ev) => {
-                            const file = ev.target.files?.[0]
-                            ev.target.value = ""
-                            if (file !== undefined)
-                                props.onImport(file)
-                        }}
-                    />
+                    <ImagePicker picker={importFile} onFile={props.onImport} />
                     <div className="popup" ref={attachMenu}>
                         <button
                             className={`dropdown-menu-button${attaching ? " active" : ""}${props.attachment !== null ? " attached" : ""}`}

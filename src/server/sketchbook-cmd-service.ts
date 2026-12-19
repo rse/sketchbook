@@ -36,8 +36,8 @@ import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
 import { AGENT_TOOLS, agentAvailable }   from "./sketchbook-util-agent.js"
 import type { AgentTool }                from "./sketchbook-util-agent.js"
-import { parseInteger, collect, tokenOption, tunnelHeaderOption,
-    tunnelTokenOption, tunnelHeaders, frameAncestorOption,
+import { parseInteger, parseService, collect, tokenOption, tunnelHeaderOption,
+    tunnelTokenOption, tunnelHeaders, frameAncestorOption, projectDirOption,
     writeStdout }                        from "./sketchbook-util-cli.js"
 import { flagsVar }                      from "./sketchbook-util-env.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
@@ -98,13 +98,31 @@ export const portOption = (description: string): Option =>
     new Option("-p, --port <port>", description).env("SKETCHBOOK_PORT")
         .argParser(parseInteger(1, 65535)).default(SERVICE_PORT)
 
+/*  add the CLI options of a client command to reach its service: the service ("local" or the
+    base URL of a remote one), its token, the IP address and TCP port of the local service, and
+    the directory of the shelf "project"  */
+export const clientOptions = (command: Command): Command => command
+    .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
+    .addOption(tokenOption("authentication token of the service"))
+    .addOption(addrOption("IP address of the service"))
+    .addOption(portOption("TCP port of the service"))
+    .addOption(projectDirOption())
+
 /*  the IP address and TCP port of the service without CLI options, taken from
     the environment variables "SKETCHBOOK_ADDR" and "SKETCHBOOK_PORT" (if set)  */
-export const serviceAddress = (): Pick<ServiceOptions, "addr" | "port"> => ({
-    addr: process.env.SKETCHBOOK_ADDR ?? SERVICE_ADDR,
-    port: process.env.SKETCHBOOK_PORT !== undefined ?
-        parseInteger(1, 65535)(process.env.SKETCHBOOK_PORT) : SERVICE_PORT
-})
+export const serviceAddress = (): Pick<ServiceOptions, "addr" | "port"> => {
+    let port = SERVICE_PORT
+    if (process.env.SKETCHBOOK_PORT !== undefined) {
+        try {
+            port = parseInteger(1, 65535)(process.env.SKETCHBOOK_PORT)
+        }
+        catch (err: unknown) {
+            /*  re-throw as a plain error, as the CLI silently exits on a Commander error  */
+            throw new Error("invalid environment variable \"SKETCHBOOK_PORT\"", { cause: err })
+        }
+    }
+    return { addr: process.env.SKETCHBOOK_ADDR ?? SERVICE_ADDR, port }
+}
 
 /*  the inactivity in seconds after which an on-the-fly started service stops itself  */
 const IDLE_TIMEOUT = 30 * 60
@@ -170,6 +188,19 @@ const serviceToken = (port: number): string => {
     if (!LOCAL_KEY.test(existing))
         throw new Error(`invalid token file "${tokenFile}"`)
     return existing
+}
+
+/*  establish the local key of the service on a port, kept across restarts
+    (so clients never hold a stale one), readable only by its user  */
+const establishKey = (port: number): string => {
+    const existing = serviceKey(port)
+    if (existing !== null)
+        return existing
+    const keyFile = serviceFile(port, "key")
+    const key     = crypto.randomBytes(32).toString("base64url")
+    fs.writeFileSync(keyFile, `${key}\n`, { mode: 0o600 })
+    fs.chmodSync(keyFile, 0o600)
+    return key
 }
 
 /*  the headers of a client controlling the local service: its local key and the token (if any)  */
@@ -278,6 +309,58 @@ const verboseOptions = (command: Command): Command => command
     .option("-v, --verbose", "print also the access information of the service (unless quiet)", false)
     .option("--no-verbose", "print only the process information of the service")
 
+/*  serve the rich client, which uses relative URLs only (so it also works under any path prefix),
+    and which no foreign website may frame (against clickjacking through its passing "/api" calls),
+    except the explicitly allowed origins (where "X-Frame-Options" cannot express them)  */
+const registerClient = (server: Hapi.Server, ancestors: string[]): void => {
+    const framing = [ "'self'", ...ancestors ].join(" ")
+    server.route({
+        method:  "GET",
+        path:    "/{file*}",
+        handler: { directory: { path: fileURLToPath(new URL("../client/", import.meta.url)), index: true } },
+        options: {
+            ext: {
+                onPreResponse: {
+                    method: (request, h) => {
+                        const response = request.response
+                        if (!("isBoom" in response)) {
+                            if (ancestors.length === 0)
+                                response.header("X-Frame-Options", "SAMEORIGIN")
+                            response.header("Content-Security-Policy", `frame-ancestors ${framing}`)
+                        }
+                        return h.continue
+                    }
+                }
+            }
+        }
+    })
+}
+
+/*  the check of local "Host" headers on the MCP and API endpoints, to defeat DNS rebinding
+    attacks from browser pages (the bridge connects through a loopback address), plus,
+    for a wildcard address, the external addresses (of which the direct URL is one)  */
+const hostCheck = (opts: ServiceOptions, secure: boolean): ((request: Hapi.Request) => boolean) => {
+    const wildcard     = opts.addr === "0.0.0.0" || opts.addr === "::"
+    const externals    = wildcard ? Object.values(os.networkInterfaces())
+        .flatMap((ifaces) => ifaces ?? []).filter((iface) => !iface.internal).map((iface) => iface.address) : []
+    const defaultPort  = opts.port === (secure ? 443 : 80)
+    const allowedHosts = new Set([ "localhost", "127.0.0.1", "[::1]",
+        ...[ opts.addr, ...externals ].map((addr) => addr.includes(":") ? `[${addr}]` : addr),
+        ...(opts.letsencryptDomain ?? []) ]
+        .map((host) => host.toLowerCase())
+        .flatMap((host) => defaultPort ? [ host, `${host}:${opts.port}` ] : [ `${host}:${opts.port}` ]))
+    return (request) => allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
+}
+
+/*  accept only requests without "Origin" header (non-browser clients) or from a page of the
+    service itself, as foreign browser pages otherwise pass the "Host" check, especially on
+    the WebSocket "/api/events", which is not subject to CORS  */
+const isSameOrigin = (request: Hapi.Request): boolean => {
+    const origin = request.headers.origin as string | undefined
+    return origin === undefined
+        || URL.parse(origin)?.host === ((request.headers.host as string | undefined) ?? "").toLowerCase()
+}
+
 /*  the service command of SketchBook  */
 export class SketchbookCmdService {
     /*  register the CLI sub-commands "start", "stop", "restart", and "status" of command "service"  */
@@ -297,7 +380,7 @@ export class SketchbookCmdService {
                 }
                 else {
                     process.env[START_FLAGS] = ""
-                    const started  = await SketchbookCmdService.start(opts)
+                    const started = await SketchbookCmdService.start(opts)
 
                     /*  warn about an unhonored token of an already running service (but not about
                         its tunnel, if reported below)  */
@@ -332,7 +415,7 @@ export class SketchbookCmdService {
             .action(async (opts: ServiceOptions & { quiet: boolean, verbose: boolean }) => {
                 const quiet = quietly(opts)
                 process.env[START_FLAGS] = ""
-                const stopped  = await SketchbookCmdService.restart(opts)
+                const stopped = await SketchbookCmdService.restart(opts)
                 if (quiet)
                     return
                 const tunneled = !opts.verbose || !opts.tunnel || await SketchbookCmdService.tunneled(opts, TUNNEL_WAIT)
@@ -390,28 +473,8 @@ export class SketchbookCmdService {
         await server.register(Inert)
         await server.register(HAPIWebSocket)
 
-        /*  accept only local "Host" headers on the MCP and API endpoints, to defeat DNS rebinding
-            attacks from browser pages (the bridge connects through a loopback address), plus,
-            for a wildcard address, the external addresses (of which the direct URL is one)  */
-        const wildcard     = opts.addr === "0.0.0.0" || opts.addr === "::"
-        const externals    = wildcard ? Object.values(os.networkInterfaces())
-            .flatMap((ifaces) => ifaces ?? []).filter((iface) => !iface.internal).map((iface) => iface.address) : []
-        const defaultPort  = opts.port === (tls !== undefined ? 443 : 80)
-        const allowedHosts = new Set([ "localhost", "127.0.0.1", "[::1]",
-            ...[ opts.addr, ...externals ].map((addr) => addr.includes(":") ? `[${addr}]` : addr), ...domains ]
-            .map((host) => host.toLowerCase())
-            .flatMap((host) => defaultPort ? [ host, `${host}:${opts.port}` ] : [ `${host}:${opts.port}` ]))
-        const isLocal = (request: Hapi.Request): boolean =>
-            allowedHosts.has(((request.headers.host as string | undefined) ?? "").toLowerCase())
-
-        /*  accept only requests without "Origin" header (non-browser clients) or from a page of the
-            service itself, as foreign browser pages otherwise pass the "Host" check, especially on
-            the WebSocket "/api/events", which is not subject to CORS  */
-        const isSameOrigin = (request: Hapi.Request): boolean => {
-            const origin = request.headers.origin as string | undefined
-            return origin === undefined
-                || URL.parse(origin)?.host === ((request.headers.host as string | undefined) ?? "").toLowerCase()
-        }
+        /*  accept only local "Host" headers on the MCP and API endpoints  */
+        const isLocal = hostCheck(opts, tls !== undefined)
 
         /*  require a token while the service is exposed (through the tunnel, or on an address other
             than a loopback one), generating a persistent one if none is given  */
@@ -497,6 +560,7 @@ export class SketchbookCmdService {
             through the listen address (where a wildcard address is replaced by the first external
             IPv4 address), through the tunnel (while established), and for remote clients through
             the tunnel or else directly  */
+        const wildcard  = opts.addr === "0.0.0.0" || opts.addr === "::"
         const hostUrl   = (host: string): string =>
             `${tls !== undefined ? "https" : "http"}://${host.includes(":") ? `[${host}]` : host}:${opts.port}/`
         const localUrl  = hostUrl(opts.addr === "0.0.0.0" ? "127.0.0.1" : opts.addr === "::" ? "::1" : opts.addr)
@@ -554,31 +618,8 @@ export class SketchbookCmdService {
         /*  serve the management of the shares of the books (with a token only)  */
         shares.register(server, { sketchbook, sessionOf, enabled: auth !== null })
 
-        /*  serve the rich client, which uses relative URLs only (so it also works under any path prefix),
-            and which no foreign website may frame (against clickjacking through its passing "/api" calls),
-            except the explicitly allowed origins (where "X-Frame-Options" cannot express them)  */
-        const ancestors = opts.frameAncestor ?? []
-        const framing   = [ "'self'", ...ancestors ].join(" ")
-        server.route({
-            method:  "GET",
-            path:    "/{file*}",
-            handler: { directory: { path: fileURLToPath(new URL("../client/", import.meta.url)), index: true } },
-            options: {
-                ext: {
-                    onPreResponse: {
-                        method: (request, h) => {
-                            const response = request.response
-                            if (!("isBoom" in response)) {
-                                if (ancestors.length === 0)
-                                    response.header("X-Frame-Options", "SAMEORIGIN")
-                                response.header("Content-Security-Policy", `frame-ancestors ${framing}`)
-                            }
-                            return h.continue
-                        }
-                    }
-                }
-            }
-        })
+        /*  serve the rich client (framable only by its own origin and the allowed foreign ones)  */
+        registerClient(server, opts.frameAncestor ?? [])
 
         /*  stop the service once, removing its PID file only
             if it was not taken over by another service meanwhile  */
@@ -622,17 +663,9 @@ export class SketchbookCmdService {
         fs.mkdirSync(path.dirname(pidFile), { recursive: true })
         fs.writeFileSync(pidFile, `${process.pid}\n`)
 
-        /*  establish the local key, kept across restarts (so clients never hold a stale one) and
-            created only once listening (so a concurrently started service, losing the race for the
-            port, cannot replace it)  */
-        let key = serviceKey(opts.port)
-        if (key === null) {
-            const keyFile = serviceFile(opts.port, "key")
-            key = crypto.randomBytes(32).toString("base64url")
-            fs.writeFileSync(keyFile, `${key}\n`, { mode: 0o600 })
-            fs.chmodSync(keyFile, 0o600)
-        }
-        localKey = keyDigest(key)
+        /*  establish the local key only once listening (so a concurrently started service,
+            losing the race for the port, cannot replace it)  */
+        localKey = keyDigest(establishKey(opts.port))
         process.title = `sketchbook service (${opts.addr}:${opts.port})`
         log.write("info", `service: listening on ${opts.addr}:${opts.port}${tls !== undefined ? " (TLS)" : ""}`)
         log.write("info", `service: shelves: temp ${tempDir}, user ${userDir}, project ${projectDir ?? "(none)"}`)
@@ -646,12 +679,11 @@ export class SketchbookCmdService {
             renewCertificate(server.listener as https.Server, opts.addr, domains, certificate.renewAt)
 
         /*  stop the service after the idle timeout  */
-        if (opts.timeout > 0) {
+        if (opts.timeout > 0)
             setInterval(() => {
                 if (!stopping && inFlight === 0 && peers === 0 && Date.now() - lastActivity > opts.timeout * 1000)
                     stop("idle timeout reached").catch(() => {})
             }, Math.min(opts.timeout * 1000, 60 * 1000)).unref()
-        }
     }
 
     /*  determine the state of the service by probing it, where a timeout or a reset or
@@ -879,7 +911,8 @@ export const serviceAccess = async (opts: Pick<ServiceOptions, "addr" | "port" |
     project: string | null): Promise<{ base: string, headers: Record<string, string> }> => {
     const local = opts.service === "local"
     if (local) {
-        const ref = { ...opts, tunnel: false, tunnelServer: TUNNEL_SERVER }
+        /*  pass the service reference only, as a "--project-dir" of the command would pin the service  */
+        const ref = { addr: opts.addr, port: opts.port, token: opts.token, tunnel: false, tunnelServer: TUNNEL_SERVER }
         if (!await SketchbookCmdService.start(ref))
             await SketchbookCmdService.unhonored(ref)
     }

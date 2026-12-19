@@ -30,7 +30,7 @@ export type AgentImage = { file: string, data: Buffer }
     servers, sessions) and Codex also without its built-in apps, browser, and computer use, which
     only cost tokens and time and open a prompt injection, and with the model and effort, if any  */
 const toolArgs: Record<AgentTool, (prompt: string, images: AgentImage[], agent: Agent) => {
-    args: string[], input?: string, reply: (stdout: string, dir: string) => Promise<string>
+    args: string[], input: string, reply: (stdout: string, dir: string) => Promise<string>
 }> = {
     claude: (prompt, images, agent) => ({
         args: [
@@ -123,7 +123,7 @@ export const runAgent = async (agent: Agent, prompt: string, dir: string, images
     timeout: number, signal?: AbortSignal): Promise<string> => {
     const tool = agent.tool
     const { args, input, reply } = toolArgs[tool](prompt, images, agent)
-    const result = await execa(tool, args, { cwd: dir, ...(input !== undefined ? { input } : { stdin: "ignore" as const }),
+    const result = await execa(tool, args, { cwd: dir, input,
         timeout, cancelSignal: signal, reject: false, all: true })
     if (result.isCanceled)
         throw new Error("generation cancelled")

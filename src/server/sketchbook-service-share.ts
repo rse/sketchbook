@@ -158,6 +158,7 @@ export class ServiceShares {
         optional number of seconds), and revoking a share, all available only with a token (as
         else nobody could redeem a share)  */
     register (server: Hapi.Server, ctx: { sketchbook: SketchBook, sessionOf: SessionOf, enabled: boolean }): void {
+        /*  resolve the reference of an existing book of a request (only if sharing is enabled)  */
         const refOf = async (request: Hapi.Request, shelf: unknown, book: unknown): Promise<{ shelf: string, book: string }> => {
             if (!ctx.enabled)
                 throw new SketchBookError("conflict", "sharing requires a service with a token " +

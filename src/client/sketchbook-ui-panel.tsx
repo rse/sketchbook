@@ -28,8 +28,8 @@ import { Api, EMBEDDED, parseRoute, routeUrl,
     readStyles }                                 from "./sketchbook-api"
 import type { Route, BookRef, ShareOptions }     from "./sketchbook-api"
 import { applyTheme, initialTheme }              from "./sketchbook-util-theme"
-import { notify, onRequest }                     from "./sketchbook-util-embed"
 import type { Theme }                            from "./sketchbook-util-theme"
+import { notify, onRequest }                     from "./sketchbook-util-embed"
 import { Sidebar }                               from "./sketchbook-ui-sidebar"
 import { Editor, blankPng, renderPng,
     renderSvg }                                  from "./sketchbook-ui-editor"
@@ -47,7 +47,8 @@ const PREVIEW_SIZE = 400
 /*  the minimum interval in milliseconds between the starts of two local previews  */
 const PREVIEW_INTERVAL = 300
 
-/*  the duration in milliseconds of sliding the sidebar out or in (its CSS transition, plus a margin)  */
+/*  the duration in milliseconds of sliding the sidebar out or in
+    (its CSS transition, plus a margin)  */
 const SLIDE_DURATION = 700
 
 /*  a QR-Code of the book (or dashboard): the label and the base URL of its way to the service,
@@ -69,7 +70,8 @@ export const qrCodes = async (api: Api, route: Route): Promise<{ info: Info, qrs
 
 /*  generate the QR-Codes of the links below the base URLs the service provides for other devices,
     preceded by the base URL of the browser (honoring the path prefix of a reverse proxy), unless
-    loopback or one of them, each shown with its base URL, or else (with a label prefix) with its full link  */
+    loopback or one of them, each shown with its base URL, or else (with a label prefix) with its
+    full link  */
 const qrImages = async (info: Info, prefix: string, link: (url: string) => string): Promise<QrCode[]> => {
     const current  = new URL(".", window.location.href)
     current.search = ""
@@ -369,15 +371,16 @@ export const Panel = (): ReactElement => {
 
     /*  the mutable state used by the callbacks: the Excalidraw API, the pages, the current page,
         the scene version and the scene JSON last loaded or saved, the autosave timer, whether
-        a local edit is pending (and announced to an embedding page), whether a pointer is pressed (other than by its secondary
-        button), the number of creations, deletions, and moves of pages caused
-        by this client (which it already followed itself), the pages of the saves by this client
-        (whose updates it shows already), the queues of the change events, of the saves, and of
-        the additions of pages, the time of the last start and the timer of a local preview, whether
-        it is rendering or, after that, has to be rendered again, whether the book is removed,
-        the renderings shown in the tiles (unless a local preview), whether they were
-        refreshed from the service already (superseding the cached ones), and the abort
-        of a running AI generation, and whether the book is opened through a read-only share  */
+        a local edit is pending (and announced to an embedding page), whether a pointer is
+        pressed (other than by its secondary button), the number of creations, deletions, and
+        moves of pages caused by this client (which it already followed itself), the pages of
+        the saves by this client (whose updates it shows already), the queues of the change
+        events, of the saves, and of the additions of pages, the time of the last start and the
+        timer of a local preview, whether it is rendering or, after that, has to be rendered
+        again, whether the book is removed, the renderings shown in the tiles (unless a local
+        preview), whether they were refreshed from the service already (superseding the cached
+        ones), the abort of a running AI generation, and whether the book is opened through a
+        read-only share  */
     const excalidraw = useRef<ExcalidrawImperativeAPI | null>(null)
     const pagesRef   = useRef<Page[]>([])
     const currentRef = useRef(0)
@@ -955,6 +958,7 @@ export const Panel = (): ReactElement => {
             show(page, assembled ?? json, true)
             if (assembled !== null) {
                 dirty.current = true
+                announce()
                 if (timer.current !== null)
                     window.clearTimeout(timer.current)
                 timer.current = window.setTimeout(() => { run(save) }, AUTOSAVE_DELAY)
@@ -1034,7 +1038,8 @@ export const Panel = (): ReactElement => {
         if (change?.op !== "rename")
             await refreshTiles(change?.op === "update" ? list.filter((p) => p.page === change.page) : list)
 
-        /*  await a save in progress, as a reload during it would show a scene the save then overwrites  */
+        /*  await a save in progress, as a reload during it would show a scene
+            the save then overwrites  */
         await saving.current.catch(() => { /*  failure already reported by the caller of the save  */ })
         if (dirty.current || currentRef.current === 0 || (change?.op === "update" && change.page !== currentRef.current))
             return
@@ -1236,18 +1241,18 @@ export const Panel = (): ReactElement => {
         the transition, so the drawing stays in place on the screen  */
     const panel = useRef<HTMLDivElement | null>(null)
     useEffect(() => {
-        const sidebar = panel.current?.querySelector(":scope > .sidebar")
-        if (!sidebar)
+        const sidebar = panel.current?.querySelector(":scope > .sidebar") ?? null
+        if (sidebar === null)
             return
         let edge  = sidebar.getBoundingClientRect().right
         let frame = 0
         const end = Date.now() + SLIDE_DURATION
         const step = (): void => {
-            const right = sidebar.getBoundingClientRect().right
-            const api   = excalidraw.current
-            if (right !== edge && api !== null) {
-                const state = api.getAppState()
-                api.updateScene({ appState: { scrollX: state.scrollX - (right - edge) / state.zoom.value } })
+            const right  = sidebar.getBoundingClientRect().right
+            const editor = excalidraw.current
+            if (right !== edge && editor !== null) {
+                const state = editor.getAppState()
+                editor.updateScene({ appState: { scrollX: state.scrollX - (right - edge) / state.zoom.value } })
             }
             edge = right
             if (Date.now() < end)

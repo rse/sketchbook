@@ -10,11 +10,10 @@ import { InvalidArgumentError }                         from "commander"
 import type { Command }                                 from "commander"
 
 import type { PageFormat, IndexEntry }                  from "../common/sketchbook-common.js"
-import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
+import { serviceAccess, clientOptions }                 from "./sketchbook-cmd-service.js"
 import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
-import { parseService, tokenOption, projectDirOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+import { writeStdout }                                  from "./sketchbook-util-cli.js"
 
 /*  the formats of an export  */
 export type ExportFormat = Exclude<PageFormat, "excalidraw">
@@ -26,7 +25,7 @@ export type ExportFormat = Exclude<PageFormat, "excalidraw">
 export interface ExportOptions {
     format:      ExportFormat
     output?:     string
-    json?:       boolean
+    json:        boolean
     service:     string
     token?:      string
     addr:        string
@@ -55,11 +54,7 @@ export class SketchbookCmdExport {
                 "(default: \"<book>[-<page>[@]].<format>\" in the working directory, with \"--json\" stdout)")
             .option("--json", "export the SVG rendering of the page (without a page, of all pages) as JSON " +
                 "[ { page, alias, hash, blank, svg }, ... ] (requires format \"svg\")", false)
-            .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
-            .addOption(tokenOption("authentication token of the service"))
-            .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .addOption(projectDirOption())
+        clientOptions(command)
             .action(async (uri: string, opts: ExportOptions) => {
                 const { canonical, output, format } = await SketchbookCmdExport.export(uri, opts)
                 if (output !== "-")
@@ -118,9 +113,9 @@ export class SketchbookCmdExport {
             ref.attachment ? `api/${ref.shelf}/${ref.book}/${page}@` :
                 `api/${ref.shelf}/${ref.book}/${page}.${opts.format}`
         const response = await fetchData(path)
-        const data   = Buffer.from(await response.arrayBuffer())
-        const format = ref.attachment ? (response.headers.get("Content-Type")?.startsWith("image/svg") ? "svg" : "png") : opts.format
-        const output = opts.output ?? `${ref.book}${page !== undefined ? `-${page}` : ""}${ref.attachment ? "@" : ""}.${format}`
+        const data     = Buffer.from(await response.arrayBuffer())
+        const format   = ref.attachment ? (response.headers.get("Content-Type")?.startsWith("image/svg") ? "svg" : "png") : opts.format
+        const output   = opts.output ?? `${ref.book}${page !== undefined ? `-${page}` : ""}${ref.attachment ? "@" : ""}.${format}`
         if (output === "-")
             await writeStdout(data)
         else

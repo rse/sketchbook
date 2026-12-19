@@ -48,7 +48,7 @@ const absentPlugin      = /\bis not installed\b|\bnot found in installed plugins
 const absentMarketplace = /\bmarketplace\s+['"`]?[\w-]+['"`]?\s+(?:is\s+)?not\s+(?:found|registered|configured)\b/i
 
 /*  the package directory, which bundles the plugin marketplace  */
-const pkgdir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
+const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 
 /*  ensure a mandatory tool is found in $PATH  */
 const ensureTool = async (tool: string): Promise<void> => {
@@ -292,7 +292,7 @@ export class SketchbookCmdSetup {
             })
 
         /*  the enable and disable commands toggle the plugin  */
-        for (const action of [ "enable", "disable" ] as const) {
+        for (const action of [ "enable", "disable" ] as const)
             command.command(action)
                 .description(`${action} the SketchBook plugin of an agent tool`)
                 .addOption(toolOpt())
@@ -300,7 +300,6 @@ export class SketchbookCmdSetup {
                 .action(async (opts: { tool: SetupTool, scope?: SetupScope }) => {
                     await SketchbookCmdSetup[action](opts.tool, await scopeOf(opts))
                 })
-        }
 
         /*  the status command reports the plugin registrations and the service state  */
         command.command("status")
@@ -318,7 +317,7 @@ export class SketchbookCmdSetup {
         const spec = toolSpecs[tool]
         await ensureTool(spec.cli)
         log.write("info", `setup: install: installing SketchBook ${Version.current()} plugin into ${spec.label}`)
-        await run(spec.cli, [ "plugin", "marketplace", "add", pkgdir, ...scopeArgs(tool, scope) ])
+        await run(spec.cli, [ "plugin", "marketplace", "add", pkgDir, ...scopeArgs(tool, scope) ])
         await run(spec.cli, [ "plugin", spec.pInstall, PLUGIN, ...scopeArgs(tool, scope) ], { attempts: 3 })
     }
 
@@ -334,9 +333,9 @@ export class SketchbookCmdSetup {
             /*  the local plugin files are already current, but carry no version change
                 in the plugin manifest, so re-install the plugin to refresh its copy  */
             await stopServiceQuietly(op)
-            log.write("info", `setup: ${op}: re-building SketchBook in ${pkgdir}`)
-            await run("npm", [ "install" ], { cwd: pkgdir })
-            await run("npm", [ "start", "build" ], { cwd: pkgdir })
+            log.write("info", `setup: ${op}: re-building SketchBook in ${pkgDir}`)
+            await run("npm", [ "install" ], { cwd: pkgDir })
+            await run("npm", [ "start", "build" ], { cwd: pkgDir })
             log.write("info", `setup: ${op}: re-installing SketchBook plugin into ${spec.label}`)
             await run(spec.cli, [ "plugin", spec.pRemove, PLUGIN, ...scopeArgs(tool, scope) ],
                 { ignoreError: "plugin not installed", ignoreMatch: absentPlugin })

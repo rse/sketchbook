@@ -10,7 +10,7 @@ import SVGtoPDF                       from "svg-to-pdfkit"
 import decompress                     from "woff2-encoder/decompress"
 import * as fontkit                   from "fontkit"
 import { XMLSerializer }              from "@xmldom/xmldom"
-import type { Node, Text }            from "@xmldom/xmldom"
+import type { Element, Node, Text }   from "@xmldom/xmldom"
 
 import { BLANK_SVG }                  from "../common/sketchbook-common.js"
 import { log, errorMessage }          from "./sketchbook-util-log.js"
@@ -108,11 +108,11 @@ const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
     const faces    = new Map<string, Buffer>()
     const families = new Map<string, { face: string, font: fontkit.Font | fontkit.FontCollection }[]>()
     for (const [ , name, type, data ] of svg.matchAll(FONT_FACE)) {
-        const family = name.trim().replace(/^["']|["']$/g, "")
+        const family = familyNames(name)[0]
         let font = Buffer.from(data, "base64")
         let parsed: fontkit.Font | fontkit.FontCollection
         try {
-            if (/woff2/.test(type))
+            if (type.includes("woff2"))
                 font = Buffer.from(await decompress(font))
             parsed = fontkit.create(font)
         }
@@ -129,9 +129,9 @@ const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
         character, as Excalidraw inlines a family as several faces (one subset per unicode range
         used), but a text is drawn with a single face only  */
     if (faces.size > 0) {
-        const root  = svgRoot(svg)
+        const root          = svgRoot(svg)
         const texts: Text[] = []
-        const all   = root.getElementsByTagName("*")
+        const all           = root.getElementsByTagName("*")
         for (let i = 0; i < all.length; i++) {
             const el = all.item(i)
             if (el !== null && [ "text", "tspan", "textPath" ].includes(el.localName ?? ""))
@@ -145,7 +145,7 @@ const svgPage = async (svg: string, n: number): Promise<PdfPage> => {
             let family = ""
             for (let node: Node | null = text.parentNode; node !== null && family === ""; node = node.parentNode)
                 if (node.nodeType === node.ELEMENT_NODE)
-                    family = (node as typeof root).getAttribute("font-family") ?? ""
+                    family = (node as Element).getAttribute("font-family") ?? ""
             const candidates = familyNames(family).flatMap((name) => families.get(name) ?? [])
             if (candidates.length === 0)
                 continue

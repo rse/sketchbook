@@ -46,6 +46,44 @@ ChangeLog
     The service allows the origins of `--frame-ancestor <origin>` (or `SKETCHBOOK_FRAME_ANCESTORS`)
     (also with CSP wildcards like `http://127.0.0.1:*`) to embed the rich client in an `iframe`.
 
+-   BUGFIX [code]: Mirroring of Books with Aliased Pages from Remote Service
+    The local mirror of `sketchbook mcp --service` fetches the renderings of aliased pages by their
+    page numbers, as the service rejected their file names and the mirroring failed.
+
+-   BUGFIX [code]: Error Message on Invalid Port in Environment
+    Commands like `setup status` report an invalid `SKETCHBOOK_PORT` instead of silently exiting.
+
+-   BUGFIX [code]: No Stale Book Previews in Dashboard of Rich Client
+    The dashboard no longer shows the preview of a meanwhile removed book, or an older rendering
+    of a book over its newer one.
+
+-   BUGFIX [code]: Accurate Error Messages of Share Command
+    `share` no longer reports a failed share creation when only the subsequent determination of
+    the service information failed, which invited a retry creating a duplicate share.
+
+-   BUGFIX [code]: No Spurious Closing Strokes of Open Shapes in SVG Import
+    The SVG import closes an open filled shape (like a `polyline`) only for its fill, and no
+    longer draws its stroke along the closing segment.
+
+-   BUGFIX [code]: No Pinned Project Shelf by Client Commands Starting the Service
+    A client command with `--project-dir` starting the local service on demand no longer pins its
+    directory as the shelf `project` of the service for all sessions.
+
+-   BUGFIX [code]: Linear-Time Style Sheet Parsing in SVG Import
+    The SVG import parses the style sheets of an SVG in linear time, as a crafted style sheet
+    could block the service in quadratic time.
+
+-   BUGFIX [code]: Nesting Depth Limit of Groups in SVG Import
+    The SVG import limits the nesting depth of plain groups as well, instead of failing on a
+    stack overflow with a deeply nested SVG.
+
+-   BUGFIX [code]: Dirty Event of Embedded Rich Client on AI Generation
+    An embedded rich client announces the pending save of an AI generation result by `dirty`.
+
+-   CLEANUP [code]: Code Quality Corrections from Linting
+    Shares duplicated client options and file pickers, splits overlong functions of service, editor,
+    AI generation, and SVG import, validates dropped tiles, and aligns naming, typing, formatting.
+
 0.9.9 (2026-12-17)
 ------------------
 

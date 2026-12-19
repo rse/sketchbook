@@ -102,6 +102,40 @@ const PROMPT = (source: { file: string } | { svg: string } | null,
 const themeText = (theme: string): string =>
     themeRamps(theme).map((ramp) => `- ${ramp.name}: ${ramp.colors.join(", ")}\n`).join("")
 
+/*  the union of boxes  */
+const union = (boxes: number[][]): number[] => {
+    const x0 = Math.min(...boxes.map((b) => b[0]))
+    const y0 = Math.min(...boxes.map((b) => b[1]))
+    const x1 = Math.max(...boxes.map((b) => b[0] + b[2]))
+    const y1 = Math.max(...boxes.map((b) => b[1] + b[3]))
+    return [ x0, y0, x1 - x0, y1 - y0 ]
+}
+
+/*  index pieces by the nodes of the tree of an SVG, by descending along the path of each piece
+    once: its own node (at its path) and the inner ones (the groups above its path)  */
+const indexPieces = <P extends { index: number[] }>(tree: SvgNode[],
+    pieces: P[]): { owns: Map<SvgNode, P[]>, inners: Map<SvgNode, P[]> } => {
+    const owns   = new Map<SvgNode, P[]>()
+    const inners = new Map<SvgNode, P[]>()
+    for (const p of pieces) {
+        let nodes: SvgNode[] | null = tree
+        for (let k = 0; nodes !== null && k < p.index.length; k++) {
+            const i = p.index[k]
+            if (!Number.isInteger(i) || i < 0 || i >= nodes.length)
+                break
+            const node: SvgNode = nodes[i]
+            const map           = k < p.index.length - 1 ? inners : owns
+            const list          = map.get(node)
+            if (list !== undefined)
+                list.push(p)
+            else
+                map.set(node, [ p ])
+            nodes = node.children
+        }
+    }
+    return { owns, inners }
+}
+
 /*  describe the layout changes of the pieces of the cut preview of an SVG source image on a page
     (moved or resized, duplicated, or removed, also by groups), relative to their original boxes
     and to the background piece or else the frame (as the preview as a whole may have been moved),
@@ -143,8 +177,8 @@ const layoutChanges = (svg: string, scene: string): string | null => {
 
     /*  map a box from the rendering at the size of the preview into the user coordinates of
         the root (by its view box, uniformly scaled and centered)  */
-    const [ w, h ] = attachmentSize(Buffer.from(svg), "svg")
-    const vb = viewBox(root)
+    const [ w, h ]    = attachmentSize(Buffer.from(svg), "svg")
+    const vb          = viewBox(root)
     let [ s, tx, ty ] = [ 1, 0, 0 ]
     if (vb !== null) {
         s  = Math.min(w / vb[2], h / vb[3])
@@ -155,35 +189,8 @@ const layoutChanges = (svg: string, scene: string): string | null => {
     const fmt = (b: number[]): string =>
         `(x ${r((b[0] - tx) / s)}, y ${r((b[1] - ty) / s)}, width ${r(b[2] / s)}, height ${r(b[3] / s)})`
 
-    /*  the union of boxes  */
-    const union = (boxes: number[][]): number[] => {
-        const x0 = Math.min(...boxes.map((b) => b[0]))
-        const y0 = Math.min(...boxes.map((b) => b[1]))
-        const x1 = Math.max(...boxes.map((b) => b[0] + b[2]))
-        const y1 = Math.max(...boxes.map((b) => b[1] + b[3]))
-        return [ x0, y0, x1 - x0, y1 - y0 ]
-    }
-
-    /*  index the pieces by the nodes of the tree, by descending along the path of each piece
-        once: its own node (at its path) and the inner ones (the groups above its path)  */
-    const owns   = new Map<SvgNode, Piece[]>()
-    const inners = new Map<SvgNode, Piece[]>()
-    for (const p of pieces) {
-        let nodes: SvgNode[] | null = tree
-        for (let k = 0; nodes !== null && k < p.index.length; k++) {
-            const i = p.index[k]
-            if (!Number.isInteger(i) || i < 0 || i >= nodes.length)
-                break
-            const node: SvgNode = nodes[i]
-            const map           = k < p.index.length - 1 ? inners : owns
-            const list          = map.get(node)
-            if (list !== undefined)
-                list.push(p)
-            else
-                map.set(node, [ p ])
-            nodes = node.children
-        }
-    }
+    /*  index the pieces by the nodes of the tree  */
+    const { owns, inners } = indexPieces(tree, pieces)
 
     /*  compare the pieces with their original boxes, identifying each by its element in the
         tree of the pieces: a node without any pieces is removed, an own piece of a node (one not

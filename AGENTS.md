@@ -182,8 +182,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         service (`SketchbookCmdService.endpoints()`, through `SketchbookCmdAccess.access()`, after
         awaiting its tunnel through `SketchbookCmdService.tunneled()` on
         `service {start,restart} --verbose`), the shared address and
-        port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`), and the agent
-        tool of the AI generation (`--agent`, checked once on start via `agentAvailable()`)
+        port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`), the service
+        options of the client commands (`clientOptions()`), and the agent tool of the AI generation (`--agent`, checked once on start via `agentAvailable()`)
 
     -   `src/server/sketchbook-service-rest.ts`: the REST endpoints `/api` (CRUD API of books and
         pages, thin wrapper over the API, including the raw SVG or PNG import into a page via

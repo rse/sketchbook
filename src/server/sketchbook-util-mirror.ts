@@ -162,11 +162,11 @@ export class SketchbookMirror {
         const wanted = new Set(remote.filter((entry) => entry.hash !== null).map((entry) => pngFile(entry)))
         await fs.promises.mkdir(b.dir, { recursive: true, mode: 0o700 })
         const present = new Set(await fs.promises.readdir(b.dir))
-        const changed = remote.map((entry) => pngFile(entry))
-            .filter((name, i) => remote[i].hash !== null && (known.get(name) !== remote[i].hash || !present.has(name)))
+        const changed = remote.filter((entry) => entry.hash !== null
+            && (known.get(pngFile(entry)) !== entry.hash || !present.has(pngFile(entry))))
         await Promise.all(Array.from({ length: Math.min(FETCH_MAX, changed.length) }, async () => {
-            for (let name = changed.shift(); name !== undefined; name = changed.shift())
-                await writeAtomic(path.join(b.dir, name), await get(name))
+            for (let entry = changed.shift(); entry !== undefined; entry = changed.shift())
+                await writeAtomic(path.join(b.dir, pngFile(entry)), await get(`${entry.page}.png`))
         }))
         for (const name of [ "index.json", "index.watch.json" ]) {
             const target  = path.join(b.dir, name)

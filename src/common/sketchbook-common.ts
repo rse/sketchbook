@@ -15,7 +15,7 @@ export const SHELF_KEYWORDS: readonly string[] = [ "temp", "project", "user" ]
 export const SHELF_ID       = /^(?:user|T-(?:[A-Z0-9]{8}|REMOTE)|P-[A-Z0-9]{8})$/
 export const DEFAULT_SHELF  = "temp"
 
-/*  the name of the singleton book  */
+/*  the name of the default book (of a reference without a book)  */
 export const DEFAULT_BOOK = "default"
 
 /*  the syntax of session ids, and the fixed session of requests without one  */

@@ -7,12 +7,11 @@
 import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
-import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
+import { serviceAccess, clientOptions }                 from "./sketchbook-cmd-service.js"
 import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { parseService, tokenOption, projectDirOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+import { writeStdout }                                  from "./sketchbook-util-cli.js"
 
 /*  the options of creating a book or page: the service ("local" or the base URL of a remote
     one), the optional token of the service, the IP address and TCP port of the local service,
@@ -34,11 +33,7 @@ export class SketchbookCmdCreate {
             .argument("<uri>", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
                 "or a short form \"<book>\", \"<shelf>/<book>\", \"//<shelf>\", or \"#<page>\", " +
                 "where a page creates just this empty page, and its absence the book with its first empty page")
-            .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
-            .addOption(tokenOption("authentication token of the service"))
-            .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .addOption(projectDirOption())
+        clientOptions(command)
             .option("--json", "report the URI and whether it was created as JSON", false)
             .action(async (uri: string, opts: CreateOptions) => {
                 const { uri: canonical, created } = await SketchbookCmdCreate.create(uri, opts)

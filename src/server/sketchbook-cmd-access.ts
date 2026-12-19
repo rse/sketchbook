@@ -14,14 +14,13 @@ import { clientHash }                                   from "../common/sketchbo
 import type { Info, Share }                             from "../common/sketchbook-common.js"
 import { SketchbookCmdService, SERVICE_STATE_TEXT,
     serviceUrl, serviceFile, localHeaders,
-    addrOption, portOption }                            from "./sketchbook-cmd-service.js"
+    clientOptions }                                     from "./sketchbook-cmd-service.js"
 import { describeShare, shareLinks }                    from "./sketchbook-cmd-share.js"
 import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
 import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
-import { parseService, tokenOption, projectDirOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+import { writeStdout }                                  from "./sketchbook-util-cli.js"
 
 /*  the options of reporting the access information: the service ("local" or the base URL of a
     remote one), the optional token of the service, the IP address and TCP port of the local
@@ -88,11 +87,7 @@ export class SketchbookCmdAccess {
         command
             .argument("[uri]", "sketchbook URI \"sk:[//<shelf>][/<book>][#<page>|#<alias>]\", " +
                 "or a short form \"<book>\" or \"<shelf>/<book>\" (default: no book)")
-            .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
-            .addOption(tokenOption("authentication token of the service"))
-            .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .addOption(projectDirOption())
+        clientOptions(command)
             .action(async (uri: string | undefined, opts: AccessOptions) => {
                 await writeStdout(await SketchbookCmdAccess.access(uri, opts))
             })

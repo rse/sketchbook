@@ -560,7 +560,7 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
                 await fs.promises.mkdir(dir, { recursive: true })
             }
             await writeAtomic(path.join(dir, `${baseName(page)}.excalidraw`), excalidraw)
-            await writeAtomic(path.join(dir, `${baseName(page)}.png`), png)
+            await writeAtomic(path.join(dir, `${baseName(page)}.png`),        png)
             if (svg !== undefined)
                 await writeAtomic(path.join(dir, `${baseName(page)}.svg`), svg)
             else

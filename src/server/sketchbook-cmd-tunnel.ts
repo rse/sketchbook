@@ -100,8 +100,8 @@ export class SketchbookCmdTunnel {
             handshakeTimeout: 5 * 1000,
             pskCallback:      (socket, identity) => handlers.has(identity) ? secret(identity) : null
         }, (socket) => {
-            let buffer  = Buffer.alloc(0)
-            const timer = setTimeout(() => { socket.destroy() }, 5 * 1000)
+            let buffer   = Buffer.alloc(0)
+            const timer  = setTimeout(() => { socket.destroy() }, 5 * 1000)
             const onData = (data: Buffer): void => {
                 buffer = Buffer.concat([ buffer, data ])
                 const eol = buffer.indexOf("\n")

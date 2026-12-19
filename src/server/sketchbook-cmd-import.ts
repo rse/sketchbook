@@ -9,11 +9,10 @@ import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
 import { MEDIA_TYPE }                                   from "../common/sketchbook-common.js"
-import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
+import { serviceAccess, clientOptions }                 from "./sketchbook-cmd-service.js"
 import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
-import { parseService, tokenOption, projectDirOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+import { writeStdout }                                  from "./sketchbook-util-cli.js"
 import type { ImportFormat }                            from "./sketchbook-util-import.js"
 
 /*  the options of importing a file into a page: the service ("local" or the base URL of a
@@ -37,11 +36,7 @@ export class SketchbookCmdImport {
                 "where the page is required and its content is replaced, " +
                 "and \"@\" imports the attachment of the page (whose preview then becomes its content)")
             .argument("<file>", "SVG or PNG file to import (\"*.svg\" or \"*.png\")")
-            .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
-            .addOption(tokenOption("authentication token of the service"))
-            .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .addOption(projectDirOption())
+        clientOptions(command)
             .action(async (uri: string, file: string, opts: ImportOptions) => {
                 const { canonical, format } = await SketchbookCmdImport.import(uri, file, opts)
                 await writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (reference)")}\n` +
@@ -65,9 +60,9 @@ export class SketchbookCmdImport {
         const format = m[1].toLowerCase() as ImportFormat
         const data   = await fs.promises.readFile(file)
         const { base, headers } = await serviceAccess(opts, project)
-        headers["Content-Type"] = MEDIA_TYPE[format]
         const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}/${page}${ref.attachment ? "@" : ""}`, base),
-            { method: "POST", headers, body: data, signal: AbortSignal.timeout(120 * 1000) })
+            { method: "POST", headers: { ...headers, "Content-Type": MEDIA_TYPE[format] }, body: data,
+                signal: AbortSignal.timeout(120 * 1000) })
         if (!response.ok) {
             const result = await response.json().catch(() => null) as { error?: string } | null
             throw new Error(`failed to import into book "${ref.book}": ${result?.error ?? `HTTP ${response.status}`}`)

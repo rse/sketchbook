@@ -12,13 +12,12 @@ import { SHARE_TTL_MAX, SHARE_MODES, SHARE_GRANTS,
     SHARE_LABEL, SHARE_LABELS }                         from "../common/sketchbook-common.js"
 import type { Info, Share, ShareMode,
     ShareGrant }                                        from "../common/sketchbook-common.js"
-import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
+import { serviceAccess, clientOptions }                 from "./sketchbook-cmd-service.js"
 import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
 import { clientUrl }                                    from "./sketchbook-service-session.js"
-import { parseService, tokenOption, projectDirOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+import { writeStdout }                                  from "./sketchbook-util-cli.js"
 
 /*  the options of sharing a book: the service ("local" or the base URL of a remote one), the
     optional token of the service, the IP address and TCP port of the local service, the
@@ -89,11 +88,7 @@ export class SketchbookCmdShare {
         command
             .argument("[uri]", "sketchbook URI \"sk:[//<shelf>][/<book>]\", " +
                 "or a short form \"<book>\" or \"<shelf>/<book>\" (not needed for \"--revoke\")")
-            .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
-            .addOption(tokenOption("authentication token of the service"))
-            .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .addOption(projectDirOption())
+        clientOptions(command)
             .addOption(new Option("-m, --mode <mode>", "mode of the share (only viewing, or also editing the pages)")
                 .choices(SHARE_MODES).default("read-only"))
             .addOption(new Option("-g, --grant <grant>", "grant of a read-write share (repeatable)")
@@ -113,21 +108,20 @@ export class SketchbookCmdShare {
         const local   = opts.service === "local"
         const project = local ? projectDirFor(opts.projectDir) : null
         const { base, headers } = await serviceAccess(opts, project)
-        const request = async (method: string, path: string, body?: unknown): Promise<Response> => {
+        const request = async (method: string, path: string, what: string, body?: unknown): Promise<Response> => {
             const response = await fetch(new URL(path, base), { method,
                 headers: { ...headers, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
                 body: body !== undefined ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30 * 1000) })
             if (!response.ok) {
                 const data = await response.json().catch(() => null) as { error?: string } | null
-                throw new Error(`failed to ${opts.revoke !== undefined ? "revoke" : "create"} share: ` +
-                    `${data?.error ?? `HTTP ${response.status}`}`)
+                throw new Error(`failed to ${what}: ${data?.error ?? `HTTP ${response.status}`}`)
             }
             return response
         }
 
         /*  revoke a share  */
         if (opts.revoke !== undefined) {
-            await request("DELETE", `api/shares/${encodeURIComponent(opts.revoke)}`)
+            await request("DELETE", `api/shares/${encodeURIComponent(opts.revoke)}`, "revoke share")
             return `SketchBook: Share ▶ ${chalk.blue(opts.revoke)}${chalk.dim(" (revoked)")}\n`
         }
 
@@ -136,10 +130,10 @@ export class SketchbookCmdShare {
         const ref = noAttachment(parseSketchbookUri(uri ?? "", project !== null ? "project" : "user"), "share")
         if ((opts.grant ?? []).length > 0 && opts.mode !== "read-write")
             throw new Error("grants require mode \"read-write\"")
-        const share = await (await request("POST", "api/shares", { shelf: ref.shelf, book: ref.book,
+        const share = await (await request("POST", "api/shares", "create share", { shelf: ref.shelf, book: ref.book,
             mode: opts.mode, grants: opts.grant ?? [], label: opts.label,
             ...(opts.ttl !== undefined ? { ttl: opts.ttl } : {}) })).json() as Share
-        const info  = await (await request("GET", "api/info")).json() as Info
+        const info  = await (await request("GET", "api/info", "determine service information")).json() as Info
         const bases = [ { scope: "direct", url: info.directUrl }, { scope: "tunnel", url: info.tunnelUrl } ]
             .flatMap(({ scope, url }) => url !== null ? [ { scope, url } ] : [])
         return `SketchBook: URI ▶ ${chalk.blue(formatSketchbookUri({ shelf: share.shelf, book: share.book }))}` +

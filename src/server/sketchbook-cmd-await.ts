@@ -10,12 +10,12 @@ import { InvalidArgumentError }                         from "commander"
 import type { Command }                                 from "commander"
 import WebSocket                                        from "ws"
 
-import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
+import type { IndexEntry }                              from "../common/sketchbook-common.js"
+import { serviceAccess, clientOptions }                 from "./sketchbook-cmd-service.js"
 import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { parseInteger, parseService, tokenOption,
-    projectDirOption, writeStdout }                     from "./sketchbook-util-cli.js"
+import { parseInteger, writeStdout }                    from "./sketchbook-util-cli.js"
 
 /*  the options of awaiting a change of a book or page: the delay of quiescence (in seconds),
     the optional known state hash, the service ("local" or the base URL of a remote one),
@@ -58,11 +58,7 @@ export class SketchbookCmdAwait {
                 parseInteger(0, 3600), 2)
             .option("--hash <sha1>", "known state hash: of the page rendering (as listed in \"index.json\", " +
                 "or \"none\"), or of \"index.json\" for a book (default: the state at the start)", parseHash)
-            .option("-s, --service <service>", "service: \"local\" or \"http[s]://<server>[:<port>][/<path>]\"", parseService, "local")
-            .addOption(tokenOption("authentication token of the service"))
-            .addOption(addrOption("IP address of the service"))
-            .addOption(portOption("TCP port of the service"))
-            .addOption(projectDirOption())
+        clientOptions(command)
             .action(async (uri: string, opts: AwaitOptions) => {
                 const result = await SketchbookCmdAwait.await(uri, opts)
                 if (result.removed) {
@@ -109,8 +105,7 @@ export class SketchbookCmdAwait {
                 return undefined
             if (page === undefined)
                 return crypto.createHash("sha1").update(data).digest("hex")
-            const index = (JSON.parse(data.toString("utf8")) as
-                { index: { page: number, alias: string | null, hash: string | null }[] }).index
+            const index = (JSON.parse(data.toString("utf8")) as { index: IndexEntry[] }).index
             const entry = index.find((e) => ref.alias !== undefined ? e.alias === ref.alias : e.page === ref.page)
             return entry === undefined ? null : entry.hash ?? "none"
         }

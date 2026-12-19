@@ -163,6 +163,8 @@ export const Dashboard = (): ReactElement => {
     const loadPreview = async (entry: BookEntry, key: string): Promise<void> => {
         if (!pngs.current.has(key)) {
             const tile = await cachedTile(key)
+            if (stamps.current.get(key) !== entry.modified)
+                return
             if (tile !== null && !pngs.current.has(key)) {
                 showPreview(key, tile.png)
                 if (tile.stamp === entry.modified)
@@ -180,9 +182,12 @@ export const Dashboard = (): ReactElement => {
         }
         if (stamps.current.get(key) !== entry.modified)
             return
-        cacheTile(key, png, entry.modified).catch(() => {})
+        cacheTile(key, png, entry.modified).catch(() => {
+            /*  ignore a failing cache, as it only speeds up the display  */
+        })
         const shown = pngs.current.get(key)
-        if (shown === undefined || !await samePng(shown, png))
+        const same  = shown !== undefined && await samePng(shown, png)
+        if (!same && stamps.current.get(key) === entry.modified)
             showPreview(key, png)
     }
 

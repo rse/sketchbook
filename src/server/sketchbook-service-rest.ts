@@ -337,8 +337,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
         path:    "/api/{shelf}/{book}/{page}",
         options: { payload: { parse: true, allow: "application/json", maxBytes: 50 * 1024 * 1024 } },
         handler: api(async (request) => {
-            const body = request.payload as { excalidraw?: unknown, png?: unknown, svg?: unknown } | null
-            if (typeof body?.excalidraw !== "string" || typeof body.png !== "string"
+            const body = (request.payload ?? {}) as { excalidraw?: unknown, png?: unknown, svg?: unknown }
+            if (typeof body.excalidraw !== "string" || typeof body.png !== "string"
                 || (body.svg !== undefined && typeof body.svg !== "string"))
                 throw new SketchBookError("invalid", "expected { excalidraw: <string>, png: <base64>, svg?: <string> }")
             return pageOf(await sketchbook.write(await refOf(request, request.params.page as string),

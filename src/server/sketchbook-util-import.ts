@@ -77,11 +77,11 @@ interface FileData {
     the maximum side of the PNG rendering (guarding against excessive memory), the padding of the
     renderings, and the background color of the page  */
 const MAX_ELEMENTS  = 50000
-const MAX_DEPTH     = 32
 const MAX_NESTING   = 10000000
 const MAX_POINTS    = 50000
 const MAX_TOTAL     = 1000000
 const MAX_MATCHES   = 10000000
+const MAX_DEPTH     = 32
 const MAX_RENDERING = 8192
 const PADDING       = 10
 const BACKGROUND    = "#ffffff"
@@ -260,22 +260,28 @@ const weight = (selector: cssWhat.Selector[]): number => {
     not supported for matching (like pseudo-elements)  */
 const rulesOf = (root: Element): Rule[] => {
     const rules: Rule[] = []
-    const sheets = root.getElementsByTagNameNS("*", "style")
+    const sheets        = root.getElementsByTagNameNS("*", "style")
     for (let k = 0; k < sheets.length; k++) {
         /*  strip comments, where an unterminated one runs to the end (in linear time)  */
         const css = (sheets.item(k)?.textContent ?? "").replace(/\/\*[\s\S]*?(?:\*\/|$)|<!--|-->/g, "")
-        let i = 0
+
+        /*  scan the rules, searching a brace or semicolon again only once passed (in linear time)  */
+        let i    = 0
+        let open = css.indexOf("{")
+        let semi = css.indexOf(";")
         while (i < css.length) {
-            const open    = css.indexOf("{", i)
-            const semi    = css.indexOf(";", i)
-            const prelude = css.slice(i, open < 0 ? css.length : open).trim()
-            if (prelude.startsWith("@") && semi >= 0 && (open < 0 || semi < open)) {
+            if (open >= 0 && open < i)
+                open = css.indexOf("{", i)
+            if (semi >= 0 && semi < i)
+                semi = css.indexOf(";", i)
+            if (semi >= 0 && (open < 0 || semi < open) && css.slice(i, semi).trimStart().startsWith("@")) {
                 i = semi + 1
                 continue
             }
             if (open < 0)
                 break
-            let close = open
+            const prelude = css.slice(i, open).trim()
+            let close     = open
             for (let depth = 0; close < css.length; close++) {
                 depth += css[close] === "{" ? 1 : css[close] === "}" ? -1 : 0
                 if (depth === 0)
@@ -380,8 +386,8 @@ const pathOf = (el: Element): string | null => {
     within a budget of points (the remaining ones of all shapes)  */
 const contoursOf = (d: string, m: Matrix, budget: number): Point[][] => {
     const contours: Point[][] = []
-    let cur: Point[] = []
-    let points = 0
+    let cur: Point[]          = []
+    let points                = 0
     const flush = (): void => {
         if (cur.length > 1) {
             contours.push(cur)
@@ -389,6 +395,8 @@ const contoursOf = (d: string, m: Matrix, budget: number): Point[][] => {
         }
         cur = []
     }
+
+    /*  sample a Bezier curve (by its control points) into the current contour, by its length  */
     const sample = (p: Point[], at: (t: number) => Point): void => {
         let len = 0
         for (let i = 1; i < p.length; i++)
@@ -552,6 +560,87 @@ export const svgRoot = (text: string): Element => {
     return root
 }
 
+/*  determine the data URL of an embedded image (null for any other reference): a Base64 one
+    without its line wrapping, and any other (percent-encoded) one converted into a Base64 one,
+    as markup must keep its whitespace  */
+const imageHref = (el: Element): string | null => {
+    const raw  = (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? "").trim()
+    const head = raw.match(/^data:([^;,]*)(?:;[^,]*)?,/)
+    let href   = raw
+    if (head !== null && /;base64,$/.test(head[0]))
+        href = raw.replace(/\s+/g, "")
+    else if (head !== null) {
+        let data = raw.slice(head[0].length)
+        try {
+            data = decodeURIComponent(data)
+        }
+        catch (_err: unknown) {
+            /*  keep data which is not properly percent-encoded as it is  */
+        }
+        href = `data:${head[1]};base64,${Buffer.from(data, "utf8").toString("base64")}`
+    }
+    return /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/.test(href) ? href : null
+}
+
+/*  determine the nesting depth of each contour of a shape (the number of other contours
+    containing its start point, tested only within their bounding boxes), within a budget of
+    effort, beyond which its contours are no longer nested (no holes), with the effort spent  */
+const nestingDepths = (contours: Point[][], budget: number): { depths: number[], effort: number } => {
+    const boxes = contours.map((c) => {
+        const xs = c.map((p) => p[0])
+        const ys = c.map((p) => p[1])
+        return [ Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys) ]
+    })
+    const depths = contours.map(() => 0)
+    let effort   = 0
+    for (let i = 0; i < contours.length && effort <= budget; i++) {
+        const [ x, y ] = contours[i][0]
+        for (let j = 0; j < contours.length && effort <= budget; j++) {
+            const [ x0, y0, x1, y1 ] = boxes[j]
+            effort++
+            if (j !== i && contours[j].length > 2 && x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+                effort += contours[j].length
+                if (inside(contours[i][0], contours[j]))
+                    depths[i]++
+            }
+        }
+    }
+    if (effort > budget)
+        depths.fill(0)
+    return { depths, effort }
+}
+
+/*  emit the line elements of the contours of a shape (outermost first), where the contours at an
+    odd nesting depth are its holes, filled with the page background  */
+const shapeElements = (contours: Point[][], depths: number[], style: Style, width: number,
+    emit: (el: Elem) => void): void => {
+    const fill   = parseColor(style.fill)
+    const stroke = parseColor(style.stroke)
+    const order  = contours.map((_c, i) => i).sort((i, j) => depths[i] - depths[j])
+    for (const i of order) {
+        const c      = contours[i]
+        const filled = fill !== null && c.length > 2
+        if (!filled && stroke === null)
+            continue
+        const open        = c[0][0] !== c[c.length - 1][0] || c[0][1] !== c[c.length - 1][1]
+        const area        = filled && open ? [ ...c, c[0] ] : c
+        const fillAlpha   = filled ? fill.alpha * style.fillOpacity : 0
+        const strokeAlpha = stroke !== null ? stroke.alpha * style.strokeOpacity : 0
+        const background  = filled ? (depths[i] % 2 === 1 ? BACKGROUND : fill.hex) : "transparent"
+
+        /*  split a filled and stroked contour with differing opacities, or an open one (filled
+            as closed, but stroked as open), into two elements, as an element has only one
+            opacity and outline for both  */
+        if (filled && stroke !== null && (fillAlpha !== strokeAlpha || open)) {
+            emit(lineElement(area, "transparent", background, 1, style.opacity * fillAlpha))
+            emit(lineElement(c, stroke.hex, "transparent", width, style.opacity * strokeAlpha))
+        }
+        else
+            emit(lineElement(area, stroke?.hex ?? "transparent", background,
+                stroke !== null ? width : 1, style.opacity * (filled ? fillAlpha : strokeAlpha)))
+    }
+}
+
 /*  convert an SVG into the elements and files of an Excalidraw scene, by walking its document
     with the accumulated transformation and style, converting all shapes into polylines
     (closed and filled ones for filled shapes, where the contours at an odd nesting depth of a
@@ -562,11 +651,9 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
 
     /*  index the elements by their id, for their references by "use"  */
     const ids = new Map<string, Element>()
-    const all = root.getElementsByTagName("*")
-    for (let i = 0; i < all.length; i++) {
-        const el = all.item(i)
-        const id = el?.getAttribute("id")
-        if (el !== null && id)
+    for (const el of Array.from(root.getElementsByTagName("*"))) {
+        const id = el.getAttribute("id")
+        if (id)
             ids.set(id, el)
     }
 
@@ -587,7 +674,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
         viewport = [ vb[2], vb[3] ]
     }
 
-    const elements: Elem[] = []
+    const elements: Elem[]                = []
     const files: Record<string, FileData> = {}
     const emit = (el: Elem): void => {
         if (elements.length >= MAX_ELEMENTS)
@@ -598,6 +685,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
     let matches = 0
     let nesting = 0
     let points  = 0
+
+    /*  walk an element with the accumulated transformation and the style of its parent  */
     const walk = (el: Element, m: Matrix, parent: Style, depth: number): void => {
         if (++visits > MAX_ELEMENTS)
             throw new SketchBookError("invalid", `SVG too complex (more than ${MAX_ELEMENTS} elements)`)
@@ -609,11 +698,11 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
         const transform = el.getAttribute("transform")
         if (transform !== null)
             m = multiply(m, parseTransform(transform))
-        const children = (node: Element, level = depth): void => {
+        const children = (node: Element): void => {
             for (let i = 0; i < node.childNodes.length; i++) {
                 const child = node.childNodes.item(i)
                 if (child !== null && isElement(child))
-                    walk(child, m, style, level)
+                    walk(child, m, style, depth + 1)
             }
         }
         /*  walk the children of a symbol or nested SVG element in its own viewport (of a size
@@ -629,7 +718,7 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
                 m = multiply(m, [ s, 0, 0, s, (w - vb[2] * s) / 2 - vb[0] * s, (h - vb[3] * s) / 2 - vb[1] * s ])
                 viewport = [ vb[2], vb[3] ]
             }
-            children(node, depth + 1)
+            children(node)
             viewport = outer
         }
         const tag = el.localName
@@ -649,24 +738,8 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
                 walk(target, m, style, depth + 1)
         }
         else if (tag === "image" && style.visible) {
-            /*  take a Base64 data URL without its line wrapping, and convert any other
-                (percent-encoded) data URL into a Base64 one, as markup must keep its whitespace  */
-            const raw  = (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href") ?? "").trim()
-            const head = raw.match(/^data:([^;,]*)(?:;[^,]*)?,/)
-            let href   = raw
-            if (head !== null && /;base64,$/.test(head[0]))
-                href = raw.replace(/\s+/g, "")
-            else if (head !== null) {
-                let data = raw.slice(head[0].length)
-                try {
-                    data = decodeURIComponent(data)
-                }
-                catch (_err: unknown) {
-                    /*  keep data which is not properly percent-encoded as it is  */
-                }
-                href = `data:${head[1]};base64,${Buffer.from(data, "utf8").toString("base64")}`
-            }
-            if (!/^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/.test(href))
+            const href = imageHref(el)
+            if (href === null)
                 return
             const [ x, y ] = [ length(el.getAttribute("x"), viewport[0], 0), length(el.getAttribute("y"), viewport[1], 0) ]
             const [ w, h ] = [ length(el.getAttribute("width"), viewport[0], 0), length(el.getAttribute("height"), viewport[1], 0) ]
@@ -683,57 +756,14 @@ const svgToElements = (text: string): { elements: Elem[], files: Record<string, 
             const d = pathOf(el)
             if (d === null)
                 return
-            const fill     = parseColor(style.fill)
-            const stroke   = parseColor(style.stroke)
             const width    = style.strokeWidth * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
             const contours = contoursOf(d, m, MAX_TOTAL - points)
             points += contours.reduce((n, c) => n + c.length, 0)
 
-            /*  determine the nesting depth of each contour (the number of other contours containing
-                its start point, tested only within their bounding boxes), where the effort over all
-                shapes is limited, beyond which their contours are no longer nested (no holes)  */
-            const boxes = contours.map((c) => {
-                const xs = c.map((p) => p[0])
-                const ys = c.map((p) => p[1])
-                return [ Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys) ]
-            })
-            const depths = contours.map(() => 0)
-            for (let i = 0; i < contours.length && nesting <= MAX_NESTING; i++) {
-                const [ x, y ] = contours[i][0]
-                for (let j = 0; j < contours.length && nesting <= MAX_NESTING; j++) {
-                    const [ x0, y0, x1, y1 ] = boxes[j]
-                    nesting++
-                    if (j !== i && contours[j].length > 2 && x >= x0 && x <= x1 && y >= y0 && y <= y1) {
-                        nesting += contours[j].length
-                        if (inside(contours[i][0], contours[j]))
-                            depths[i]++
-                    }
-                }
-            }
-            if (nesting > MAX_NESTING)
-                depths.fill(0)
-            const order = contours.map((_c, i) => i).sort((i, j) => depths[i] - depths[j])
-            for (const i of order) {
-                const c      = contours[i]
-                const filled = fill !== null && c.length > 2
-                if (!filled && stroke === null)
-                    continue
-                if (filled && (c[0][0] !== c[c.length - 1][0] || c[0][1] !== c[c.length - 1][1]))
-                    c.push(c[0])
-                const fillAlpha   = filled ? fill.alpha * style.fillOpacity : 0
-                const strokeAlpha = stroke !== null ? stroke.alpha * style.strokeOpacity : 0
-                const background  = filled ? (depths[i] % 2 === 1 ? BACKGROUND : fill.hex) : "transparent"
-
-                /*  split a filled and stroked contour with differing opacities into two elements,
-                    as an element has only one opacity for both  */
-                if (filled && stroke !== null && fillAlpha !== strokeAlpha) {
-                    emit(lineElement(c, "transparent", background, 1, style.opacity * fillAlpha))
-                    emit(lineElement(c, stroke.hex, "transparent", width, style.opacity * strokeAlpha))
-                }
-                else
-                    emit(lineElement(c, stroke?.hex ?? "transparent", background,
-                        stroke !== null ? width : 1, style.opacity * (filled ? fillAlpha : strokeAlpha)))
-            }
+            /*  determine the nesting depth of each contour, within the remaining effort over all shapes  */
+            const { depths, effort } = nestingDepths(contours, MAX_NESTING - nesting)
+            nesting += effort
+            shapeElements(contours, depths, style, width, emit)
         }
     }
     walk(root, ctm, { fill: "black", stroke: "none", strokeWidth: 1, fillOpacity: 1, strokeOpacity: 1,
@@ -875,16 +905,9 @@ export interface SvgNode {
     where all groups ("g" and "a") are descended into, skipping a sole drawn group
     (rejecting an SVG with too many pieces or too deeply nested groups)  */
 export const svgTree = (root: Element): SvgNode[] => {
-    const drawn = (el: Element): Element[] => {
-        const result: Element[] = []
-        for (let i = 0; i < el.childNodes.length; i++) {
-            const child = el.childNodes.item(i)
-            if (child !== null && isElement(child) && child.namespaceURI === SVG_NS
-                && !SVG_UNDRAWN.includes(child.localName ?? ""))
-                result.push(child)
-        }
-        return result
-    }
+    const drawn = (el: Element): Element[] =>
+        Array.from(el.childNodes).filter((child): child is Element => isElement(child)
+            && child.namespaceURI === SVG_NS && !SVG_UNDRAWN.includes(child.localName ?? ""))
     const group = (el: Element): boolean => el.localName === "g" || el.localName === "a"
     let nodes   = 0
     const walk  = (el: Element, path: number[]): SvgNode[] => {

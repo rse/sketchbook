@@ -332,8 +332,8 @@ export class Api {
 
     /*  list the shares of the book  */
     async shares (): Promise<Share[]> {
-        return (await this.call("GET", `shares?shelf=${encodeURIComponent(this.route.shelf)}` +
-            `&book=${encodeURIComponent(this.route.book)}`)).json() as Promise<Share[]>
+        const query = new URLSearchParams({ shelf: this.route.shelf, book: this.route.book })
+        return (await this.call("GET", `shares?${query.toString()}`)).json() as Promise<Share[]>
     }
 
     /*  create a share of the book (for the default validity)  */

@@ -92,6 +92,8 @@ export const Sidebar = (props: {
     const aboutBox = useRef<HTMLDivElement | null>(null)
     const bubble   = useRef<HTMLDivElement | null>(null)
     useDismiss(about !== null, aboutBox, () => { setAbout(null) })
+
+    /*  toggle the popup of the book information, anchored right of the clicked book box  */
     const toggleAbout = (ev: { currentTarget: HTMLElement }): void => {
         const box = ev.currentTarget.getBoundingClientRect()
         setPlace(null)
@@ -202,8 +204,9 @@ export const Sidebar = (props: {
         setTarget(null)
         const data = ev.dataTransfer.getData(DRAG_TYPE)
         props.run(async () => {
-            const from = JSON.parse(data) as { shelf: string, book: string, page: number }
-            if (from.shelf === props.shelf && from.book === props.book && from.page !== page)
+            const from = JSON.parse(data) as Partial<{ shelf: string, book: string, page: number }>
+            if (from.shelf === props.shelf && from.book === props.book
+                && typeof from.page === "number" && from.page !== page)
                 await props.onMove(from.page, page)
         })
     }
