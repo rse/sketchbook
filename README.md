@@ -151,6 +151,22 @@ prints the canonical sketchbook URI, marked `(created)` or `(existing)`, or with
 `{ "uri": <uri>, "created": <boolean> }`, without opening the rich client.
 
 ```bash
+$ sketchbook info [-s|--service local|<url>] [-k|--token <token>]
+    [-a|--addr <addr>] [-p|--port <port>] [--json] <sketchbook-uri>
+```
+
+The `info` command checks, without any side effect, whether the book of `<sketchbook-uri>` or,
+for a URI with a page, its page `#<page>` or `#<alias>` exists. It reaches the service like the
+`open` command and exits with `0` for an existing, `1` for a missing book or page, and `2` on an
+error, e.g. for checks by other tools.
+
+It prints the canonical sketchbook URI, marked `(missing)` or `(existing)` with the shelf id and
+the numbers of pages and attachments, or with `--json` as JSON `{ "uri": <uri>, "exists":
+<boolean>, "shelf": <id>, "created": <ms>, "modified": <ms>, "pages": <n>, "attachments": <n>,
+"page": { "page": <n>, "alias": <alias>|null, "attachment": "png"|"svg"|null } }`, where the
+fields after `exists` require an existing book, and `page` an existing page.
+
+```bash
 $ sketchbook export [-f|--format png|svg|pdf] [-o|--output <file>]
     [-s|--service local|<url>] [-k|--token <token>]
     [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
@@ -177,7 +193,7 @@ embedded images become image elements. It reaches the service like the `open` co
 the canonical sketchbook URI.
 
 For `#<page>@`, it instead stores `<file>` as the attachment of the page, whose preview then
-becomes the sole content of the page. The commands `open`, `create`, `remove`, and `await` reject
+becomes the sole content of the page. The commands `open`, `create`, `info`, `remove`, and `await` reject
 such a URI.
 
 ```bash

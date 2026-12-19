@@ -5,6 +5,10 @@ ChangeLog
 1.0.0 (2026-12-18)
 ------------------
 
+-   FEATURE [code, docs]: Info Command for Book or Page Existence Check
+    Checks without side effects whether a book or page exists by `info`, with exit code `0`
+    (existing), `1` (missing), or `2` (error), reporting its information, or as JSON by `--json`.
+
 -   FEATURE [code, docs]: Embedded Rich Client Pinned to its Book
     With the query parameter `embed`, the rich client hides the ways to the dashboard and leads
     any other route back to its book, e.g. inside an `iframe` of another tool.

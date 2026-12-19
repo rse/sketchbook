@@ -10,6 +10,7 @@ import { Command, CommanderError }     from "commander"
 import { SketchbookCmdMcp }            from "./sketchbook-cmd-mcp.js"
 import { SketchbookCmdOpen }           from "./sketchbook-cmd-open.js"
 import { SketchbookCmdCreate }         from "./sketchbook-cmd-create.js"
+import { SketchbookCmdInfo }           from "./sketchbook-cmd-info.js"
 import { SketchbookCmdExport }         from "./sketchbook-cmd-export.js"
 import { SketchbookCmdImport }         from "./sketchbook-cmd-import.js"
 import { SketchbookCmdRemove }         from "./sketchbook-cmd-remove.js"
@@ -58,6 +59,8 @@ try {
         .description("open a book in the rich client"))
     SketchbookCmdCreate.register(program.command("create")
         .description("create a book with its first empty page, or an empty page"))
+    SketchbookCmdInfo.register(program.command("info")
+        .description("determine whether a book or page exists, and its information"))
     SketchbookCmdExport.register(program.command("export")
         .description("export a page as PNG, SVG, or PDF, or all pages of a book as one PDF"))
     SketchbookCmdImport.register(program.command("import")

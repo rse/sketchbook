@@ -28,7 +28,8 @@ directory (header `Sketchbook-Project`, empty for none, accepted only with the l
 where `mcp` and the CLI commands warn about their options `--tunnel` and `--token` unhonored by
 an already running service. The CLI command `open`
 opens a book in the browser, `create` pre-creates a book with its first empty page or an empty
-page (keeping an existing one), `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
+page (keeping an existing one), `info` checks whether a book or page exists (exit code `0`,
+`1`, or `2` on an error), `export` exports a page (PNG, SVG, PDF) or a book (PDF), `import`
 replaces a page by an imported SVG or PNG image, `remove` removes a page or a book, `share`
 creates (read-only or read-write, optionally with AI generation, under a label) or revokes the
 shares of a book (links with a ticket `S-<id>`), `access` reports the access URLs of the running
@@ -92,7 +93,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
 
     -   `src/server/sketchbook-cli.ts`: the Commander-based CLI (thin wrapper over the API) with the
         program and the registration of its top-level commands `open` (opening a book in the
-        browser), `create` (pre-creating a book or page), `export` (exporting a page or book),
+        browser), `create` (pre-creating a book or page), `info` (checking the existence of
+        a book or page), `export` (exporting a page or book),
         `import` (importing an image into a page), `remove` (removing a page or book), `share`
         (sharing a book), `access` (reporting the access URLs of the service), `await` (awaiting
         a change of a page or book), `version`, `mcp`,
@@ -110,6 +112,12 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         or of an empty page, keeping an existing one, for the `create` command
         (`SketchbookCmdCreate.create()`), through `POST /api/create` of a local (started on demand)
         or remote service, reporting its URI and whether it was created (as JSON with `--json`)
+
+    -   `src/server/sketchbook-cmd-info.ts`: the side-effect-free check of the existence of a book or
+        page for the `info` command (`SketchbookCmdInfo.info()`), through
+        `GET /api/{shelf}/{book}/info` and `GET /api/{shelf}/{book}/index.json` of a local (started
+        on demand) or remote service, reporting its URI, shelf id, and book information (as JSON
+        with `--json`), and exiting with `0` (existing), `1` (missing), or `2` (error)
 
     -   `src/server/sketchbook-cmd-export.ts`: the export of a page as PNG, SVG, or PDF, or of all
         pages of a book as one PDF, for the `export` command (`SketchbookCmdExport.export()`),
