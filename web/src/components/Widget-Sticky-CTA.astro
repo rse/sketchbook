@@ -23,8 +23,8 @@ interface Props {
 
 const { variant } = Astro.props
 
-/*  the one-line install command of the Setup section  */
-const command = "**npm** install -g @rse/sketchbook"
+/*  the chained install commands (CLI and AI plugin) of the Setup section  */
+const command = "**npm** install -g @rse/sketchbook && **sketchbook** setup install"
 
 /*  split the command into runs, flagging any **...** span so it can be tinted
     in the accent colour while the rest stays plain — the same markup contract

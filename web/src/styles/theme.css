@@ -141,7 +141,7 @@ html {
         reference pixel, identical across browsers) rather than an absolute
         unit like pt — pt is resolved against the device DPI differently by
         Chrome and Firefox.  */
-    font-size: 20px;
+    font-size: 18px;
     scroll-behavior: smooth;
     /*  offset anchor jumps (nav links) by the height of the fixed header
         plus a little breathing room, so a section's headline lands below

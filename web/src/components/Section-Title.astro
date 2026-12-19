@@ -6,11 +6,14 @@
 */
 
 /*  the hero: the SketchBook logo, the title, a rotating quote carousel, the
-    GitHub/NPM badges, and the introductory paragraphs.  */
+    GitHub/NPM badges, the introductory paragraphs, the sketch collage, and
+    the theme comparison.  */
 
 import LogoSketchBook from "./Widget-Logo-SketchBook.astro"
 import Flag           from "./Widget-Flag.astro"
 import Annotation     from "./Widget-Annotation.astro"
+import Compare        from "./Widget-Compare.astro"
+import Diagram        from "./Widget-Diagram.astro"
 import {
     Swiper,
     SwiperWrapper,
@@ -36,7 +39,7 @@ const badges = [
     { href: "https://www.npmjs.com/package/@rse/sketchbook", path: "npm/dw/%40rse%2Fsketchbook?logo=npm&label=project%20downloads",       alt: "npm (project downloads)"   }
 ]
 ---
-<section class="relative isolate overflow-hidden">
+<section id="overview" class="relative isolate overflow-hidden">
     {/* hanging flag, carrying the supporting organization logos as its overlay
         content. The flag body is a deep blue gradient, so these take the
         white-ink variant of each logo. */}
@@ -66,7 +69,7 @@ const badges = [
                     From a founder of the<br/>
                     Apache Software Foundation...
                 </span>
-                <LogoSketchBook class="mb-4 h-auto w-[14.4rem] sm:w-[19.2rem] md:w-96"/>
+                <LogoSketchBook class="mb-4 h-auto max-w-full w-[20.736rem] sm:w-[27.648rem] md:w-[34.56rem]"/>
             </div>
 
             {/* title (only for screen readers and search engines, as the logo shows it visually) */}
@@ -129,11 +132,16 @@ const badges = [
                 <p class="sb-indent-p sb-justify">
                     SketchBook provides an ordered set of <b>sketchbook pages</b> between you and your
                     AI agent: you sketch on the pages in an{" "}
-                    <a href="https://excalidraw.com">Excalidraw</a>-based user interface in the browser,
+                    <a href="https://excalidraw.com">Excalidraw</a>-based user interface in the browser on
+                    the desktop or on a mobile device,
                     and the AI agent <b>sees every page</b> as a rendered image &mdash; always up-to-date,
-                    without any copy &amp; paste of screenshots. The pages are saved <b>automatically</b>{" "}
+                    without any copy &amp; paste of screenshots.
+                </p>
+
+                <p class="sb-indent-p sb-justify">
+                    The pages are saved <b>automatically</b>{" "}
                     while you sketch, all browsers on the same book stay <b>in sync</b>, and a{" "}
-                    <b>QR-Code</b> can bring a book onto your touch device for advanced sketching with a
+                    <b>QR-Code</b> can bring a book onto your touch devices for advanced sketching with a
                     pencil. All books live on <b>shelves</b>: temporary per agent session, persistent per
                     project, or persistent per user.
                 </p>
@@ -143,14 +151,50 @@ const badges = [
                     Programming Interface (<b>API</b>), and a{" "}
                     <a href="https://modelcontextprotocol.io">Model-Context-Protocol (MCP)</a>{" "}
                     interface &mdash; so humans, programs, and AI agents all reach the same functionality.
+                </p>
+
+                <p class="sb-indent-p sb-justify">
                     SketchBook plugs into <b>Claude Code</b>, <b>GitHub Copilot CLI</b>, or{" "}
                     <b>OpenAI Codex CLI</b> as a skill and MCP server based plugin, where the skill command{" "}
                     <code>/sketchbook open</code> opens a sketchbook and keeps its pages in the context of
                     the agent, while <code>/sketchbook export</code>, <code>/sketchbook import</code>, and{" "}
-                    <code>/sketchbook convert</code> exchange pages with SVG, PNG, and PDF files. Through a
-                    tunnel and a token, even remote agents (like the <b>Claude</b> plugin for <b>PowerPoint</b>) can join.
+                    <code>/sketchbook convert</code> exchange pages with SVG, PNG, and PDF files.
+                </p>
+
+                <p class="sb-indent-p sb-justify">
+                    Through an optional <a href="https://pipenet.dev">Pipenet</a> tunnel and a token, even
+                    remote agents (like the <b>Claude</b> plugin for <b>PowerPoint</b>) can join, too.
                 </p>
             </div>
+
+            {/* the sketch collage, enlargeable in the image modal */}
+            <Diagram
+                class="mt-4 w-full"
+                src="/assets/sketch-collage.png"
+                label="SketchBook sketch collage"
+            />
+
+            {/* the theme and mobile device support, explaining the comparison below */}
+            <div class="mt-6 w-full text-foreground-secondary md:columns-2 md:gap-10">
+                <p class="w-full text-foreground-secondary sb-justify">
+                    SketchBook supports both a <b>light theme</b> and a <b>dark theme</b>, toggled
+                    at the top right of its user interface and remembered locally by the browser. As
+                    SketchBook runs entirely in the browser, a book can also be opened on <b>mobile
+                    devices</b> like tablets and smartphones: scan its <b>QR-Code</b> and sketch
+                    with your finger or a pencil, with the pressure sensitivity of the pencil, if
+                    you like.
+                </p>
+            </div>
+
+            {/* the light/dark theme comparison, spanning the full width of the hero column */}
+            <Compare
+                class="mt-6 w-full"
+                left="/assets/sketch-light.png"
+                right="/assets/sketch-dark.png"
+                leftLabel="SketchBook Light Theme"
+                rightLabel="SketchBook Dark Theme"
+                label="SketchBook Theming"
+            />
         </div>
     </div>
 </section>

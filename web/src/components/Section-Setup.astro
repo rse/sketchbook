@@ -5,29 +5,30 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-/*  "Setup" section: prerequisites prose plus terminal-style boxes with the
-    install / update / uninstall commands (each row has a "❯" prompt and a copy
-    button wired by the Feature-Clipboard-Copy component in BaseLayout),
-    followed by the optional MCP-service power-up.  */
+/*  "Setup" section: prerequisites prose, the AI plugin (AI skill plus MCP
+    tools), and terminal-style boxes with the install / update / uninstall
+    commands of the CLI and the AI plugin, one tab per agent tool (each row has
+    a "❯" prompt and a copy button wired by the Feature-Clipboard-Copy component
+    in BaseLayout).  */
 
 import SectionGlow from "./Section-Glow.astro"
 import Terminal    from "./Widget-Terminal.astro"
 import Annotation  from "./Widget-Annotation.astro"
 ---
-<section id="setup" class="relative isolate mx-auto max-w-4xl px-6 py-8">
+<section id="setup" class="mt-4 relative isolate mx-auto max-w-4xl px-6 py-8">
     <SectionGlow variant="section" side="left" />
 
     <header class="sb-section-head" data-reveal>
         <h2 class="sb-h2 mt-10">
             <Annotation flat class="hidden sm:block left-[75%] -translate-x-full">
-                Execute just one<br/>
-                command and you<br/>
+                Execute just two<br/>
+                commands and you<br/>
                 are up and running!
             </Annotation>
             Easy <span class="text-accent">Setup</span>
         </h2>
         <p class="mt-4 text-foreground-secondary sb-justify">
-            Getting started with <b>SketchBook</b> takes a single command.
+            Getting started with <b>SketchBook</b> takes just two commands.
             Follow the prerequisites and the installation steps on the left,
             run the ready-to-copy commands shown on the right, and you are
             up and running within minutes.
@@ -43,18 +44,30 @@ import Annotation  from "./Widget-Annotation.astro"
                 Everything else <b>SketchBook</b> needs ships inside its own package.
             </p>
             <p class="sb-indent-p text-foreground-secondary sb-justify">
-                Then execute the command on the right under <b>Installation</b>,
-                which installs the <b>SketchBook</b> Command-Line Interface (CLI)
-                globally and makes the <code>sketchbook</code> command available.
-                The <b>Updating</b> command keeps <b>SketchBook</b> up to date and
-                the <b>Uninstallation</b> command reverses the installation
-                residue-free again at any time.
+                Then execute the commands on the right under <b>Installation</b>,
+                for your particular agent tool <b>Claude Code</b>, <b>GitHub Copilot CLI</b>,
+                or <b>OpenAI Codex CLI</b>. The first command installs the{" "}
+                <b>SketchBook</b> Command-Line Interface (CLI) globally and makes the{" "}
+                <code>sketchbook</code> command available. The second command
+                installs the <b>SketchBook</b> <i>AI Plugin</i> into your agent tool.
             </p>
             <p class="sb-indent-p text-foreground-secondary sb-justify">
-                Prefer not to install anything globally? Then run <b>SketchBook</b>{" "}
-                straight through <code>npx</code>, or add it as a regular
-                development dependency of your project, so the very same version
-                is pinned for everyone and for your Continuous Integration.
+                The <b>AI Plugin</b> is the actual trick of <b>SketchBook</b>, as it
+                brings your sketches to your AI agent. It consists of the <i>AI Skill</i>{" "}
+                <code>/sketchbook</code>, which opens, exports, imports, and converts
+                sketchbook pages, and the <i>MCP Tools</i>{" "}
+                <code>sketchbook_&lt;cmd&gt;</code>, like <code>sketchbook_open</code>,
+                which the CLI serves as a{" "}
+                <a href="https://modelcontextprotocol.io">Model-Context-Protocol (MCP)</a>{" "}
+                service. Because the CLI and the MCP tools are both thin wrappers over
+                the very same <code>SketchBook</code> API class, an agent gets
+                exactly the functionality you get &mdash; no second, weaker code
+                path.
+            </p>
+            <p class="sb-indent-p text-foreground-secondary sb-justify">
+                The <b>Updating</b> command keeps both the CLI and the AI Plugin
+                up to date and the <b>Uninstallation</b> command reverses the
+                installation of both residue-free again at any time.
             </p>
         </div>
 
@@ -65,14 +78,17 @@ import Annotation  from "./Widget-Annotation.astro"
                     copy={true}
                     title="Installation"
                     tabs={[
-                        { label: "Global", commands: [
-                            "**npm** install -g @rse/sketchbook"
+                        { label: "Claude Code", commands: [
+                            "**npm** install -g @rse/sketchbook",
+                            "**sketchbook** setup install"
                         ] },
-                        { label: "Project", commands: [
-                            "**npm** install --save-dev @rse/sketchbook"
+                        { label: "Copilot CLI", commands: [
+                            "**npm** install -g @rse/sketchbook",
+                            "**sketchbook** setup install --tool copilot"
                         ] },
-                        { label: "One-Shot", commands: [
-                            "**npx** @rse/sketchbook version"
+                        { label: "Codex CLI", commands: [
+                            "**npm** install -g @rse/sketchbook",
+                            "**sketchbook** setup install --tool codex"
                         ] }
                     ]}
                 />
@@ -84,11 +100,14 @@ import Annotation  from "./Widget-Annotation.astro"
                     copy={true}
                     title="Updating"
                     tabs={[
-                        { label: "Global", commands: [
-                            "**npm** update -g @rse/sketchbook"
+                        { label: "Claude Code", commands: [
+                            "**sketchbook** setup update"
                         ] },
-                        { label: "Project", commands: [
-                            "**npm** update @rse/sketchbook"
+                        { label: "Copilot CLI", commands: [
+                            "**sketchbook** setup update --tool copilot"
+                        ] },
+                        { label: "Codex CLI", commands: [
+                            "**sketchbook** setup update --tool codex"
                         ] }
                     ]}
                 />
@@ -100,54 +119,17 @@ import Annotation  from "./Widget-Annotation.astro"
                     copy={true}
                     title="Uninstallation"
                     tabs={[
-                        { label: "Global", commands: [
-                            "**npm** uninstall -g @rse/sketchbook"
+                        { label: "Claude Code", commands: [
+                            "**sketchbook** setup uninstall"
                         ] },
-                        { label: "Project", commands: [
-                            "**npm** uninstall --save-dev @rse/sketchbook"
+                        { label: "Copilot CLI", commands: [
+                            "**sketchbook** setup uninstall --tool copilot"
+                        ] },
+                        { label: "Codex CLI", commands: [
+                            "**sketchbook** setup uninstall --tool codex"
                         ] }
                     ]}
                 />
-            </div>
-        </div>
-    </div>
-
-    <div class="relative">
-        <SectionGlow variant="section" side="right" />
-        <header class="mt-12 sb-section-head" data-reveal>
-            <h2 class="text-xl font-bold sm:text-2xl">
-                Power-Up with the <span class="text-accent">MCP Service</span>
-            </h2>
-        </header>
-
-        <div class="grid grid-cols-1 gap-16 lg:grid-cols-2 lg:items-start">
-            <div class="mt-6 sb-section-head" data-reveal="right">
-                <p class="text-foreground-secondary sb-justify">
-                    <b>SketchBook</b> can <i>optionally</i> be attached to an Agentic
-                    AI Coding tool as a{" "}
-                    <a href="https://modelcontextprotocol.io">Model-Context-Protocol (MCP)</a>{" "}
-                    service over stdio. It then exposes its commands as the tools{" "}
-                    <code>sketchbook_&lt;cmd&gt;</code>, like <code>sketchbook_open</code>.
-                </p>
-                <p class="text-foreground-secondary sb-indent-p sb-justify">
-                    Because the CLI and the MCP service are both thin wrappers over
-                    the very same <code>SketchBook</code> API class, an agent gets
-                    exactly the functionality you get &mdash; no second, weaker code
-                    path.
-                </p>
-            </div>
-
-            <div class="relative mt-6">
-                <div data-reveal="left">
-                    <Terminal
-                        class="mx-auto mt-8 lg:mt-0 max-w-2xl"
-                        copy={true}
-                        title="MCP Service"
-                        commands={[
-                            "**sketchbook** setup install"
-                        ]}
-                    />
-                </div>
             </div>
         </div>
     </div>
