@@ -11,22 +11,24 @@ import type { Command }                                 from "commander"
 import WebSocket                                        from "ws"
 
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
 import { parseInteger, parseService, tokenOption,
-    writeStdout }                                       from "./sketchbook-util-cli.js"
+    projectDirOption, writeStdout }                     from "./sketchbook-util-cli.js"
 
 /*  the options of awaiting a change of a book or page: the delay of quiescence (in seconds),
     the optional known state hash, the service ("local" or the base URL of a remote one),
-    the optional token of the service, and the IP address and TCP port of the local service  */
+    the optional token of the service, the IP address and TCP port of the local service,
+    and the directory of its shelf "project"  */
 export interface AwaitOptions {
-    delay:   number
-    hash?:   string
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
+    delay:       number
+    hash?:       string
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
 }
 
 /*  the outcome of awaiting a change: the canonical URI, whether the book or page was removed,
@@ -60,6 +62,7 @@ export class SketchbookCmdAwait {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .action(async (uri: string, opts: AwaitOptions) => {
                 const result = await SketchbookCmdAwait.await(uri, opts)
                 if (result.removed) {
@@ -78,7 +81,7 @@ export class SketchbookCmdAwait {
         on the removal of the book or page, returning the outcome  */
     static async await (uri: string, opts: AwaitOptions): Promise<AwaitResult> {
         const local     = opts.service === "local"
-        const project   = local ? projectDirOf(process.cwd()) : null
+        const project   = local ? projectDirFor(opts.projectDir) : null
         const ref       = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "await")
         const page      = ref.page !== undefined ? String(ref.page) : ref.alias
         const canonical = formatSketchbookUri(ref)

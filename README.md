@@ -100,8 +100,9 @@ A page `<n>` is stored as the Excalidraw JSON file `<n>.excalidraw` plus its ren
 and `<n>.svg` and its optional attachment `<n>@.png` or `<n>@.svg` (or `<n>-<alias>.*` when an
 alias was set for the page), and the book directory holds the index `index.json` of all pages, in
 the form `{ "index": [ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null, "attachment":
-"png"|"svg"|null }, ... ] }`, whose SHA-1 hashes of the renderings let
-agents detect added, removed, and changed pages. Its identical copy `index.watch.json` is rewritten
+"png"|"svg"|null, "blank": <boolean> }, ... ] }`, whose SHA-1 hashes of the renderings let
+agents detect added, removed, and changed pages, and whose `blank` flags mark the pages with the
+rendering of an empty page. Its identical copy `index.watch.json` is rewritten
 together with it, as an agent like *Claude Code* reports external changes only for files it has
 written itself before.
 
@@ -123,7 +124,8 @@ Usage
 
 ```bash
 $ sketchbook open [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [--[no-]open] [--json] [<sketchbook-uri>]
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>]
+    [--[no-]open] [--json] [<sketchbook-uri>]
 ```
 
 The `open` command opens the book `<sketchbook-uri>` (default shelf:
@@ -134,12 +136,16 @@ the service has an established tunnel, the rich client URL through it in a secon
 and opens the first URL in the default browser unless `--no-open` is given. With `--json`, it
 prints them instead as JSON `{ "uri": <uri>, "url": { "direct": <url>, "tunnel": <url>|null } }`.
 
+With `--project-dir`, the shelf `project` of a local service is pinned to the directory `<dir>`,
+instead of `<git-root>/.sketchbook/` of the working directory (also outside a Git working copy),
+as by all commands which reach the service like the `open` command, e.g. for other tools.
+
 Like the `version` command, it finally warns about a newer version (on stderr), as known from
 the cached background check.
 
 ```bash
 $ sketchbook create [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [--json] <sketchbook-uri>
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] [--json] <sketchbook-uri>
 ```
 
 The `create` command explicitly pre-creates the book of `<sketchbook-uri>` with its first empty
@@ -152,24 +158,25 @@ prints the canonical sketchbook URI, marked `(created)` or `(existing)`, or with
 
 ```bash
 $ sketchbook info [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [--json] <sketchbook-uri>
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] [--json] <sketchbook-uri>
 ```
 
 The `info` command checks, without any side effect, whether the book of `<sketchbook-uri>` or,
 for a URI with a page, its page `#<page>` or `#<alias>` exists. It reaches the service like the
 `open` command and exits with `0` for an existing, `1` for a missing book or page, and `2` on an
-error, e.g. for checks by other tools.
+error (like an invalid book name), e.g. for checks by other tools.
 
 It prints the canonical sketchbook URI, marked `(missing)` or `(existing)` with the shelf id and
 the numbers of pages and attachments, or with `--json` as JSON `{ "uri": <uri>, "exists":
 <boolean>, "shelf": <id>, "created": <ms>, "modified": <ms>, "pages": <n>, "attachments": <n>,
-"page": { "page": <n>, "alias": <alias>|null, "attachment": "png"|"svg"|null } }`, where the
-fields after `exists` require an existing book, and `page` an existing page.
+"index": [ ... ], "page": { "page": <n>, "alias": <alias>|null, "attachment": "png"|"svg"|null }
+}`, where the fields after `exists` require an existing book, `index` holds the entries of its
+`index.json` (see *Book Storage Format*), and `page` requires an existing page.
 
 ```bash
-$ sketchbook export [-f|--format png|svg|pdf] [-o|--output <file>]
+$ sketchbook export [-f|--format png|svg|pdf] [-o|--output <file>] [--json]
     [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] <sketchbook-uri>
 ```
 
 The `export` command exports the page `#<page>` of `<sketchbook-uri>` as PNG, SVG, or PDF
@@ -179,9 +186,14 @@ reaches the service like the `open` command and writes the export into `<file>` 
 For `#<page>@`, it exports the attachment of the page in its own format, ignoring `--format`
 (default file: `<book>-<page>@.<png|svg>`).
 
+With `--json` (requiring `--format svg`), it instead exports the SVG rendering of the page, or,
+for a URI without a page, of all pages of the book, together with their index entries as JSON
+`[ { "page": <n>, "alias": <alias>|null, "hash": <sha1>|null, "blank": <boolean>, "svg": <svg>
+}, ... ]` (default file: stdout), e.g. for other tools taking over the pages of a book at once.
+
 ```bash
 $ sketchbook import [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri> <file>
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] <sketchbook-uri> <file>
 ```
 
 The `import` command replaces the content of the page `#<page>` of `<sketchbook-uri>` with the
@@ -198,7 +210,7 @@ such a URI.
 
 ```bash
 $ sketchbook remove [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] <sketchbook-uri>
 ```
 
 The `remove` command irreversibly removes the page `#<page>` of `<sketchbook-uri>` (renumbering
@@ -208,7 +220,7 @@ prints the canonical sketchbook URI.
 
 ```bash
 $ sketchbook share [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [-m|--mode read-only|read-write]
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] [-m|--mode read-only|read-write]
     [-g|--grant ai] [-L|--label <label>] [-t|--ttl <duration>]
     [-r|--revoke <id>] [<sketchbook-uri>]
 ```
@@ -223,7 +235,7 @@ generated). It reaches the service like the `open` command.
 
 ```bash
 $ sketchbook access [-s|--service local|<url>] [-k|--token <token>]
-    [-a|--addr <addr>] [-p|--port <port>] [<sketchbook-uri>]
+    [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] [<sketchbook-uri>]
 ```
 
 The `access` command prints the access URLs of the running service: the URLs of the dashboard of
@@ -237,7 +249,7 @@ it fits. It reaches the service like the `open` command, but never starts the lo
 
 ```bash
 $ sketchbook await [-d|--delay <seconds>] [--hash <sha1>] [-s|--service local|<url>]
-    [-k|--token <token>] [-a|--addr <addr>] [-p|--port <port>] <sketchbook-uri>
+    [-k|--token <token>] [-a|--addr <addr>] [-p|--port <port>] [--project-dir <dir>] <sketchbook-uri>
 ```
 
 The `await` command waits until the page `#<page>` of `<sketchbook-uri>` (or, without a page, the

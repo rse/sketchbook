@@ -8,20 +8,22 @@ import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, projectDirOption,
+    writeStdout }                                       from "./sketchbook-util-cli.js"
 
 /*  the options of creating a book or page: the service ("local" or the base URL of a remote
     one), the optional token of the service, the IP address and TCP port of the local service,
-    and whether to report as JSON  */
+    the directory of its shelf "project", and whether to report as JSON  */
 export interface CreateOptions {
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
-    json:    boolean
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
+    json:        boolean
 }
 
 /*  the create command of SketchBook  */
@@ -36,6 +38,7 @@ export class SketchbookCmdCreate {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .option("--json", "report the URI and whether it was created as JSON", false)
             .action(async (uri: string, opts: CreateOptions) => {
                 const { uri: canonical, created } = await SketchbookCmdCreate.create(uri, opts)
@@ -51,7 +54,7 @@ export class SketchbookCmdCreate {
         and whether it was created  */
     static async create (uri: string, opts: CreateOptions): Promise<{ uri: string, created: boolean }> {
         const local   = opts.service === "local"
-        const project = local ? projectDirOf(process.cwd()) : null
+        const project = local ? projectDirFor(opts.projectDir) : null
         const ref     = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "create")
         const page    = ref.page ?? ref.alias
         const { base, headers } = await serviceAccess(opts, project)

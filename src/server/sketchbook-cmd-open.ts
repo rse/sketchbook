@@ -10,22 +10,25 @@ import type { Command }                                 from "commander"
 
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
 import { SketchbookCmdVersion }                         from "./sketchbook-cmd-version.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
 import { clientUrl }                                    from "./sketchbook-service-session.js"
-import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, projectDirOption,
+    writeStdout }                                       from "./sketchbook-util-cli.js"
 
 /*  the options of opening a book: the service ("local" or the base URL of a remote one),
-    the optional token of the service, the IP address and TCP port of the local service,
-    whether to open the rich client in the default browser, and whether to report as JSON  */
+    the optional token of the service, the IP address and TCP port of the local service, the
+    directory of its shelf "project", whether to open the rich client in the default browser,
+    and whether to report as JSON  */
 export interface OpenOptions {
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
-    open:    boolean
-    json:    boolean
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
+    open:        boolean
+    json:        boolean
 }
 
 /*  the open command of SketchBook  */
@@ -41,6 +44,7 @@ export class SketchbookCmdOpen {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .option("--open", "open the rich client in the default browser (default)", true)
             .option("--no-open", "do not open the rich client in the default browser")
             .option("--json", "report the URI and URLs as JSON", false)
@@ -63,7 +67,7 @@ export class SketchbookCmdOpen {
     static async open (uri: string | undefined, opts: OpenOptions,
         report: (uri: string, link: string, tunnel: string | null) => Promise<void>): Promise<void> {
         const local   = opts.service === "local"
-        const project = local ? projectDirOf(process.cwd()) : null
+        const project = local ? projectDirFor(opts.projectDir) : null
         const ref     = noAttachment(parseSketchbookUri(uri ?? "", project !== null ? "project" : "user"), "open")
         const { base, headers } = await serviceAccess(opts, project)
         const response = await fetch(new URL(`api/${ref.shelf}/${ref.book}`, base),

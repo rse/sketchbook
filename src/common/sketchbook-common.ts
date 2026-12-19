@@ -107,6 +107,16 @@ export interface BookInfo {
     attachments: number
 }
 
+/*  an entry of the index "index.json" of a book: its page number, its alias, the SHA-1 hash of its
+    PNG rendering, and the format of its attachment (each null if none), and whether it is blank  */
+export interface IndexEntry {
+    page:       number
+    alias:      string | null
+    hash:       string | null
+    attachment: "png" | "svg" | null
+    blank:      boolean
+}
+
 /*  the information about the service for the rich client and the CLI, with its base URLs for other
     devices: directly (unless through a loopback address) and through the tunnel (while established),
     the agent tool of the AI generation (null if unavailable), and the book of a share session

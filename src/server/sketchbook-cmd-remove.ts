@@ -8,18 +8,21 @@ import chalk                                            from "chalk"
 import type { Command }                                 from "commander"
 
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
-import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, projectDirOption,
+    writeStdout }                                       from "./sketchbook-util-cli.js"
 
 /*  the options of removing a page or book: the service ("local" or the base URL of a remote
-    one), the optional token of the service, and the IP address and TCP port of the local service  */
+    one), the optional token of the service, the IP address and TCP port of the local service,
+    and the directory of its shelf "project"  */
 export interface RemoveOptions {
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
 }
 
 /*  the remove command of SketchBook  */
@@ -34,6 +37,7 @@ export class SketchbookCmdRemove {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .action(async (uri: string, opts: RemoveOptions) => {
                 const canonical = await SketchbookCmdRemove.remove(uri, opts)
                 await writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (removed)")}\n`)
@@ -45,7 +49,7 @@ export class SketchbookCmdRemove {
         returning the canonical URI  */
     static async remove (uri: string, opts: RemoveOptions): Promise<string> {
         const local   = opts.service === "local"
-        const project = local ? projectDirOf(process.cwd()) : null
+        const project = local ? projectDirFor(opts.projectDir) : null
         const ref     = noAttachment(parseSketchbookUri(uri, project !== null ? "project" : "user"), "remove")
         const page    = ref.page !== undefined ? String(ref.page) : ref.alias
         const { base, headers } = await serviceAccess(opts, project)

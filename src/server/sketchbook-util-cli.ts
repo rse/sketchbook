@@ -50,6 +50,12 @@ export const collectOrigins = (value: string, previous: string[] = []): string[]
 export const tokenOption = (description: string): Option =>
     new Option("-k, --token <token>", description).env("SKETCHBOOK_TOKEN")
 
+/*  create the option of the directory of the shelf "project" of a command (for a local service only),
+    which pins it instead of deriving it from the working directory  */
+export const projectDirOption = (): Option =>
+    new Option("--project-dir <dir>", "directory of the shelf \"project\" " +
+        "(default: \"<git-root>/.sketchbook/\" of the working directory)")
+
 /*  create a tunnel header option, falling back to the environment variable
     "SKETCHBOOK_TUNNEL_HEADER" (with one header per line), which keeps secrets
     like the credentials of a tunnel server out of the process list  */

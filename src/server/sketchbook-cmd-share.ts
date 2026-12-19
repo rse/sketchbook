@@ -13,26 +13,28 @@ import { SHARE_TTL_MAX, SHARE_MODES, SHARE_GRANTS,
 import type { Info, Share, ShareMode,
     ShareGrant }                                        from "../common/sketchbook-common.js"
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
 import { clientUrl }                                    from "./sketchbook-service-session.js"
-import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, projectDirOption,
+    writeStdout }                                       from "./sketchbook-util-cli.js"
 
 /*  the options of sharing a book: the service ("local" or the base URL of a remote one), the
-    optional token of the service, the IP address and TCP port of the local service, the mode,
-    the grants, the label, and the optional validity (in seconds) of a created share, and
-    which share to revoke instead  */
+    optional token of the service, the IP address and TCP port of the local service, the
+    directory of its shelf "project", the mode, the grants, the label, and the optional validity
+    (in seconds) of a created share, and which share to revoke instead  */
 export interface ShareOptions {
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
-    mode:    ShareMode
-    grant?:  ShareGrant[]
-    label:   string
-    ttl?:    number
-    revoke?: string
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
+    mode:        ShareMode
+    grant?:      ShareGrant[]
+    label:       string
+    ttl?:        number
+    revoke?:     string
 }
 
 /*  parse a label of a share  */
@@ -91,6 +93,7 @@ export class SketchbookCmdShare {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .addOption(new Option("-m, --mode <mode>", "mode of the share (only viewing, or also editing the pages)")
                 .choices(SHARE_MODES).default("read-only"))
             .addOption(new Option("-g, --grant <grant>", "grant of a read-write share (repeatable)")
@@ -108,7 +111,7 @@ export class SketchbookCmdShare {
         (where "sketchbook access" lists the shares of a book)  */
     static async share (uri: string | undefined, opts: ShareOptions): Promise<string> {
         const local   = opts.service === "local"
-        const project = local ? projectDirOf(process.cwd()) : null
+        const project = local ? projectDirFor(opts.projectDir) : null
         const { base, headers } = await serviceAccess(opts, project)
         const request = async (method: string, path: string, body?: unknown): Promise<Response> => {
             const response = await fetch(new URL(path, base), { method,

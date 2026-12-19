@@ -2,8 +2,13 @@
 ChangeLog
 =========
 
-1.0.0 (2026-12-18)
+1.0.0 (2026-12-19)
 ------------------
+
+-   FEATURE [code, docs]: Book Pages for Other Tools without Storage Knowledge
+    `info --json` reports the index of a book, the index marks blank pages by `blank`, `export -f
+    svg --json` exports the SVG renderings of all pages with their index entries at once, and the
+    CLI commands pin the shelf `project` by `--project-dir`, also outside a Git working copy.
 
 -   FEATURE [code, docs]: Info Command for Book or Page Existence Check
     Checks without side effects whether a book or page exists by `info`, with exit code `0`

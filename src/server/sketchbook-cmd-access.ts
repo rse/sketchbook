@@ -16,20 +16,22 @@ import { SketchbookCmdService, SERVICE_STATE_TEXT,
     serviceUrl, serviceFile, localHeaders,
     addrOption, portOption }                            from "./sketchbook-cmd-service.js"
 import { describeShare, shareLinks }                    from "./sketchbook-cmd-share.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri,
     noAttachment }                                      from "./sketchbook-api-url.js"
 import { clientUrl, sessionId }                         from "./sketchbook-service-session.js"
-import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, projectDirOption,
+    writeStdout }                                       from "./sketchbook-util-cli.js"
 
 /*  the options of reporting the access information: the service ("local" or the base URL of a
-    remote one), the optional token of the service, and the IP address and TCP port of the local
-    service  */
+    remote one), the optional token of the service, the IP address and TCP port of the local
+    service, and the directory of its shelf "project"  */
 export interface AccessOptions {
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
 }
 
 /*  determine whether the terminal of stdout can show QR-Codes: an interactive one with colors
@@ -90,6 +92,7 @@ export class SketchbookCmdAccess {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .action(async (uri: string | undefined, opts: AccessOptions) => {
                 await writeStdout(await SketchbookCmdAccess.access(uri, opts))
             })
@@ -108,7 +111,7 @@ export class SketchbookCmdAccess {
             if (state !== "running")
                 throw new Error(`service on ${opts.addr}:${opts.port}: ${SERVICE_STATE_TEXT[state]}`)
         }
-        const project = local ? projectDirOf(process.cwd()) : null
+        const project = local ? projectDirFor(opts.projectDir) : null
         const base    = local ? serviceUrl(opts, "/").href : opts.service.replace(/\/*$/, "/")
         const headers: Record<string, string> = { "Sketchbook-Session": sessionId(),
             ...(local ? localHeaders(opts.port, project) : {}),

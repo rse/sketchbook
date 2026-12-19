@@ -24,8 +24,9 @@ A shelf is `user`, a temporary shelf `T-<session>` per *session* (header `Sketch
 project shelf `P-<id>` per `<git-root>/.sketchbook/` (registered in `~/.sketchbook/projects.json`),
 where the keywords `temp` and `project` resolve to the ones of the caller's session and its project
 directory (header `Sketchbook-Project`, empty for none, accepted only with the local key
-`~/.sketchbook/service-<port>.key` in header `Sketchbook-Key`, unless pinned by `--project-dir`),
-where `mcp` and the CLI commands warn about their options `--tunnel` and `--token` unhonored by
+`~/.sketchbook/service-<port>.key` in header `Sketchbook-Key`, unless pinned by `--project-dir`
+of the service, and taken by the CLI commands from their own `--project-dir`, else from the Git
+root of the working directory), where `mcp` and the CLI commands warn about their options `--tunnel` and `--token` unhonored by
 an already running service. The CLI command `open`
 opens a book in the browser, `create` pre-creates a book with its first empty page or an empty
 page (keeping an existing one), `info` checks whether a book or page exists (exit code `0`,
@@ -117,11 +118,14 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         page for the `info` command (`SketchbookCmdInfo.info()`), through
         `GET /api/{shelf}/{book}/info` and `GET /api/{shelf}/{book}/index.json` of a local (started
         on demand) or remote service, reporting its URI, shelf id, and book information (as JSON
-        with `--json`), and exiting with `0` (existing), `1` (missing), or `2` (error)
+        with `--json`, then also with the entries of its index), and exiting with `0` (existing),
+        `1` (missing), or `2` (error)
 
     -   `src/server/sketchbook-cmd-export.ts`: the export of a page as PNG, SVG, or PDF, or of all
-        pages of a book as one PDF, for the `export` command (`SketchbookCmdExport.export()`),
-        fetched through `/api` of a local (started on demand) or remote service into a file
+        pages of a book as one PDF, or (with `--json`) of the SVG renderings of a page or of all
+        pages of a book with their index entries as JSON, for the `export` command
+        (`SketchbookCmdExport.export()`), fetched through `/api` of a local (started on demand) or
+        remote service into a file
 
     -   `src/server/sketchbook-cmd-import.ts`: the import of an SVG or PNG file into a page,
         replacing its content, for the `import` command (`SketchbookCmdImport.import()`), posted

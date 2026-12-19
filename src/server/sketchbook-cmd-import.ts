@@ -10,19 +10,21 @@ import type { Command }                                 from "commander"
 
 import { MEDIA_TYPE }                                   from "../common/sketchbook-common.js"
 import { serviceAccess, addrOption, portOption }        from "./sketchbook-cmd-service.js"
-import { projectDirOf }                                 from "./sketchbook-api-store.js"
+import { projectDirFor }                                from "./sketchbook-api-store.js"
 import { parseSketchbookUri, formatSketchbookUri }      from "./sketchbook-api-url.js"
-import { parseService, tokenOption, writeStdout }       from "./sketchbook-util-cli.js"
+import { parseService, tokenOption, projectDirOption,
+    writeStdout }                                       from "./sketchbook-util-cli.js"
 import type { ImportFormat }                            from "./sketchbook-util-import.js"
 
 /*  the options of importing a file into a page: the service ("local" or the base URL of a
-    remote one), the optional token of the service, and the IP address and TCP port of the
-    local service  */
+    remote one), the optional token of the service, the IP address and TCP port of the
+    local service, and the directory of its shelf "project"  */
 export interface ImportOptions {
-    service: string
-    token?:  string
-    addr:    string
-    port:    number
+    service:     string
+    token?:      string
+    addr:        string
+    port:        number
+    projectDir?: string
 }
 
 /*  the import command of SketchBook  */
@@ -39,6 +41,7 @@ export class SketchbookCmdImport {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
+            .addOption(projectDirOption())
             .action(async (uri: string, file: string, opts: ImportOptions) => {
                 const { canonical, format } = await SketchbookCmdImport.import(uri, file, opts)
                 await writeStdout(`SketchBook: URI ▶ ${chalk.blue(canonical)}${chalk.dim(" (reference)")}\n` +
@@ -51,7 +54,7 @@ export class SketchbookCmdImport {
         command), returning the canonical URI of the page and the format of the file  */
     static async import (uri: string, file: string, opts: ImportOptions): Promise<{ canonical: string, format: ImportFormat }> {
         const local   = opts.service === "local"
-        const project = local ? projectDirOf(process.cwd()) : null
+        const project = local ? projectDirFor(opts.projectDir) : null
         const ref     = parseSketchbookUri(uri, project !== null ? "project" : "user")
         const page    = ref.page !== undefined ? String(ref.page) : ref.alias
         if (page === undefined)

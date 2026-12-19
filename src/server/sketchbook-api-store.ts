@@ -72,6 +72,11 @@ export const projectDirOf = (cwd: string): string | null => {
     }
 }
 
+/*  determine the project directory of a command: the explicitly given one (option "--project-dir"),
+    else the default one of the working directory  */
+export const projectDirFor = (dir: string | undefined): string | null =>
+    dir !== undefined ? path.resolve(dir) : projectDirOf(process.cwd())
+
 /*  derive the stable id "P-<id>" of the project shelf of a project directory  */
 const projectShelf = (dir: string): string => {
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -264,9 +269,20 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
         return ATTACHED.find((format) => fs.existsSync(path.join(dir, `${baseName(page)}@.${format}`))) ?? null
     }
 
+    /*  determine whether a page is blank, i.e., its SVG rendering is the one of an empty page
+        (reading it only if it is of the size of this rendering)  */
+    private async blank (dir: string, page: Page): Promise<boolean> {
+        const file = path.join(dir, `${baseName(page)}.svg`)
+        const stat = await ifExists(fs.promises.stat(file))
+        if (stat === null || stat.size !== Buffer.byteLength(BLANK_SVG))
+            return false
+        return await ifExists(fs.promises.readFile(file, "utf8")) === BLANK_SVG
+    }
+
     /*  rewrite the index of a book: its pages with their aliases, the SHA-1 hashes of their
-        PNG renderings (null for a page without one), and the formats of their attachments
-        (null for a page without one), replacing the legacy "index.txt", plus its copy
+        PNG renderings (null for a page without one), the formats of their attachments
+        (null for a page without one), and whether they are blank (their SVG rendering is the
+        one of an empty page), replacing the legacy "index.txt", plus its copy
         "index.watch.json", which agents re-write to get notified on changes, where the hash of
         a PNG file unchanged since the last index (same name, inode, size, and modification
         time) is taken over, instead of reading and hashing it again  */
@@ -285,7 +301,8 @@ export class SketchBookStore extends EventEmitter<{ change: [ StoreChange ] }> {
             }
             if (hash !== null)
                 hashes.set(key, hash)
-            return { page: p.page, alias: p.alias ?? null, hash, attachment: this.attached(dir, p) }
+            return { page: p.page, alias: p.alias ?? null, hash, attachment: this.attached(dir, p),
+                blank: await this.blank(dir, p) }
         }))
         this.hashes.set(dir, hashes)
         const data = `${JSON.stringify({ index }, null, 4)}\n`
