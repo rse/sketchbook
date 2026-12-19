@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.1 (2026-12-19)
+------------------
+
+-   IMPROVEMENT [infr, othr]: Extended Project Website with Sketches, Comparison, and Diagram
+    Adds sketch images, a compare widget, and a diagram widget to the title and setup sections of
+    the website, and upgrades its dependencies.
+
 1.0.0 (2026-12-19)
 ------------------
 
