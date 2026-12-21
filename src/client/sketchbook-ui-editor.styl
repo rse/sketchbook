@@ -52,13 +52,15 @@ excalidraw-dark-theme()
 
 /*  the editor (selected as child of the panel, like the sidebar), which takes the entire
     remaining viewport, in its own stacking context (keeping the layers of Excalidraw below
-    the sidebar)  */
+    the sidebar), and as the size container of the layout of the buttons at its top  */
 .panel > .editor
     position:       relative
     isolation:      isolate
     flex:           1 1 auto
     min-width:      0
     height:         100%
+    container-name: editor
+    container-type: size
 
 /*  the UI font of Excalidraw (of its buttons, menus, dialogs, and tooltips), the one of
     the sidebar, instead of its own "Assistant"  */
@@ -495,6 +497,43 @@ excalidraw-dark-theme()
     .dropdown-menu-button:disabled
         opacity:    0.4
         cursor:     default
+
+/*  on a narrow editor, where the buttons at the top left and right would overlap the toolbar
+    island, the buttons stacked vertically, the properties panel of Excalidraw right of the
+    left ones, the export menu and the popups right of their buttons (with the arrow pointing
+    left), and in the mobile layout of Excalidraw its toolbar island not stretched along  */
+@container editor (max-width: 1100px)
+    .excalidraw.canvas-actions, .excalidraw .toggles
+        flex-direction:                column
+    .excalidraw .App-menu__left
+        margin-left:                   calc(var(--lg-button-size) + 0.5rem)
+    .excalidraw.excalidraw--mobile .App-toolbar-container
+        align-items:                   flex-start
+    .excalidraw.canvas-actions
+        .export .dropdown-menu
+            top:                       0
+            left:                      calc(100% + 0.5rem)
+            margin-top:                0
+        .bubble
+            top:                       0
+            left:                      calc(100% + 0.75rem)
+            &::before
+                top:                   0.75rem
+                left:                  -0.5rem
+                border-top:            0.5rem solid transparent
+                border-bottom:         0.5rem solid transparent
+                border-left:           none
+                border-right:          0.5rem solid var(--island-bg-color)
+
+/*  on an even smaller editor, where the vertically stacked buttons would still overlap the
+    toolbar island (in the mobile layout of Excalidraw) or not fit, the buttons hidden  */
+editor-buttons-hidden()
+    .excalidraw.canvas-actions, .excalidraw .toggles
+        display:                       none
+@container editor (max-width: 620px)
+    editor-buttons-hidden()
+@container editor (max-height: 300px)
+    editor-buttons-hidden()
 
 /*  the disabled Mermaid-to-Excalidraw tool of Excalidraw: the heading of its group and its entry
     in the extra tools menu (the second one carrying the test id of the embeddable tool)  */

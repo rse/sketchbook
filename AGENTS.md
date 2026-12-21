@@ -352,10 +352,11 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         speech-bubble popup of the collapsible settings style (plus the upload, renaming, and
         removal of own style images), theme (with a pulldown menu of
         pre-defined ones), model, and effort, the prompt, re-generation, and generation) at its
-        top left, the clear button right of the undo/redo buttons at its bottom left, all hidden
-        in the view and Zen modes of Excalidraw (`Alt+R`, `Alt+Z`), the Excalidraw tweaks, like
-        its Zen mode on `Alt+Z` of the key labeled "Z" of the keyboard layout, and the permanent
-        view mode of a share session, keeping zoom-to-fit, theme, export, and attachment download)
+        top left, the top buttons stacked vertically on a narrow editor and hidden on a tiny one
+        (by container queries), the clear button right of the undo/redo buttons at its bottom
+        left, all hidden in the view and Zen modes of Excalidraw (`Alt+R`, `Alt+Z`), the
+        Excalidraw tweaks, like its Zen mode on `Alt+Z` of the key labeled "Z" of the keyboard
+        layout, and the permanent view mode of a share session, keeping zoom-to-fit, theme, export, and attachment download)
         and the PNG and SVG renderings `render{Png,Svg}()` of a scene
 
     -   `src/client/sketchbook-style-*.svg`: the example images of the styles of the AI

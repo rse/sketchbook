@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.2 (2026-12-21)
+------------------
+
+-   BUGFIX [code, docs]: Top Buttons of Editor Overlapping Toolbar on Small Devices
+    Stacks the buttons at the top left and right of the canvas vertically on a narrow editor,
+    with their popups to the right, and hides them entirely on a tiny editor.
+
 1.0.1 (2026-12-19)
 ------------------
 
