@@ -1,6 +1,6 @@
 {
     "name":                                   "@rse/sketchbook",
-    "version":                                "1.0.1",
+    "version":                                "1.0.2",
     "publishConfig":                          { "access": "public" },
     "description":                            "Easy Concept Sketching (API, CLI and MCP)",
     "license":                                "Apache-2.0",
