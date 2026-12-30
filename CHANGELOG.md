@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.4 (2026-12-30)
+------------------
+
+-   BUGFIX [code]: Style List of AI Popup Not Repainted on iOS/iPadOS
+    Drops the filter on the entire popup, under which its scrolling list of styles kept showing
+    empty images and the old selection, in favor of a box shadow and a filter on its arrow only.
+
 1.0.3 (2026-12-30)
 ------------------
 

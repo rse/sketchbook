@@ -146,8 +146,9 @@ excalidraw-dark-theme()
             width:                     max-content
 
     /*  the attachment and AI popups below their buttons, rendered as speech bubbles (an island
-        with an arrow pointing up at its button, with the island shadow as a drop shadow, so it
-        also falls around the arrow), where the attachment button marks an existing
+        with an arrow pointing up at its button, with the island shadow, and as a clipped drop
+        shadow also around the arrow, as with a filter on the entire bubble iOS/iPadOS never
+        repaints its scrolling list of styles), where the attachment button marks an existing
         attachment and the AI button a running generation (with the spinner around it, while
         its popup with the spinner is closed)  */
     .popup
@@ -174,13 +175,17 @@ excalidraw-dark-theme()
         padding:                       0.75rem
         border-radius:                 0.5rem
         background:                    var(--island-bg-color)
-        filter:                        var(--c-shadow-drop)
+        box-shadow:                    var(--c-shadow)
+        isolation:                     isolate
         color:                         var(--c-text)
         font-family:                   var(--c-font)
         font-size:                     0.875rem
         &::before
             content:                   ""
             position:                  absolute
+            z-index:                   -1
+            filter:                    var(--c-shadow-drop)
+            clip-path:                 inset(-1rem -1rem 0 -1rem)
             top:                       -0.5rem
             left:                      0.75rem
             border-left:               0.5rem solid transparent
@@ -533,6 +538,7 @@ excalidraw-dark-theme()
             top:                       0
             left:                      calc(100% + 0.75rem)
             &::before
+                clip-path:             inset(-1rem 0 -1rem -1rem)
                 top:                   0.75rem
                 left:                  -0.5rem
                 border-top:            0.5rem solid transparent
