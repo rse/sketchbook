@@ -346,7 +346,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `src/client/sketchbook-ui-editor.{tsx,styl}`: the editor `Editor` (the Excalidraw canvas,
         the zoom-to-fit button (like `Shift+1` of Excalidraw), the pressure sensitivity (persisted in the browser, `window.SKETCHBOOK_PRESSURE`, also
         toggled by a field in the properties panel of the freedraw tool), QR-Code, and theme
-        toggles at its top right, the export menu toggle (page and book), the import button (SVG
+        toggles at its top right, the extra thin stroke width in the properties panel
+        (`window.SKETCHBOOK_STROKE_WIDTHS`), the export menu toggle (page and book), the import button (SVG
         or PNG file picker), the attachment button (with its speech-bubble popup of the preview,
         download, upload, explosion, and removal), the AI button (if an agent is available, with its
         speech-bubble popup of the collapsible settings style (plus the upload, renaming, and
@@ -405,7 +406,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
     -   `etc/vite.config.mts`: the Vite configuration of `src/client/`, bundling it into a single
         JavaScript file in the flat `dst/client/`, copying the current Excalidraw fonts flat into it
         (with their URIs flattened) and the style examples `sketchbook-style-*.svg`, and patching the
-        Excalidraw color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`, and its freedraw tool to use the real or
+        Excalidraw color pickers to take their palettes from `window.SKETCHBOOK_PALETTE`, its stroke
+        width picker to also offer `window.SKETCHBOOK_STROKE_WIDTHS`, and its freedraw tool to use the real or
         simulated pressure only with `window.SKETCHBOOK_PRESSURE`, else a constant one, and to
         render `window.SKETCHBOOK_PRESSURE_FIELD` in its properties panel, and its view mode to let
         the laser pointer tool (there toggled by `K` through the client) draw instead of pan

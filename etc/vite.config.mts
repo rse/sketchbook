@@ -18,6 +18,7 @@ const fonts  = path.join(path.dirname(createRequire(import.meta.url).resolve("@e
 
 /*  the patches of Excalidraw: the color pickers (as it provides no option for its palettes),
     with their top picks and palette taken from the "SKETCHBOOK_PALETTE" of the client, if set,
+    the stroke width picker, preceded by the "SKETCHBOOK_STROKE_WIDTHS" of the client,
     the pressure of the freedraw tool, real or simulated only if "SKETCHBOOK_PRESSURE" of the
     client is set, else a constant one (for a uniform stroke width), with the field of it from
     "SKETCHBOOK_PRESSURE_FIELD" of the client in the properties panel (at the place of the
@@ -32,6 +33,13 @@ const patches = [
         patch: (_m: string, ...g: string[]) =>
             `topPicks:${g[0]}(window.SKETCHBOOK_PALETTE?.${g[7]}.picks ?? ${g[1]}),${g[2]}` +
             `palette:${g[3]}(window.SKETCHBOOK_PALETTE?.${g[7]}.palette ?? ${g[4]}),${g[5]}type:${g[6]}"${g[7]}"`
+    },
+    {
+        type:  "stroke width picker",
+        count: 1,
+        match: /options:(\s*)\[(\s*\{\s*value:\s*[\w$]+\.thin,)/g,
+        patch: (_m: string, ...g: string[]) =>
+            `options:${g[0]}[...(window.SKETCHBOOK_STROKE_WIDTHS ?? []),${g[1]}`
     },
     {
         type:  "freedraw pressure simulation",

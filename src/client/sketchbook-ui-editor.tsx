@@ -88,6 +88,24 @@ const pressureStore = {
     }
 }
 
+/*  the additional stroke widths, thinner than the ones of Excalidraw, in its properties panel
+    (taken over by it through a patch of Excalidraw by the build of the client)  */
+declare global {
+    interface Window {
+        SKETCHBOOK_STROKE_WIDTHS?: { value: number, text: string, icon: ReactElement, testId: string }[]
+    }
+}
+window.SKETCHBOOK_STROKE_WIDTHS = [ {
+    value:  0.5,
+    text:   "Extra thin",
+    icon:   (
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.625" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4.167 10h11.666" />
+        </svg>
+    ),
+    testId: "strokeWidth-extraThin"
+} ]
+
 /*  the icons of the zoom-to-fit button and of the pressure, QR-Code, and theme toggles (at the
     top right of the canvas, the latter two also at the top right of the dashboard)  */
 const FIT_ICON = (

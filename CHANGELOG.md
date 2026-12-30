@@ -5,6 +5,10 @@ ChangeLog
 1.0.4 (2026-12-30)
 ------------------
 
+-   FEATURE [code, docs]: Extra Thin Stroke Width in Editor
+    Adds a button for the stroke width 0.5, half of the thinnest one of Excalidraw, to the stroke
+    width picker of the properties panel, through a further patch of Excalidraw.
+
 -   BUGFIX [code]: Style List of AI Popup Not Repainted on iOS/iPadOS
     Drops the filter on the entire popup, under which its scrolling list of styles kept showing
     empty images and the old selection, in favor of a box shadow and a filter on its arrow only.
