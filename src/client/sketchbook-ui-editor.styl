@@ -75,10 +75,10 @@ excalidraw-dark-theme()
 
 /*  the buttons in the corners of Excalidraw (our export menu toggle, our import, attachment, AI,
     and clear buttons, our pressure, zoom-to-fit, QR-Code, and theme toggles, its zoom and
-    undo/redo groups, and its help button) like its toolbar island: with the island background
-    and the island shadow, instead of a grey background, and without a border, even on hover (but
-    not the extra tools trigger inside the toolbar island, excluded without raising the
-    specificity above the one of the focus marking below)  */
+    undo/redo groups, our Zen and view mode buttons, and its help button) like its toolbar
+    island: with the island background and the island shadow, instead of a grey background, and
+    without a border, even on hover (but not the extra tools trigger inside the toolbar island,
+    excluded without raising the specificity above the one of the focus marking below)  */
 :root .excalidraw, :root .excalidraw.theme--dark
     .dropdown-menu-button:where(:not(.App-toolbar__extra-tools-trigger))
         --background:                  var(--island-bg-color)
@@ -102,6 +102,21 @@ excalidraw-dark-theme()
     --button-width:                    var(--lg-button-size)
     --button-height:                   var(--lg-button-size)
     margin-inline-start:               0.6em
+
+/*  the Zen and view mode buttons in the footer of Excalidraw, at its right end, and hence
+    directly left of the help button of Excalidraw  */
+.excalidraw .footer-center .modes
+    display:                           flex
+    gap:                               0.6rem
+    margin-inline-start:               auto
+
+/*  the help button of Excalidraw slid out also in its view mode, like in its Zen mode, together
+    with its zoom buttons (except in the permanent view mode of a read-only share)  */
+.editor.view-mode .excalidraw .layer-ui__wrapper
+    .layer-ui__wrapper__footer-left
+        transform:                     translate(-999px, 0)
+    .layer-ui__wrapper__footer-right
+        transform:                     translate(999px, 0)
 
 /*  the hidden main menu trigger of Excalidraw (keeping its place, so the properties panel
     stays below it), and the export menu toggle and the other buttons above it, side by side

@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.3 (2026-12-30)
+------------------
+
+-   FEATURE [code, docs]: Zen Mode and View Mode Buttons in Editor
+    Adds buttons left of the help button at the bottom right of the canvas, enabling the Zen mode
+    and the view mode of Excalidraw, where also in view mode now only an exit button stays.
+
 1.0.2 (2026-12-21)
 ------------------
 

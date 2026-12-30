@@ -169,6 +169,23 @@ const TRASH_ICON = (
     </svg>
 )
 
+/*  the icon of the Zen mode button (a yin-yang symbol, in the stroke style of the trash can)  */
+const ZEN_ICON = (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="10" cy="10" r="7.5" />
+        <path fill="currentColor" fillRule="evenodd" stroke="none" d="M10 2.5a7.5 7.5 0 0 1 0 15a3.75 3.75 0 0 1 0-7.5a3.75 3.75 0 0 0 0-7.5zM10 12.5a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0-2.5z" />
+        <circle cx="10" cy="6.25" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+)
+
+/*  the icon of the view mode button (an eye, in the stroke style of the trash can)  */
+const VIEW_ICON = (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M1.667 10c2-3.889 4.777-5.833 8.333-5.833s6.333 1.944 8.333 5.833c-2 3.889-4.777 5.833-8.333 5.833s-6.333-1.944-8.333-5.833z" />
+        <circle cx="10" cy="10" r="2.5" />
+    </svg>
+)
+
 /*  the icon of the attachment button (a paper clip, in the stroke style of the trash can)  */
 const ATTACHMENT_ICON = (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
@@ -770,10 +787,12 @@ const useKeyTweaks = (excalidraw: { current: ExcalidrawImperativeAPI | null }): 
 /*  the editor: the Excalidraw canvas of the current page (re-mounted per scene), with the
     pressure toggle, zoom-to-fit button, and QR-Code and theme toggles at its top right, the export
     menu toggle, the import button, the attachment button, and the AI button (if an agent is
-    available) at its top left, and the clear button right of the undo/redo buttons at its bottom
-    left, all hidden in the view and Zen modes of Excalidraw, where a read-only share is always
-    in its view mode, but keeps the zoom-to-fit button, the theme toggle, the export menu toggle,
-    and the attachment button (for its download only)  */
+    available) at its top left, the clear button right of the undo/redo buttons at its bottom
+    left, and the Zen and view mode buttons left of the help button at its bottom right, all
+    hidden in the view and Zen modes of Excalidraw (leaving just a button exiting the mode), where
+    a read-only share is always in its view mode (without the exit button), but keeps the
+    zoom-to-fit button, the theme toggle, the export menu toggle, and the attachment button (for
+    its download only)  */
 export const Editor = (props: {
     scene:                { key: number, data: ExcalidrawInitialDataState } | null
     theme:                Theme
@@ -947,8 +966,17 @@ export const Editor = (props: {
         re-render Excalidraw)  */
     const mainMenu = useMemo(() => <MainMenu />, [])
 
-    /*  the button clearing the canvas, in the footer of Excalidraw, right of its undo/redo
-        buttons (memoized, like the main menu, and hidden in view mode, like them)  */
+    /*  switch the Zen or view mode of Excalidraw by a button, handing the keyboard focus over to
+        Excalidraw, as the button disappears, so the shortcuts of Excalidraw still work  */
+    const switchMode = useCallback(<K extends "zenModeEnabled" | "viewModeEnabled">(mode: Pick<AppState, K>): void => {
+        excalidraw.current?.updateScene({ appState: mode })
+        root.current?.querySelector<HTMLElement>(".excalidraw-container")?.focus()
+    }, [])
+
+    /*  the button clearing the canvas, right of the undo/redo buttons, and the Zen and view mode
+        buttons, left of the help button, in the footer of Excalidraw (memoized, like the main menu),
+        all hidden in view mode, where (except in the permanent one of a read-only share) only a
+        button exiting it is shown, in the markup of the one of Excalidraw exiting its Zen mode  */
     const footer = useMemo(() => (
         <Footer>
             {!viewMode && (
@@ -960,8 +988,36 @@ export const Editor = (props: {
                     {TRASH_ICON}
                 </button>
             )}
+            {!viewMode && (
+                <div className="modes">
+                    <button
+                        className="dropdown-menu-button"
+                        title="enable Zen mode (Alt+Z)"
+                        onClick={() => { switchMode({ zenModeEnabled: true }) }}
+                    >
+                        {ZEN_ICON}
+                    </button>
+                    <button
+                        className="dropdown-menu-button"
+                        title="enable view mode (Alt+R)"
+                        onClick={() => { switchMode({ viewModeEnabled: true }) }}
+                    >
+                        {VIEW_ICON}
+                    </button>
+                </div>
+            )}
+            {!readOnly && (
+                <button
+                    type="button"
+                    className={`disable-zen-mode${viewMode && !zenMode ? " disable-zen-mode--visible" : ""}`}
+                    title="disable view mode (Alt+R)"
+                    onClick={() => { switchMode({ viewModeEnabled: false }) }}
+                >
+                    Exit view mode
+                </button>
+            )}
         </Footer>
-    ), [ viewMode ])
+    ), [ viewMode, zenMode, readOnly ])
 
     /*  toggle the laser pointer tool by "K" in the view mode, and the Zen mode by "Alt+Z"
         of the keyboard layout  */
@@ -970,7 +1026,7 @@ export const Editor = (props: {
     /*  render the canvas with its toggles and the button clearing it, the export menu toggle,
         the import button, and the attachment and AI buttons  */
     return (
-        <div className="editor" ref={root}>
+        <div className={`editor${viewMode && !readOnly ? " view-mode" : ""}`} ref={root}>
             {props.scene !== null && (
                 <Excalidraw
                     key={props.scene.key}
