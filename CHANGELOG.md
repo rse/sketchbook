@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-1.0.6 (2027-01-XX)
+1.0.6 (2027-01-02)
 ------------------
 
 -   BUGFIX [code, docs]: Tunnel Re-Established on Local DNS Failures
