@@ -1,6 +1,6 @@
 /*
 **  SketchBook - Easy Concept Sketching
-**  Copyright (c) 2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Copyright (c) 2026-2027 Dr. Ralf S. Engelschall <rse@engelschall.com>
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
@@ -452,7 +452,7 @@ export const Dashboard = (): ReactElement => {
             </div>
             <div className="dashboard-footer">
                 <b>SketchBook</b> {info?.version}<br />
-                Copyright &copy; 2026 Dr. Ralf S. Engelschall<br />
+                Copyright &copy; 2026-2027 Dr. Ralf S. Engelschall<br />
                 Licensed under Apache-2.0
             </div>
 

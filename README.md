@@ -734,6 +734,6 @@ Academy (SEA)*.
 License
 -------
 
-Copyright &copy; 2026 [Dr. Ralf S. Engelschall](http://engelschall.com/)<br/>
+Copyright &copy; 2026-2027 [Dr. Ralf S. Engelschall](http://engelschall.com/)<br/>
 Licensed under [Apache 2.0](https://spdx.org/licenses/Apache-2.0)
 
