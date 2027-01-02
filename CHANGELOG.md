@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.6 (2027-01-XX)
+------------------
+
+-   BUGFIX [code, docs]: Tunnel Re-Established on Local DNS Failures
+    Keeps a tunnel whose host name is just not resolved locally, warning once instead, and tells
+    the tunnel server and the exposed URL apart in the log.
+
 1.0.5 (2027-01-02)
 ------------------
 

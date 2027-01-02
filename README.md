@@ -397,6 +397,7 @@ re-established automatically, and the re-opening of its dropped connections is t
 (spaced by a gap growing up to 10 seconds), to not flood the service. The tunnel probes
 itself end-to-end every 10 seconds (first 2 seconds after its establishment), to stay alive and
 to be re-established once the tunnel server has forgotten it (e.g., right after a restart).
+If just the local DNS does not resolve its host name, this is logged once and the tunnel is kept.
 
 The tunnel can also be enabled or disabled by the environment variable `SKETCHBOOK_TUNNEL=true` or
 `SKETCHBOOK_TUNNEL=false`, and its server and requested name be set by `SKETCHBOOK_TUNNEL_SERVER`

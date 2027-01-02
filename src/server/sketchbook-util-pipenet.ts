@@ -167,7 +167,7 @@ export class PipenetTunnel {
         this.host    = opts.server.includes("://") ? opts.server : `https://${opts.server}`
         this.headers = Object.fromEntries((opts.headers ?? []).map((header) =>
             [ header.slice(0, header.indexOf(":")), header.slice(header.indexOf(":") + 1).trim() ]))
-        log.write("info", `tunnel: establishing via ${this.host}`)
+        log.write("info", `tunnel: establishing via tunnel server ${this.host}`)
         this.establish()
     }
 
@@ -262,21 +262,35 @@ export class PipenetTunnel {
                 restart the tunnel server answers a re-registered name with 404), as its traffic keeps
                 the tunnel server (behind a proxy dropping idle connections unnoticed) from forgetting
                 it, and drop it after a 404 (only the tunnel server answers it) or two other failed
-                probes in a row, as pipenet misses the tunnel server forgetting it, where only a
-                successful probe resets the delay of re-establishing it (as it proves it usable),
-                like any external client, i.e., without the credentials of its registration  */
-            let failures = 0
-            const probe  = new URL("/probe", established.url ?? this.host)
-            const check  = (delay: number): void => {
+                probes in a row, where only a successful probe resets the delay of re-establishing it,
+                like any external client, i.e., without the credentials of its registration. A host
+                name not resolved locally (e.g. as cached by the DNS resolver) is just told once, as a
+                fresh tunnel has the same one  */
+            let failures   = 0
+            let unresolved = false
+            const probe    = new URL("/probe", established.url ?? this.host)
+            const check    = (delay: number): void => {
                 this.prober = setTimeout(() => {
+                    let dns = false
                     fetch(probe, { redirect: "manual", signal: AbortSignal.timeout(5 * 1000) }).then((response) => {
                         response.body?.cancel().catch(() => {})
                         return response.ok ? null : `HTTP ${response.status}`
-                    }).catch((err: unknown) => errorMessage(err)).then((error) => {
-                        failures = error === null ? 0 : failures + 1
-                        if (error === null)
+                    }).catch((err: unknown) => {
+                        const cause = err instanceof Error ? err.cause as NodeJS.ErrnoException | undefined : undefined
+                        dns = cause?.code === "ENOTFOUND" || cause?.code === "EAI_AGAIN"
+                        return errorMessage(err)
+                    }).then((error) => {
+                        if (dns && !unresolved && this.tunnel === established)
+                            log.write("warning", `tunnel: cannot be probed, as local DNS does not resolve ${probe.hostname}, ` +
+                                "keeping it")
+                        unresolved = dns
+                        if (error === null) {
+                            failures   = 0
                             this.delay = 1000
-                        if (failures >= 2 || error === "HTTP 404")
+                        }
+                        else if (!dns)
+                            failures++
+                        if (!dns && (failures >= 2 || error === "HTTP 404"))
                             this.drop(established, `probe failed: ${error}`)
                         else if (this.tunnel === established)
                             check(10 * 1000)
@@ -286,7 +300,7 @@ export class PipenetTunnel {
             }
             clearTimeout(this.prober)
             check(2 * 1000)
-            log.write("info", `tunnel: established at ${established.url}`)
+            log.write("info", `tunnel: established, exposing service at ${established.url}`)
             if (this.opts.name && !(established.url ?? "").includes(`//${this.opts.name}.`))
                 log.write("warning", `tunnel: requested name "${this.opts.name}" not granted`)
         }).catch((err: unknown) => {
