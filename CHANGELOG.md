@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-1.0.5 (2027-01-XX)
+1.0.5 (2027-01-02)
 ------------------
 
 -   BUGFIX [code, docs]: Tunnel Silently Missing in Access Information
