@@ -5,6 +5,7 @@
 */
 
 import * as fs                                          from "node:fs"
+import { setTimeout as sleep }                          from "node:timers/promises"
 
 import chalk                                            from "chalk"
 import QRCode                                           from "qrcode"
@@ -80,6 +81,11 @@ const terminalQrCodes = (codes: { label: string, url: string }[]): string => {
         return ""
 }
 
+/*  the time in milliseconds an enabled, but not established tunnel of the service is awaited,
+    and the notice on it still not being established  */
+const TUNNEL_WAIT    = 5 * 1000
+const TUNNEL_PENDING = "sketchbook: service tunnel: not established yet (still trying in the background)\n"
+
 /*  the access command of SketchBook  */
 export class SketchbookCmdAccess {
     /*  register the CLI command "access"  */
@@ -124,7 +130,17 @@ export class SketchbookCmdAccess {
 
         /*  determine the base URLs of the service per scope (where missing URLs of an older
             service count as absent), and a fresh ticket of its links (null without a token)  */
-        const info   = await (await request("GET", "api/info", "service information")).json() as Partial<Info>
+        const inform = async (): Promise<Partial<Info>> =>
+            await (await request("GET", "api/info", "service information")).json() as Partial<Info>
+        let info = await inform()
+
+        /*  await an enabled, but currently not established tunnel (e.g. right after a restart)  */
+        const until   = Date.now() + TUNNEL_WAIT
+        const pending = (): boolean => info.tunnel === true && typeof info.tunnelUrl !== "string"
+        while (pending() && Date.now() < until) {
+            await sleep(250)
+            info = await inform()
+        }
         const minted = await (await request("POST", "api/ticket", "ticket")).json() as { ticket: string | null }
         const ticket = minted.ticket ?? undefined
         const direct = typeof info.directUrl === "string" ? info.directUrl.replace(/\/*$/, "/") : null
@@ -165,7 +181,7 @@ export class SketchbookCmdAccess {
                 report += line("Share", share.id, describeShare(share)) +
                     shareLinks(share, others.length > 0 ? others : bases)
         }
-        return report + (qr && terminalQr() ? terminalQrCodes(codes) : "")
+        return report + (pending() ? TUNNEL_PENDING : "") + (qr && terminalQr() ? terminalQrCodes(codes) : "")
     }
 }
 

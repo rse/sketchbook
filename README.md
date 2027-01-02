@@ -240,10 +240,12 @@ $ sketchbook access [-s|--service local|<url>] [-k|--token <token>]
 
 The `access` command prints the access URLs of the running service: the URLs of the dashboard of
 the rich client (carrying a fresh ticket with a token) and of the MCP endpoint locally (or at the
-given `<url>`), directly (unless through a loopback address), and through the tunnel (while
-established), but never the token (only the file of a generated one of the local service). For the
-book of `<sketchbook-uri>`, it also prints its canonical URI, its editor URLs, and its shares with
-their links. On an interactive terminal with colors and Unicode support, it finally shows the
+given `<url>`), directly (unless through a loopback address), and through the tunnel, but never the
+token (only the file of a generated one of the local service). An enabled, but not established
+tunnel is awaited up to 5 seconds, and else reported as not established yet.
+
+For the book of `<sketchbook-uri>`, it also prints its canonical URI, its editor URLs, and its
+shares with their links. On an interactive terminal with colors and Unicode support, it finally shows the
 QR-Codes of the direct and tunnel dashboard (or editor) URLs, side by side or among each other, as
 it fits. It reaches the service like the `open` command, but never starts the local service.
 

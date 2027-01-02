@@ -148,7 +148,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         its dashboard URLs and MCP endpoints, and of a book its canonical URI, its editor URLs, and
         its shares with their links (on the shelf id resolved through
         `GET /api/{shelf}/{book}/info`), followed by the QR-Codes of the direct and tunnel
-        dashboard (or editor) URLs, if the terminal supports them
+        dashboard (or editor) URLs, if the terminal supports them, after awaiting an enabled, but
+        not established tunnel up to 5 seconds (else reporting it as not established yet)
 
     -   `src/server/sketchbook-cmd-await.ts`: the awaiting of a change of a page or book (relative
         to a known state hash, or the one at its start), followed by a delay without further
@@ -180,9 +181,8 @@ variables can be set in `~/.sketchbook/.env` (dotenvx). The service serves HTTPS
         the `service` sub-commands, the local key of the service (`serviceKey()`, sent by
         `localHeaders()`), the warning about options unhonored by a running service
         (`SketchbookCmdService.unhonored()`), the report of the access information of a running
-        service (`SketchbookCmdService.endpoints()`, through `SketchbookCmdAccess.access()`, after
-        awaiting its tunnel through `SketchbookCmdService.tunneled()` on
-        `service {start,restart} --verbose`), the shared address and
+        service (`SketchbookCmdService.endpoints()`, through `SketchbookCmdAccess.access()`), the
+        check whether its tunnel is enabled (`SketchbookCmdService.tunneled()`), the shared address and
         port options (`addrOption()`, `portOption()`, env `SKETCHBOOK_{ADDR,PORT}`), the service
         options of the client commands (`clientOptions()`), and the agent tool of the AI generation (`--agent`, checked once on start via `agentAvailable()`)
 

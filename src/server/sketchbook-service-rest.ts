@@ -24,14 +24,15 @@ import { log, errorMessage }             from "./sketchbook-util-log.js"
 const STATUS = { invalid: 400, missing: 404, conflict: 409, failed: 502 } as const
 
 /*  the context of the REST endpoints: the shared SketchBook instance, the default project
-    directory, the session determination, the direct base URL of the service, its tunnel base
-    URL (while established), the agent tool of the AI generation (null if unavailable), and the
-    notification of a connected (true) or disconnected (false) WebSocket peer  */
+    directory, the session determination, the direct base URL of the service, whether its tunnel
+    is enabled, its tunnel base URL (while established), the agent tool of the AI generation (null if
+    unavailable), and the notification of a connected (true) or disconnected (false) WebSocket peer  */
 export interface RestContext {
     sketchbook: SketchBook
     projectDir: string | null
     sessionOf:  SessionOf
     directUrl:  () => string
+    tunnel:     boolean
     tunnelUrl:  () => string | null
     agent:      AgentTool | null
     peer:       (connected: boolean) => void
@@ -104,7 +105,8 @@ export const registerRest = (server: Hapi.Server, ctx: RestContext): void => {
             const host     = new URL(url).hostname
             const loopback = /^127\./.test(host) || host === "[::1]" || host === "localhost"
             return { version: sketchbook.version(), projectDir: project !== undefined ? project : ctx.projectDir,
-                directUrl: loopback ? null : url, tunnelUrl: ctx.tunnelUrl(), agent: ctx.agent, share: null } satisfies Info
+                directUrl: loopback ? null : url, tunnel: ctx.tunnel, tunnelUrl: ctx.tunnelUrl(),
+                agent: ctx.agent, share: null } satisfies Info
         })
     })
 

@@ -5,6 +5,10 @@ ChangeLog
 1.0.5 (2027-01-XX)
 ------------------
 
+-   BUGFIX [code, docs]: Tunnel Silently Missing in Access Information
+    Lets `access` and `service {start,restart,status}` await an enabled, but not established tunnel
+    (e.g. right after a restart) up to 5 seconds, and else report it as not established yet.
+
 -   FEATURE [code, docs]: Environment Variables for Tunnel Options
     Adds `SKETCHBOOK_TUNNEL`, `SKETCHBOOK_TUNNEL_SERVER`, and `SKETCHBOOK_TUNNEL_NAME` as the
     defaults of `--tunnel`, `--tunnel-server`, and `--tunnel-name` of `service` and `mcp`.

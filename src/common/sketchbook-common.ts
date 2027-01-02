@@ -119,12 +119,14 @@ export interface IndexEntry {
 
 /*  the information about the service for the rich client and the CLI, with its base URLs for other
     devices: directly (unless through a loopback address) and through the tunnel (while established),
-    the agent tool of the AI generation (null if unavailable), and the book of a share session
+    whether the tunnel is enabled at all (absent from an older service and for a share session), the
+    agent tool of the AI generation (null if unavailable), and the book of a share session
     (null for the owner, and absent from an older service)  */
 export interface Info {
     version:    string
     projectDir: string | null
     directUrl:  string | null
+    tunnel?:    boolean
     tunnelUrl:  string | null
     agent:      string | null
     share?:     Omit<Share, "id" | "created" | "expires"> | null

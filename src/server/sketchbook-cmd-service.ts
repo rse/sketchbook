@@ -128,11 +128,8 @@ export const serviceAddress = (): Pick<ServiceOptions, "addr" | "port"> => {
 /*  the inactivity in seconds after which an on-the-fly started service stops itself  */
 const IDLE_TIMEOUT = 30 * 60
 
-/*  the time in milliseconds "service {start,restart}" awaits the tunnel of a started service,
-    and its notices on a tunnel not yet established or absent from an already running service  */
-const TUNNEL_WAIT    = 10 * 1000
-const TUNNEL_PENDING = "sketchbook: service tunnel: not established yet (still trying in the background)\n"
-const TUNNEL_ABSENT  = "sketchbook: service tunnel: not established (if the running service was started " +
+/*  the notice of "service start" on a tunnel absent from an already running service  */
+const TUNNEL_ABSENT = "sketchbook: service tunnel: not established (if the running service was started " +
     "without option \"--tunnel\", apply it with \"sketchbook service restart\")\n"
 
 /*  the environment variable marking the detached "sketchbook service start" to serve itself  */
@@ -392,11 +389,10 @@ export class SketchbookCmdService {
                         await SketchbookCmdService.unhonored({ ...opts, tunnel: opts.tunnel && !opts.verbose })
                     if (quiet)
                         return
-                    const tunneled = !opts.verbose || !opts.tunnel
-                        || await SketchbookCmdService.tunneled(opts, started ? TUNNEL_WAIT : 0)
+                    const tunneled = !opts.verbose || !opts.tunnel || started || await SketchbookCmdService.tunneled(opts)
                     await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${started ? "started" : "already running"}\n` +
                         (opts.verbose ? await SketchbookCmdService.endpoints(opts, true) : "") +
-                        (tunneled ? "" : started ? TUNNEL_PENDING : TUNNEL_ABSENT))
+                        (tunneled ? "" : TUNNEL_ABSENT))
                 }
             })
 
@@ -422,10 +418,8 @@ export class SketchbookCmdService {
                 const stopped = await SketchbookCmdService.restart(opts)
                 if (quiet)
                     return
-                const tunneled = !opts.verbose || !opts.tunnel || await SketchbookCmdService.tunneled(opts, TUNNEL_WAIT)
                 await writeStdout(`sketchbook: service on ${opts.addr}:${opts.port}: ${stopped ? "restarted" : "started"}\n` +
-                    (opts.verbose ? await SketchbookCmdService.endpoints(opts, true) : "") +
-                    (tunneled ? "" : TUNNEL_PENDING))
+                    (opts.verbose ? await SketchbookCmdService.endpoints(opts, true) : ""))
             })
 
         /*  the status command reports whether the backing service is running, plus its MCP
@@ -596,7 +590,7 @@ export class SketchbookCmdService {
 
         /*  serve the REST endpoints "/api" and "/api/events" (where the WebSocket
             peers count as activity until they disconnect)  */
-        registerRest(server, { sketchbook, projectDir, sessionOf, directUrl, tunnelUrl, agent,
+        registerRest(server, { sketchbook, projectDir, sessionOf, directUrl, tunnel: opts.tunnel, tunnelUrl, agent,
             peer: (connected) => {
                 peers += connected ? 1 : -1
                 lastActivity = Date.now()
@@ -710,28 +704,20 @@ export class SketchbookCmdService {
         }
     }
 
-    /*  await the tunnel of a running service to be established, up to a timeout in milliseconds,
-        returning whether it is established (or not determinable, e.g. without access)  */
-    static async tunneled (opts: Pick<ServiceOptions, "addr" | "port" | "token">, timeout: number): Promise<boolean> {
-        const headers = controlHeaders(opts)
-        const until   = Date.now() + timeout
-        while (true) {
-            const response = await fetch(serviceUrl(opts, "/api/info"),
-                { headers, signal: AbortSignal.timeout(2000) }).catch(() => null)
-            const info = response?.ok ? await response.json().catch(() => null) as Info | null : null
-            if (info === null || info.tunnelUrl !== null)
-                return true
-            if (Date.now() >= until)
-                return false
-            await sleep(250)
-        }
+    /*  determine whether the tunnel of a running service is enabled (or, on an older service,
+        established), where a not determinable one (e.g. without access) counts as enabled  */
+    static async tunneled (opts: Pick<ServiceOptions, "addr" | "port" | "token">): Promise<boolean> {
+        const response = await fetch(serviceUrl(opts, "/api/info"),
+            { headers: controlHeaders(opts), signal: AbortSignal.timeout(2000) }).catch(() => null)
+        const info = response?.ok ? await response.json().catch(() => null) as Info | null : null
+        return info === null || (info.tunnel ?? info.tunnelUrl !== null)
     }
 
     /*  warn about the options of a start not honored by an already running service (as started
         with other options, by another client), as only a restart applies them  */
     static async unhonored (opts: ServiceRef): Promise<void> {
         const options: string[] = []
-        if (opts.tunnel && !await SketchbookCmdService.tunneled(opts, 0))
+        if (opts.tunnel && !await SketchbookCmdService.tunneled(opts))
             options.push("--tunnel")
         if (opts.token) {
             const response = await fetch(serviceUrl(opts, "/api/info"), { signal: AbortSignal.timeout(2000) }).catch(() => null)
