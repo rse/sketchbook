@@ -23,11 +23,11 @@ import { SketchbookCmdService, serviceUrl, localHeaders,
 import type { ServiceRef }               from "./sketchbook-cmd-service.js"
 import { projectDirOf }                  from "./sketchbook-api-store.js"
 import { sessionId }                     from "./sketchbook-service-session.js"
-import { parseService, tokenOption, tunnelHeaderOption,
+import { parseService, tokenOption, TUNNEL_ENV, tunnelOption, noTunnelOption,
+    tunnelServerOption, tunnelNameOption, tunnelHeaderOption,
     tunnelTokenOption }                  from "./sketchbook-util-cli.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
 import { SketchbookMirror }              from "./sketchbook-util-mirror.js"
-import { TUNNEL_SERVER }                 from "./sketchbook-util-pipenet.js"
 
 /*  the options of the bridge: the service ("local" or the base URL of a remote one),
     plus the options of a local service to reach or start on the fly (incl. the token)  */
@@ -104,14 +104,16 @@ export class SketchbookCmdMcp {
             .addOption(tokenOption("authentication token of the service"))
             .addOption(addrOption("IP address of the service"))
             .addOption(portOption("TCP port of the service"))
-            .option("-T, --tunnel", "expose a started service through a pipenet tunnel", false)
-            .option("--no-tunnel", "do not expose a started service through a pipenet tunnel")
-            .option("-S, --tunnel-server <server>", "pipenet tunnel server of a started service", TUNNEL_SERVER)
-            .option("-N, --tunnel-name <name>", "requested pipenet tunnel name of a started service")
+            .addOption(tunnelOption("expose a started service through a pipenet tunnel"))
+            .addOption(noTunnelOption("do not expose a started service through a pipenet tunnel"))
+            .addOption(tunnelServerOption("pipenet tunnel server of a started service"))
+            .addOption(tunnelNameOption("requested pipenet tunnel name of a started service"))
             .addOption(tunnelHeaderOption("HTTP header \"<name>: <value>\" of the pipenet tunnel " +
                 "registration of a started service (repeatable)"))
             .addOption(tunnelTokenOption("token of the pipenet tunnel registration of a started service"))
             .action(async (opts: McpOptions) => {
+                /*  keep a started service from applying the variable again (against "--no-tunnel")  */
+                process.env[TUNNEL_ENV] = ""
                 await SketchbookCmdMcp.serve(opts)
                 process.exit(0)
             })

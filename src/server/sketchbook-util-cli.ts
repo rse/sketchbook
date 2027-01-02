@@ -6,6 +6,8 @@
 
 import { InvalidArgumentError, Option } from "commander"
 
+import { TUNNEL_SERVER }                from "./sketchbook-util-pipenet.js"
+
 /*  create a parser of an integer option value within a range  */
 export const parseInteger = (min: number, max: number) => (value: string): number => {
     const n = Number(value)
@@ -55,6 +57,25 @@ export const tokenOption = (description: string): Option =>
 export const projectDirOption = (): Option =>
     new Option("--project-dir <dir>", "directory of the shelf \"project\" " +
         "(default: \"<git-root>/.sketchbook/\" of the working directory)")
+
+/*  the environment variable of the tunnel, and the options enabling and disabling the tunnel, falling
+    back to this variable, where just an explicitly enabling value enables it (as Commander itself
+    would enable a switch on any value, even on "false")  */
+export const TUNNEL_ENV = "SKETCHBOOK_TUNNEL"
+export const tunnelOption = (description: string): Option =>
+    new Option("-T, --tunnel", `${description} (env: ${TUNNEL_ENV}=true)`)
+        .default(/^(?:1|true|yes|on)$/i.test(process.env[TUNNEL_ENV]?.trim() ?? ""))
+export const noTunnelOption = (description: string): Option =>
+    new Option("--no-tunnel", `${description} (env: ${TUNNEL_ENV}=false)`)
+
+/*  create a tunnel server option, falling back to the environment variable "SKETCHBOOK_TUNNEL_SERVER"  */
+export const tunnelServerOption = (description: string): Option =>
+    new Option("-S, --tunnel-server <server>", description).env("SKETCHBOOK_TUNNEL_SERVER")
+        .default(TUNNEL_SERVER)
+
+/*  create a tunnel name option, falling back to the environment variable "SKETCHBOOK_TUNNEL_NAME"  */
+export const tunnelNameOption = (description: string): Option =>
+    new Option("-N, --tunnel-name <name>", description).env("SKETCHBOOK_TUNNEL_NAME")
 
 /*  create a tunnel header option, falling back to the environment variable
     "SKETCHBOOK_TUNNEL_HEADER" (with one header per line), which keeps secrets

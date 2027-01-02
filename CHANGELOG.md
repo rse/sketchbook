@@ -2,6 +2,13 @@
 ChangeLog
 =========
 
+1.0.5 (2027-01-XX)
+------------------
+
+-   FEATURE [code, docs]: Environment Variables for Tunnel Options
+    Adds `SKETCHBOOK_TUNNEL`, `SKETCHBOOK_TUNNEL_SERVER`, and `SKETCHBOOK_TUNNEL_NAME` as the
+    defaults of `--tunnel`, `--tunnel-server`, and `--tunnel-name` of `service` and `mcp`.
+
 1.0.4 (2026-12-30)
 ------------------
 

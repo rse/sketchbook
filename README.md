@@ -396,6 +396,12 @@ re-established automatically, and the re-opening of its dropped connections is t
 itself end-to-end every 10 seconds (first 2 seconds after its establishment), to stay alive and
 to be re-established once the tunnel server has forgotten it (e.g., right after a restart).
 
+The tunnel can also be enabled or disabled by the environment variable `SKETCHBOOK_TUNNEL=true` or
+`SKETCHBOOK_TUNNEL=false`, and its server and requested name be set by `SKETCHBOOK_TUNNEL_SERVER`
+and `SKETCHBOOK_TUNNEL_NAME`, instead of by `--tunnel` or `--no-tunnel`, `--tunnel-server`, and
+`--tunnel-name`. The options override the variables, which also apply to a service started on the
+fly by `open` or `mcp`.
+
 With `--token` (default: environment variable `SKETCHBOOK_TOKEN`), the
 endpoints `/mcp` and `/api` accept remote requests, but require the token as
 `Authorization: Bearer <token>`. The rich client URLs (and QR-Codes) carry a ticket

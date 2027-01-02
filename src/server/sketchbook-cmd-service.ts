@@ -36,8 +36,9 @@ import { acme }                          from "./sketchbook-util-acme.js"
 import type { Certificate }              from "./sketchbook-util-acme.js"
 import { AGENT_TOOLS, agentAvailable }   from "./sketchbook-util-agent.js"
 import type { AgentTool }                from "./sketchbook-util-agent.js"
-import { parseInteger, parseService, collect, tokenOption, tunnelHeaderOption,
-    tunnelTokenOption, tunnelHeaders, frameAncestorOption, projectDirOption,
+import { parseInteger, parseService, collect, tokenOption, TUNNEL_ENV, tunnelOption,
+    noTunnelOption, tunnelServerOption, tunnelNameOption, tunnelHeaderOption, tunnelTokenOption,
+    tunnelHeaders, frameAncestorOption, projectDirOption,
     writeStdout }                        from "./sketchbook-util-cli.js"
 import { flagsVar }                      from "./sketchbook-util-env.js"
 import { log, errorMessage }             from "./sketchbook-util-log.js"
@@ -137,11 +138,14 @@ const TUNNEL_ABSENT  = "sketchbook: service tunnel: not established (if the runn
 /*  the environment variable marking the detached "sketchbook service start" to serve itself  */
 const SERVE_ENV = "SKETCHBOOK_SERVICE_SERVE"
 
-/*  the environment variable with the default options of "service start", which "service start"
-    and "service restart" empty before starting the service detached (instead of removing it, which
-    would let it be reloaded from the environment file), as their options are already complete,
-    while the service started on the fly by "open" or "mcp" still applies them  */
-const START_FLAGS = flagsVar([ "service", "start" ])
+/*  empty the environment variables with the default options of "service start" and of the tunnel, before
+    "service start" and "service restart" start the service detached (instead of removing them, which
+    would let them be reloaded from the environment file), as their options are already complete, while
+    the service started on the fly by "open" or "mcp" still applies them  */
+const emptyDefaults = (): void => {
+    process.env[flagsVar([ "service", "start" ])] = ""
+    process.env[TUNNEL_ENV] = ""
+}
 
 /*  the URL of an endpoint of the service, reached through a loopback
     address when the service listens on all interfaces  */
@@ -273,10 +277,10 @@ const serviceOptions = (command: Command): Command => command
     .addOption(addrOption("IP address to listen on"))
     .addOption(portOption("TCP port to listen on"))
     .option("-t, --timeout <seconds>", "stop after <seconds> of inactivity (0: never)", parseInteger(0, 2 ** 31), 0)
-    .option("-T, --tunnel", "expose the service through a pipenet tunnel", false)
-    .option("--no-tunnel", "do not expose the service through a pipenet tunnel")
-    .option("-S, --tunnel-server <server>", "pipenet tunnel server", TUNNEL_SERVER)
-    .option("-N, --tunnel-name <name>", "requested pipenet tunnel name")
+    .addOption(tunnelOption("expose the service through a pipenet tunnel"))
+    .addOption(noTunnelOption("do not expose the service through a pipenet tunnel"))
+    .addOption(tunnelServerOption("pipenet tunnel server"))
+    .addOption(tunnelNameOption("requested pipenet tunnel name"))
     .addOption(tunnelHeaderOption("HTTP header \"<name>: <value>\" of the pipenet tunnel registration (repeatable)"))
     .addOption(tunnelTokenOption("token of the pipenet tunnel registration (as of \"sketchbook tunnel\")"))
     .addOption(tokenOption("authentication token required on the MCP and API endpoints"))
@@ -379,7 +383,7 @@ export class SketchbookCmdService {
                     await SketchbookCmdService.serve(opts)
                 }
                 else {
-                    process.env[START_FLAGS] = ""
+                    emptyDefaults()
                     const started = await SketchbookCmdService.start(opts)
 
                     /*  warn about an unhonored token of an already running service (but not about
@@ -414,7 +418,7 @@ export class SketchbookCmdService {
             .description("restart the SketchBook backing service over HTTP (detached)"))))
             .action(async (opts: ServiceOptions & { quiet: boolean, verbose: boolean }) => {
                 const quiet = quietly(opts)
-                process.env[START_FLAGS] = ""
+                emptyDefaults()
                 const stopped = await SketchbookCmdService.restart(opts)
                 if (quiet)
                     return

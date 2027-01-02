@@ -55,8 +55,9 @@ service detached on the fly and passing through `--addr`/`-a` and `--port`/`-p` 
 
 With `--tunnel`/`-T` (and `--tunnel-server`/`-S`, `--tunnel-name`/`-N`, `--tunnel-header`/`-H`,
 `--tunnel-token`), the service exposes itself externally through a pipenet tunnel (default server
-`pipenet.dev`), where `sketchbook tunnel` serves an own pipenet tunnel server requiring a token on
-the tunnel registration (`--token`/`-k`, or `SKETCHBOOK_TUNNEL_TOKEN`). With `--service`/`-s <url>`,
+`pipenet.dev`, and all of them also through `SKETCHBOOK_TUNNEL={true,false}` and
+`SKETCHBOOK_TUNNEL_<XXX>`), where `sketchbook tunnel` serves an own pipenet tunnel server requiring
+a token on the tunnel registration (`--token`/`-k`, or `SKETCHBOOK_TUNNEL_TOKEN`). With `--service`/`-s <url>`,
 `sketchbook mcp` bridges to a remote service instead, and `--token`/`-k` (or `SKETCHBOOK_TOKEN`)
 authenticates on `/mcp`.
 
